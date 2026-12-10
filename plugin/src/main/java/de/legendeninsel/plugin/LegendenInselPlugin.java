@@ -1,0 +1,97 @@
+package de.legendeninsel.plugin;
+
+import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerRegisterChannelEvent;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.plugin.messaging.PluginMessageListener;
+
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * Legenden-Insel-Plugin: leitet die Kosmetik-Auswahl der Clients an alle anderen Clients weiter.
+ * Protokoll (Kanal "legendeninsel:cosmetics", reiner UTF-8-Text):
+ *   Client -> Server: "id1,id2,id3"          (eigene Auswahl, leer = nichts)
+ *   Server -> Client: "<uuid>;id1,id2,id3"   (Auswahl eines Spielers; leer = abgelegt)
+ */
+public class LegendenInselPlugin extends JavaPlugin implements Listener, PluginMessageListener {
+    public static final String CHANNEL = "legendeninsel:cosmetics";
+    private static final int MAX_IDS = 12;
+    private static final int MAX_LEN = 24;
+
+    private final Map<UUID, String> selections = new HashMap<>();
+    private final Set<UUID> modded = new HashSet<>();
+
+    @Override
+    public void onEnable() {
+        Bukkit.getMessenger().registerIncomingPluginChannel(this, CHANNEL, this);
+        Bukkit.getMessenger().registerOutgoingPluginChannel(this, CHANNEL);
+        Bukkit.getPluginManager().registerEvents(this, this);
+        getLogger().info("Legenden Insel: Kosmetik-Synchronisierung aktiv.");
+    }
+
+    @Override
+    public void onDisable() {
+        Bukkit.getMessenger().unregisterIncomingPluginChannel(this);
+        Bukkit.getMessenger().unregisterOutgoingPluginChannel(this);
+    }
+
+    /** Nur harmlose Kennungen (a-z, 0-9, _) durchlassen. */
+    static String sanitize(String raw) {
+        Set<String> out = new LinkedHashSet<>();
+        for (String id : raw.split(",")) {
+            id = id.trim();
+            if (!id.isEmpty() && id.length() <= MAX_LEN && id.matches("[a-z0-9_]+")) out.add(id);
+            if (out.size() >= MAX_IDS) break;
+        }
+        return String.join(",", out);
+    }
+
+    @Override
+    public void onPluginMessageReceived(String channel, Player player, byte[] message) {
+        if (!CHANNEL.equals(channel) || message.length > 512) return;
+        String csv = sanitize(new String(message, StandardCharsets.UTF_8));
+        modded.add(player.getUniqueId());
+        selections.put(player.getUniqueId(), csv);
+        broadcast(player.getUniqueId(), csv);
+    }
+
+    /** Ein Client meldet den Kanal an: ihm alle bisherigen Auswahlen schicken. */
+    @EventHandler
+    public void onRegister(PlayerRegisterChannelEvent e) {
+        if (!CHANNEL.equals(e.getChannel())) return;
+        Player joiner = e.getPlayer();
+        modded.add(joiner.getUniqueId());
+        for (Map.Entry<UUID, String> en : selections.entrySet()) {
+            if (!en.getValue().isEmpty() && !en.getKey().equals(joiner.getUniqueId())) {
+                send(joiner, en.getKey(), en.getValue());
+            }
+        }
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent e) {
+        UUID id = e.getPlayer().getUniqueId();
+        modded.remove(id);
+        if (selections.remove(id) != null) broadcast(id, "");
+    }
+
+    private void broadcast(UUID who, String csv) {
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            if (modded.contains(p.getUniqueId()) && !p.getUniqueId().equals(who)) send(p, who, csv);
+        }
+    }
+
+    private void send(Player to, UUID who, String csv) {
+        to.sendPluginMessage(this, CHANNEL, (who + ";" + csv).getBytes(StandardCharsets.UTF_8));
+    }
+}

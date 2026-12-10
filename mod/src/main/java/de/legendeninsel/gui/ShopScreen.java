@@ -99,6 +99,7 @@ public class ShopScreen extends Screen {
 
         tabButton(ctx, "Effekte", Type.EFFECT, px + 14, mx, my);
         tabButton(ctx, "Emotes", Type.EMOTE, px + 84, mx, my);
+        tabButton(ctx, "3D", Type.MODEL, px + 154, mx, my);
 
         if (s == null) {
             ctx.drawCenteredTextWithShadow(this.textRenderer, "Kosmetik-Modul nicht geladen.", this.width / 2,
@@ -121,8 +122,9 @@ public class ShopScreen extends Screen {
         if (!message.isEmpty() && age < 3500) {
             ctx.drawCenteredTextWithShadow(this.textRenderer, message, this.width / 2, py + ph - 22, messageColor);
         } else {
-            ctx.drawCenteredTextWithShadow(this.textRenderer, "Mehrere Effekte gleichzeitig moeglich. "
-                    + "Effekte sieht nur dein Bildschirm.", this.width / 2, py + ph - 22, Theme.MUTED);
+            ctx.drawCenteredTextWithShadow(this.textRenderer, de.legendeninsel.net.CosmeticSync.serverSupported()
+                    ? "Der Server verteilt deine Auswahl: alle Spieler mit dem Client sehen sie."
+                    : "Dieser Server hat das Legenden-Plugin nicht: nur du siehst deine Kosmetik.", this.width / 2, py + ph - 22, Theme.MUTED);
         }
         boolean back = in(mx, my, px + pw - 74, py + ph - 24, 62, 16);
         ctx.fill(px + pw - 74, py + ph - 24, px + pw - 12, py + ph - 8, back ? 0xB0305A86 : 0x80305A86);
@@ -172,6 +174,7 @@ public class ShopScreen extends Screen {
         }
         if (in(mx, my, px + 14, py + 30, 64, 16)) { tab = Type.EFFECT; scroll = 0; return true; }
         if (in(mx, my, px + 84, py + 30, 64, 16)) { tab = Type.EMOTE; scroll = 0; return true; }
+        if (in(mx, my, px + 154, py + 30, 64, 16)) { tab = Type.MODEL; scroll = 0; return true; }
         CosmeticsModule s = shop();
         if (s == null || my < gy0 || my >= gy1) return super.mouseClicked(mx, my, button);
         List<Item> items = CosmeticsModule.of(tab);

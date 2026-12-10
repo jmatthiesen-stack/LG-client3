@@ -24,12 +24,13 @@ import java.util.Set;
  * Kosmetik-Effekte und Emotes (nur auf deinem Bildschirm sichtbar). Alles ist kostenlos.
  */
 public class CosmeticsModule extends LogicModule {
-    public enum Type { EFFECT, EMOTE }
+    public enum Type { EFFECT, EMOTE, MODEL }
 
     public static final class Item {
         public final String id, name, desc;
         public final Type type;
         public final int color;
+        public String slot = "";
 
         Item(String id, String name, String desc, Type type, int color) {
             this.id = id;
@@ -40,7 +41,19 @@ public class CosmeticsModule extends LogicModule {
         }
     }
 
+    private static Item model(String id, String name, String desc, int color, String slot) {
+        Item it = new Item(id, name, desc, Type.MODEL, color);
+        it.slot = slot;
+        return it;
+    }
+
     public static final List<Item> CATALOG = List.of(
+            model("wings_angel", "Engelsfluegel (3D)", "Weisse Federfluegel, die sanft schlagen.", 0xFFF4F1E8, "back"),
+            model("wings_dragon", "Drachenfluegel (3D)", "Grosse dunkelrote Drachenfluegel.", 0xFFB02A5A, "back"),
+            model("cape", "Insel-Cape (3D)", "Ein Cape mit der Legenden Insel darauf.", 0xFF0B2A4E, "back"),
+            model("crown", "Goldkrone (3D)", "Eine Krone mit Edelsteinen.", 0xFFF2B84B, "head"),
+            model("ears", "Katzenohren (3D)", "Schwarze Katzenohren.", 0xFF303040, "head"),
+            model("glasses", "Sonnenbrille (3D)", "Cool bleiben.", 0xFF101018, "face"),
             new Item("flame_ring", "Flammenring", "Ein Ring aus Flammen um deine Fuesse.", Type.EFFECT, 0xFFFF8A3D),
             new Item("halo", "Heiligenschein", "Ein leuchtender Ring ueber dem Kopf.", Type.EFFECT, 0xFFF2E6A0),
             new Item("hearts", "Herzchen", "Kleine Herzen schweben um dich.", Type.EFFECT, 0xFFFF6B9A),
@@ -74,6 +87,7 @@ public class CosmeticsModule extends LogicModule {
     private final Random rnd = new Random();
     private final Set<String> equipped = new LinkedHashSet<>();
     private int ticks;
+    private int syncTimer;
     private String emote = "";
     private int emoteTick;
 
@@ -88,8 +102,20 @@ public class CosmeticsModule extends LogicModule {
     // ----------------------------------------------------------------- Shop-Zugriff
     public boolean isEquipped(String id) { return equipped.contains(id); }
 
+    public Set<String> equippedIds() { return equipped; }
+
     public void equip(String id) {
-        if (!equipped.remove(id)) equipped.add(id);
+        if (!equipped.remove(id)) {
+            Item it = find(id);
+            if (it != null && it.type == Type.MODEL) {   // pro Platz (Ruecken/Kopf/Gesicht) nur ein Teil
+                equipped.removeIf(o -> {
+                    Item x = find(o);
+                    return x != null && x.type == Type.MODEL && x.slot.equals(it.slot);
+                });
+            }
+            equipped.add(id);
+        }
+        de.legendeninsel.net.CosmeticSync.sendMine();
     }
 
     public void playEmote(String id) {
@@ -131,6 +157,14 @@ public class CosmeticsModule extends LogicModule {
         }
         boolean show = firstPerson.asBool() || !mc().options.getPerspective().isFirstPerson();
         if (show) for (String id : equipped) effect(p, id);
+        if (++syncTimer >= 200) {   // regelmaessig melden (z.B. kurz nach dem Beitritt)
+            syncTimer = 0;
+            de.legendeninsel.net.CosmeticSync.sendMine();
+        }
+        for (net.minecraft.client.network.AbstractClientPlayerEntity o : mc().world.getPlayers()) {
+            if (o == p || o.squaredDistanceTo(p) > 48 * 48) continue;
+            for (String id : de.legendeninsel.net.CosmeticSync.idsFor(o)) effect(o, id);
+        }
         if (!emote.isEmpty()) emoteStep(p);
     }
 
@@ -143,7 +177,7 @@ public class CosmeticsModule extends LogicModule {
         mc().world.playSound(p.getX(), p.getY(), p.getZ(), ev, SoundCategory.PLAYERS, 0.8f, pitch, false);
     }
 
-    private void effect(ClientPlayerEntity p, String id) {
+    private void effect(net.minecraft.entity.player.PlayerEntity p, String id) {
         int n = intensity.asInt();
         double x = p.getX(), y = p.getY(), z = p.getZ(), h = p.getHeight();
         switch (id) {
@@ -249,7 +283,7 @@ public class CosmeticsModule extends LogicModule {
         }
     }
 
-    private void wings(ClientPlayerEntity p, int n) {
+    private void wings(net.minecraft.entity.player.PlayerEntity p, int n) {
         double yaw = Math.toRadians(p.bodyYaw);
         double backX = Math.sin(yaw), backZ = -Math.cos(yaw);
         double rightX = -Math.cos(yaw), rightZ = -Math.sin(yaw);
@@ -339,7 +373,7 @@ public class CosmeticsModule extends LogicModule {
         String list = data.contains("|") ? data.split("\\|", -1)[1] : data;
         for (String id : list.split(",")) {
             Item it = find(id.trim());
-            if (it != null && it.type == Type.EFFECT) equipped.add(it.id);
+            if (it != null && it.type != Type.EMOTE) equipped.add(it.id);
         }
     }
 }

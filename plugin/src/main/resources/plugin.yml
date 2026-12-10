@@ -1,0 +1,6 @@
+name: LegendenInsel
+version: ${version}
+main: de.legendeninsel.plugin.LegendenInselPlugin
+api-version: '1.20'
+author: Legenden Insel
+description: Synchronisiert die Kosmetik (Fluegel, Capes, Effekte) des Legenden-Insel-Clients, damit alle Spieler sie sehen.

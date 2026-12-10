@@ -103,7 +103,7 @@ public class LegendenTitleScreen extends Screen {
         ctx.fillGradient(shimmer, this.height / 2 - 100, shimmer + 6, this.height / 2 - 62, 0x00FFFFFF, 0x30FFFFFF);
         ctx.drawTextWithShadow(this.textRenderer, "Dein Weg zur Legende", 31, this.height / 2 - 52, Theme.AQUA);
 
-        ctx.drawTextWithShadow(this.textRenderer, "Legenden Insel 0.6.0  |  Minecraft 1.20.1", 6,
+        ctx.drawTextWithShadow(this.textRenderer, "Legenden Insel 0.7.0  |  Minecraft 1.20.1", 6,
                 this.height - 12, Theme.MUTED);
         String who = PlayerSkinFigure.name();
         if (!who.isEmpty()) {

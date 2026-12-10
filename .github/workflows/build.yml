@@ -10,6 +10,15 @@ jobs:
       - run: cd mod && chmod +x gradlew && ./gradlew build
       - uses: actions/upload-artifact@v4
         with: { name: modjar, path: "mod/build/libs/legendeninsel-*[0-9].jar" }
+  plugin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - run: cd plugin && chmod +x gradlew && ./gradlew build
+      - uses: actions/upload-artifact@v4
+        with: { name: LegendenInsel-Server-Plugin, path: "plugin/build/libs/*.jar" }
   paket:
     needs: mod
     runs-on: windows-latest
