@@ -281,6 +281,19 @@ class Config:
         if not any(p["id"] == self.active_profile for p in self.profiles):
             self.active_profile = self.profiles[0]["id"]
 
+    # Wirksame Werte: eigene Eingabe in den Einstellungen gewinnt, sonst der eingebaute Wert
+    @property
+    def eff_client_id(self) -> str:
+        return (self.client_id or DEFAULT_CLIENT_ID).strip()
+
+    @property
+    def eff_discord_app_id(self) -> str:
+        return (self.discord_app_id or DEFAULT_DISCORD_APP_ID).strip()
+
+    @property
+    def eff_discord_invite(self) -> str:
+        return (self.discord_invite or DEFAULT_DISCORD_INVITE).strip()
+
     @property
     def profile(self) -> dict:
         return next(p for p in self.profiles if p["id"] == self.active_profile)
@@ -332,6 +345,14 @@ class Config:
         tmp = target.with_suffix(".json.tmp")
         tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
         tmp.replace(target)
+
+
+# --------------------------------------------------------------------------- Fest eingebaute Zugangsdaten
+# Diese drei Werte traegt der ENTWICKLER einmal ein (siehe README). Spieler muessen nichts einstellen.
+# Es sind oeffentliche Kennungen, keine Geheimnisse.
+DEFAULT_CLIENT_ID = ""      # Azure-Anwendungs-ID (Microsoft-Login), von Mojang freigeschaltet
+DEFAULT_DISCORD_APP_ID = ""  # Discord Application ID (Status "Spielt Legenden Insel")
+DEFAULT_DISCORD_INVITE = ""  # z. B. "https://discord.gg/abcdef"
 
 
 # --------------------------------------------------------------------------- Offizieller Server

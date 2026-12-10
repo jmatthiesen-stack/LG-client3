@@ -466,18 +466,16 @@ class App(ctk.CTk):
             self.fr_msg.configure(text=str(e), text_color=CORAL)
 
     def _open_invite(self):
-        url = self.cfg.discord_invite.strip()
+        url = self.cfg.eff_discord_invite
         if be.valid_invite(url):
             webbrowser.open(url)
         else:
-            self.show("settings")
-            self.set_status("Bitte unter Einstellungen einen Discord-Einladungslink eintragen "
-                            "(https://discord.gg/...).", CORAL)
+            self.set_status("Fuer diesen Launcher ist noch kein Discord-Einladungslink hinterlegt.", CORAL)
 
     def _test_discord(self):
-        app_id = self.cfg.discord_app_id.strip()
+        app_id = self.cfg.eff_discord_app_id
         if not app_id.isdigit():
-            self.dc_status.configure(text="Discord: App-ID fehlt (Einstellungen)", text_color=CORAL)
+            self.dc_status.configure(text="Discord: noch nicht eingerichtet", text_color=CORAL)
             return
         self.dc_status.configure(text="Discord: pruefe ...", text_color=MUTED)
 
@@ -728,19 +726,19 @@ class App(ctk.CTk):
                                             command=lambda n: self._set_theme(names[n]))
         self.theme_menu.set(THEMES.get(self.cfg.theme, THEMES["insel"])["name"])
         self.theme_menu.pack(anchor="w", padx=28, pady=(4, 22))
-        ctk.CTkLabel(p, text="Azure Client-ID (fuer den Microsoft-Login, siehe README)",
+        ctk.CTkLabel(p, text="Eigene Azure Client-ID (optional, nur Entwickler)",
                      text_color=CREAM, font=("Segoe UI", 14, "bold")).pack(anchor="w", padx=28)
         self.cid = ctk.CTkEntry(p, width=460, fg_color=PANEL, border_color=PANEL_HI)
         self.cid.insert(0, self.cfg.client_id)
         self.cid.pack(anchor="w", padx=28, pady=(4, 6))
         ctk.CTkButton(p, text="Speichern", width=180, fg_color=PANEL_HI, hover_color=HOVER,
                       command=self._save_cid).pack(anchor="w", padx=28, pady=(0, 22))
-        ctk.CTkLabel(p, text="Discord Anwendungs-ID (Rich Presence, siehe README)", text_color=CREAM,
+        ctk.CTkLabel(p, text="Eigene Discord Anwendungs-ID (optional, nur Entwickler)", text_color=CREAM,
                      font=("Segoe UI", 14, "bold")).pack(anchor="w", padx=28)
         self.dc_id = ctk.CTkEntry(p, width=460, fg_color=PANEL, border_color=PANEL_HI)
         self.dc_id.insert(0, self.cfg.discord_app_id)
         self.dc_id.pack(anchor="w", padx=28, pady=(4, 6))
-        ctk.CTkLabel(p, text="Discord-Einladungslink (https://discord.gg/...)", text_color=CREAM,
+        ctk.CTkLabel(p, text="Eigener Discord-Einladungslink (optional)", text_color=CREAM,
                      font=("Segoe UI", 14, "bold")).pack(anchor="w", padx=28)
         self.dc_inv = ctk.CTkEntry(p, width=460, fg_color=PANEL, border_color=PANEL_HI)
         self.dc_inv.insert(0, self.cfg.discord_invite)
@@ -838,9 +836,9 @@ class App(ctk.CTk):
     def login(self, then_play: bool):
         if self.logging_in:
             return
-        if not self.cfg.client_id:
-            self.show("settings")
-            self.set_status("Bitte zuerst die Azure Client-ID eintragen (README, Schritt 1).", CORAL)
+        if not self.cfg.eff_client_id:
+            self.set_status("Dieser Launcher ist noch nicht fuer den Microsoft-Login eingerichtet "
+                            "(Entwickler: README, Schritt 1).", CORAL)
             return
         self.logging_in = True
         self.acc_btn.configure(text="Login abbrechen")
@@ -850,13 +848,13 @@ class App(ctk.CTk):
     def _login_worker(self, then_play: bool):
         ok = False
         try:
-            url, state, verifier = be.begin_login(self.cfg.client_id)
+            url, state, verifier = be.begin_login(self.cfg.eff_client_id)
             if not webbrowser.open(url):
                 self.ui(lambda: self.set_status("Browser konnte nicht geoeffnet werden - Adresse steht im "
                                                 "Protokoll.", CORAL))
                 be.append_log(f"Login-Adresse: {url}")
             redirected = be.wait_for_redirect()
-            data = be.finish_login(self.cfg.client_id, redirected, state, verifier)
+            data = be.finish_login(self.cfg.eff_client_id, redirected, state, verifier)
             be.store_account(self.cfg, data)
             ok = True
             self.ui(lambda: self.set_status(f"Angemeldet als {data['name']}.", AQUA))
@@ -909,8 +907,8 @@ class App(ctk.CTk):
             if self.cfg.minimize_on_launch:
                 self.ui(self.iconify)
             rpc = None
-            if self.cfg.discord_presence and self.cfg.discord_app_id.strip().isdigit():
-                rpc = DiscordPresence(self.cfg.discord_app_id)
+            if self.cfg.discord_presence and self.cfg.eff_discord_app_id.isdigit():
+                rpc = DiscordPresence(self.cfg.eff_discord_app_id)
                 if rpc.set_activity(f"Spielt Minecraft {be.MC_VERSION}", "Legenden Insel"):
                     logf("Discord-Status gesetzt.")
                 else:

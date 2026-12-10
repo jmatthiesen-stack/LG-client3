@@ -1,7 +1,5 @@
 name: Windows-Paket bauen
 on: [workflow_dispatch, push]
-env:
-  PROJEKT: LegendenInsel-Client (8)/legendeninsel
 jobs:
   mod:
     runs-on: ubuntu-latest
@@ -9,32 +7,22 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
-      - name: Mod bauen
-        run: |
-          cd "$PROJEKT/mod"
-          chmod +x gradlew
-          ./gradlew build
-          mkdir -p "$GITHUB_WORKSPACE/modjar"
-          cp build/libs/legendeninsel-*[0-9].jar "$GITHUB_WORKSPACE/modjar/"
+      - run: cd mod && chmod +x gradlew && ./gradlew build
       - uses: actions/upload-artifact@v4
-        with: { name: modjar, path: modjar }
+        with: { name: modjar, path: "mod/build/libs/legendeninsel-*[0-9].jar" }
   paket:
     needs: mod
     runs-on: windows-latest
-    defaults:
-      run:
-        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - uses: actions/download-artifact@v4
         with: { name: modjar, path: paket }
-      - name: Launcher zur exe bauen
-        run: |
-          cd "$PROJEKT"
+      - run: |
           pip install -r requirements.txt pyinstaller
           pyinstaller --noconfirm --onefile --windowed --name LegendenInsel --collect-all customtkinter --collect-all minecraft_launcher_lib --paths launcher launcher/main.py
-          cp dist/LegendenInsel.exe "$GITHUB_WORKSPACE/paket/"
+          copy dist\LegendenInsel.exe paket\
+        shell: cmd
       - uses: actions/upload-artifact@v4
         with: { name: LegendenInsel-Windows, path: paket }

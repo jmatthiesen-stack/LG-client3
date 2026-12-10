@@ -138,5 +138,17 @@ class ProfileMods(Mods):
         self.assertTrue((be.game_dir() / "mods" / "sodium-1.jar").exists())
 
 
+class Defaults(test_backend.Base):
+    def test_builtin_ids_used_unless_overridden(self):
+        cfg = be.Config()
+        with mock.patch.object(be, "DEFAULT_CLIENT_ID", "builtin"), \
+                mock.patch.object(be, "DEFAULT_DISCORD_APP_ID", "123"), \
+                mock.patch.object(be, "DEFAULT_DISCORD_INVITE", "https://discord.gg/x"):
+            self.assertEqual((cfg.eff_client_id, cfg.eff_discord_app_id, cfg.eff_discord_invite),
+                             ("builtin", "123", "https://discord.gg/x"))
+            cfg.client_id = " eigene "
+            self.assertEqual(cfg.eff_client_id, "eigene")
+
+
 if __name__ == "__main__":
     unittest.main()
