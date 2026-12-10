@@ -150,5 +150,15 @@ class Defaults(test_backend.Base):
             self.assertEqual(cfg.eff_client_id, "eigene")
 
 
+class OfflineAccount(unittest.TestCase):
+    def test_uuid_matches_minecraft(self):
+        # bekannte Minecraft-Offline-UUID fuer "Notch"
+        self.assertEqual(be.offline_uuid("Notch"), "b50ad385829d3141a2167e7d7539ba7f")
+
+    def test_validation_and_play_ready(self):
+        self.assertTrue(be.valid_offline_name("Test_01"))
+        self.assertFalse(be.valid_offline_name("a b"))
+        self.assertFalse(be.valid_offline_name("ab"))
+
 if __name__ == "__main__":
     unittest.main()

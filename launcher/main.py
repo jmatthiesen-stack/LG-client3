@@ -754,7 +754,7 @@ class App(ctk.CTk):
         if self.busy:
             return
         if not self.cfg.account.get("refresh_token"):
-            self._sk_msg("Zum Skin-Wechsel bitte zuerst anmelden (links unten).", CORAL)
+            self._sk_msg("Zum Skin-Wechsel ist ein Microsoft-Konto noetig (Offline-Testkonto geht nicht).", CORAL)
             return
         data, slim = self.sk_data, bool(self.sk_slim.get())
         self.sk_apply.configure(state="disabled", text="WIRD HOCHGELADEN ...")
@@ -922,7 +922,7 @@ class App(ctk.CTk):
         acc = self.cfg.account
         if acc.get("name"):
             self.acc_label.configure(text=acc["name"])
-            self.acc_sub.configure(text="Microsoft-Konto verbunden")
+            self.acc_sub.configure(text="Offline-Testkonto" if acc.get("offline") else "Microsoft-Konto verbunden")
             self.acc_btn.configure(text="Abmelden")
         else:
             self.acc_label.configure(text="Nicht angemeldet")
@@ -946,13 +946,31 @@ class App(ctk.CTk):
         if self.logging_in:
             return
         if not self.cfg.eff_client_id:
-            self.set_status("Dieser Launcher ist noch nicht fuer den Microsoft-Login eingerichtet "
-                            "(Entwickler: README, Schritt 1).", CORAL)
+            self._offline_login(then_play)  # Microsoft-Login noch nicht eingerichtet -> Testkonto
             return
         self.logging_in = True
         self.acc_btn.configure(text="Login abbrechen")
         self.set_status("Browser oeffnet sich - bitte bei Microsoft anmelden ...", AQUA)
         threading.Thread(target=self._login_worker, args=(then_play,), daemon=True).start()
+
+    def _offline_login(self, then_play: bool):
+        dlg = ctk.CTkInputDialog(
+            title="Offline-Testkonto",
+            text="Microsoft-Login ist noch nicht eingerichtet.\nWaehle einen Spielernamen fuer ein lokales\n"
+                 "Testkonto (3-16 Zeichen: Buchstaben, Zahlen, _):")
+        name = (dlg.get_input() or "").strip()
+        if not name:
+            return
+        try:
+            be.store_offline_account(self.cfg, name)
+        except ValueError as e:
+            self.set_status(str(e), CORAL)
+            return
+        self.set_status(f"Offline-Testkonto \"{name}\" angelegt (nur Einzelspieler/Test-Server ohne Online-Modus).", AQUA)
+        self._refresh_account()
+        self._refresh_hero_skin()
+        if then_play:
+            self.on_play()
 
     def _login_worker(self, then_play: bool):
         ok = False
@@ -982,7 +1000,7 @@ class App(ctk.CTk):
     def on_play(self):
         if self.busy:
             return
-        if not self.cfg.account.get("refresh_token"):
+        if not be.has_account(self.cfg):
             self.login(then_play=True)
             return
         self.busy = True

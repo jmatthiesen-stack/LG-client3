@@ -547,7 +547,33 @@ def store_account(cfg: Config, data: dict) -> None:
     cfg.save()
 
 
+def valid_offline_name(name: str) -> bool:
+    return bool(re.fullmatch(r"[A-Za-z0-9_]{3,16}", name or ""))
+
+
+def offline_uuid(name: str) -> str:
+    """Gleiche UUID wie Minecraft sie fuer Offline-Spieler bildet."""
+    import hashlib
+    h = bytearray(hashlib.md5(("OfflinePlayer:" + name).encode("utf-8")).digest())
+    h[6] = (h[6] & 0x0F) | 0x30
+    h[8] = (h[8] & 0x3F) | 0x80
+    return h.hex()
+
+
+def store_offline_account(cfg: Config, name: str) -> None:
+    if not valid_offline_name(name):
+        raise ValueError("Name: 3-16 Zeichen, nur Buchstaben, Zahlen und _")
+    cfg.account = {"name": name, "uuid": offline_uuid(name), "offline": True}
+    cfg.save()
+
+
+def has_account(cfg: Config) -> bool:
+    return bool(cfg.account.get("refresh_token") or cfg.account.get("offline"))
+
+
 def refresh_account(cfg: Config) -> dict:
+    if cfg.account.get("offline"):
+        return {"name": cfg.account["name"], "id": cfg.account["uuid"], "access_token": "0"}
     token = cfg.account.get("refresh_token")
     if not token:
         raise RuntimeError("Nicht angemeldet.")
