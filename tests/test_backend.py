@@ -102,6 +102,20 @@ class FabricId(Base):
             self.assertEqual(be.ensure_installed({}, logs.append), "fabric-loader-0.15.11-1.20.1")
             self.assertTrue(any("Offline" in x for x in logs))
 
+    def test_fabric_installer_gets_mojang_java(self):
+        seen = {}
+
+        def fake_install(version, mc, loader_version=None, callback=None, java=None):
+            seen["java"] = java
+
+        states = iter([[], [{"id": "fabric-loader-0.15.11-1.20.1"}]])
+        with mock.patch.object(fake.utils, "get_installed_versions", lambda mc: next(states)), \
+                mock.patch.object(fake.install, "install_minecraft_version", mock.Mock()), \
+                mock.patch.object(be, "java_executable", return_value="C:/mc/runtime/javaw.exe"), \
+                mock.patch.object(fake.fabric, "install_fabric", fake_install):
+            be.ensure_installed({})
+        self.assertEqual(seen["java"], "C:/mc/runtime/javaw.exe")
+
     def test_offline_without_install_fails(self):
         boom = mock.Mock(side_effect=be.requests.ConnectionError("down"))
         with mock.patch.object(fake.install, "install_minecraft_version", boom):

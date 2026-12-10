@@ -617,7 +617,11 @@ def ensure_installed(cb: dict, log: Log = lambda _t: None) -> str:
     try:
         mll.install.install_minecraft_version(MC_VERSION, mc, callback=cb)
         if find_fabric_id() is None:
-            mll.fabric.install_fabric(MC_VERSION, mc, callback=cb)
+            kwargs = {"callback": cb}
+            # Der Fabric-Installer ist ein Java-Programm: ohne System-Java Mojangs Java dafuer nutzen
+            if "java" in inspect.signature(mll.fabric.install_fabric).parameters:
+                kwargs["java"] = java_executable(cb, log)
+            mll.fabric.install_fabric(MC_VERSION, mc, **kwargs)
     except requests.RequestException as e:
         # Offline: eine bereits fertige Installation reicht zum Spielen.
         if find_fabric_id() is None:
