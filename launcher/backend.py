@@ -351,7 +351,7 @@ class Config:
 # Diese drei Werte traegt der ENTWICKLER einmal ein (siehe README). Spieler muessen nichts einstellen.
 # Es sind oeffentliche Kennungen, keine Geheimnisse.
 DEFAULT_CLIENT_ID = ""      # Azure-Anwendungs-ID (Microsoft-Login), von Mojang freigeschaltet
-DEFAULT_DISCORD_APP_ID = ""  # Discord Application ID (Status "Spielt Legenden Insel")
+DEFAULT_DISCORD_APP_ID = "1580551551582474374"  # Discord Application ID (Status "Spielt Legenden Insel")
 DEFAULT_DISCORD_INVITE = "https://discord.gg/cGymzd9NJ"
 # Ansprechpartner, der im Freunde-Tab immer oben steht (Discord-Benutzer-ID)
 TEAM_CONTACT = {"name": "Legenden Insel Team", "discord_id": "1208141684844793966"}
