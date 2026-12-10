@@ -122,6 +122,8 @@ def explain_error(e: BaseException) -> str:
     """Uebersetzt typische Fehler in verstaendliches Deutsch."""
     name = e.__class__.__name__
     text = f"{name}: {e}"
+    if isinstance(e, FileNotFoundError) and getattr(e, "filename", None):
+        text += f" (fehlende Datei: {e.filename})"
     low = text.lower().replace("_", "").replace(" ", "")
     if "azureappnotpermitted" in low or "invalidappregistration" in low:
         return ("Microsoft/Mojang lehnt die Client-ID ab (Invalid app registration). Neue Azure-Apps muessen "
@@ -659,6 +661,15 @@ def java_executable(cb: dict, log: Log = lambda _t: None) -> str:
             exe = mll.runtime.get_executable_path(name, mc)
         if exe and Path(exe).exists():
             return exe
+        # Runtime unvollstaendig (z.B. Download unterbrochen): Ordner loeschen und neu laden
+        shutil.rmtree(Path(mc) / "runtime" / name, ignore_errors=True)
+        try:
+            mll.runtime.install_jvm_runtime(name, mc, callback=cb)
+        except Exception as e:  # noqa: BLE001
+            log(f"  Java-Neuinstallation fehlgeschlagen ({e.__class__.__name__}).")
+        exe = mll.runtime.get_executable_path(name, mc)
+        if exe and Path(exe).exists():
+            return exe
     system_java = shutil.which("java")
     if system_java:
         major = _java_major(system_java)
@@ -844,6 +855,10 @@ def launch(cfg: Config, account: dict, version_id: str, java_exe: str) -> subpro
         "jvmArguments": [f"-Xmx{ram}G", f"-Xms{min(ram, 2)}G", "-XX:+UseG1GC",
                          "-XX:MaxGCPauseMillis=50", *extra],
     }
+    if not Path(java_exe).exists() and not shutil.which(java_exe):
+        raise RuntimeError(f"Java-Programm fehlt: {java_exe} - bitte erneut auf Spielen klicken "
+                           "(es wird dann neu geladen).")
+    Path(instance).mkdir(parents=True, exist_ok=True)
     cmd = mll.command.get_minecraft_command(version_id, mc, options)
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     return subprocess.Popen(cmd, cwd=instance, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,

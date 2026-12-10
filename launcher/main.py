@@ -1053,9 +1053,11 @@ class App(ctk.CTk):
             else:
                 status(f"Spiel beendet (Code {code}) - Einstellungen > Protokoll oeffnen.", CORAL)
         except Exception as e:  # noqa: BLE001
+            import traceback
             msg = f"Fehler: {be.explain_error(e)}"
             self.ui(lambda: self.set_status(msg, CORAL))
             logf(msg)
+            be.append_log(traceback.format_exc())
         finally:
             if rpc is not None:
                 rpc.clear()
