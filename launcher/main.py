@@ -6,6 +6,7 @@ import math
 import os
 import queue
 import random
+import sys
 import threading
 import time
 import tkinter as tk
@@ -1066,5 +1067,30 @@ class App(ctk.CTk):
             self.ui(lambda: self.bar.set(0))
 
 
+def _install_crash_handler():
+    """Unerwartete Fehler landen im Protokoll und in einem Fenster, statt dass der Launcher still haengt."""
+    import traceback
+
+    def show(kind, value, tb):
+        text = "".join(traceback.format_exception(kind, value, tb))
+        try:
+            be.append_log("ABSTURZ:\n" + text)
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            from tkinter import messagebox
+            messagebox.showerror("Legenden Insel", f"Unerwarteter Fehler:\n\n{value}\n\n"
+                                 f"Details stehen im Protokoll:\n{be.log_path()}")
+        except Exception:  # noqa: BLE001
+            pass
+
+    sys.excepthook = show
+    threading.excepthook = lambda a: show(a.exc_type, a.exc_value, a.exc_traceback)
+
+
 if __name__ == "__main__":
-    App().mainloop()
+    _install_crash_handler()
+    try:
+        App().mainloop()
+    except Exception:  # noqa: BLE001
+        sys.excepthook(*sys.exc_info())
