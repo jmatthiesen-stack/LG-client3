@@ -1,11 +1,13 @@
 """Legenden Insel - Desktop-Launcher (customtkinter)."""
 from __future__ import annotations
 
+import json
 import math
 import os
 import queue
 import random
 import threading
+import time
 import tkinter as tk
 import webbrowser
 
@@ -31,6 +33,10 @@ class Hero(tk.Canvas):
     def __init__(self, master, animated: bool = True):
         super().__init__(master, highlightthickness=0, bd=0, bg=BG)
         self.animated = animated
+        self.skin = None           # PIL-Bild des Spieler-Skins (oder None)
+        self.skin_slim = False
+        self.player_name = ""
+        self._photo = None
         rnd = random.Random(7)
         self.t = 0.0
         self.stars = [(rnd.random(), rnd.random() * 0.55, rnd.random() * 6.28, rnd.choice((1, 1, 2)))
@@ -41,10 +47,18 @@ class Hero(tk.Canvas):
         else:  # Sparmodus: Szene nur bei Groessenaenderung einmal zeichnen
             self.bind("<Configure>", lambda e: self._draw())
 
+    def set_skin(self, img, slim: bool, name: str = ""):
+        """Zeigt die Figur des Spielers auf der Insel (aufzurufen im UI-Thread)."""
+        self.skin, self.skin_slim, self.player_name = img, slim, name
+        if not self.animated:
+            self._draw()
+
     def _tick(self):
-        self.t += 0.06
-        self._draw()
-        self.after(60, self._tick)
+        try:
+            self.t += 0.06
+            self._draw()
+        finally:  # ein Zeichenfehler darf die Animation nicht dauerhaft stoppen
+            self.after(60, self._tick)
 
     def _draw(self):
         w, h = self.winfo_width(), self.winfo_height()
@@ -83,6 +97,19 @@ class Hero(tk.Canvas):
             tx, ty = cx + iw * off, top - 14 - k % 2 * 3
             self.create_rectangle(tx - 2, ty - 6, tx + 2, ty + 4, fill="#5B3A29", outline="")
             self.create_polygon(tx, ty - 28, tx - 11, ty - 4, tx + 11, ty - 4, fill=TREE, outline="")
+        if self.skin is not None:
+            fig_h = max(80, int(h * 0.30))
+            s = fig_h / 32
+            yaw = 18 + 28 * math.sin(self.t * 0.7)
+            try:
+                img = skin3d.render(self.skin, yaw, 6, slim=self.skin_slim,
+                                    size=(int(22 * s), int(36 * s)))
+                self._photo = ImageTk.PhotoImage(img)  # Referenz halten
+                self.create_oval(cx - fig_h * 0.32, top - 10, cx + fig_h * 0.32, top + 2,
+                                 fill=lerp(GRASS, AQUA, 0.35), outline="")
+                self.create_image(cx, top - 3, image=self._photo, anchor="s")
+            except ValueError:
+                self.skin = None
         wx = cx + iw * 0.68
         self.create_line(wx, top + 2, wx, horizon + 6, fill="#7FE9F0", width=4,
                          dash=(7, 4), dashoffset=-int(self.t * 60))
@@ -102,7 +129,9 @@ class Hero(tk.Canvas):
         self.create_text(w / 2 + 2, h * 0.13 + 2, text="LEGENDEN INSEL", fill="#05101E",
                          font=("Georgia", size, "bold"))
         self.create_text(w / 2, h * 0.13, text="LEGENDEN INSEL", fill=GOLD, font=("Georgia", size, "bold"))
-        self.create_text(w / 2, h * 0.13 + size * 1.3, text="Dein Weg zur Legende beginnt auf der Insel",
+        sub = (f"Willkommen zurueck, {self.player_name}" if self.player_name
+               else "Dein Weg zur Legende beginnt auf der Insel")
+        self.create_text(w / 2, h * 0.13 + size * 1.3, text=sub,
                          fill=AQUA, font=("Georgia", 12, "italic"))
 
 
@@ -134,6 +163,7 @@ class App(ctk.CTk):
         self._refresh_account()
         self.after(50, self._pump)
         self.after(100, self._spin)
+        self._refresh_hero_skin()
 
     # ------------------------------------------------------------- Thread -> UI
     def ui(self, fn):
@@ -194,7 +224,8 @@ class App(ctk.CTk):
         p = self._page("play")
         p.grid_rowconfigure(0, weight=1)
         p.grid_columnconfigure(0, weight=1)
-        Hero(p, self.cfg.animations).grid(row=0, column=0, sticky="nsew")
+        self.hero = Hero(p, self.cfg.animations)
+        self.hero.grid(row=0, column=0, sticky="nsew")
         low = ctk.CTkFrame(p, fg_color=PANEL, corner_radius=0)
         low.grid(row=1, column=0, sticky="ew")
         low.grid_columnconfigure(0, weight=1)
@@ -416,6 +447,15 @@ class App(ctk.CTk):
     def _render_friends(self):
         for w in self.fr_list.winfo_children():
             w.destroy()
+        team = be.TEAM_CONTACT
+        if team.get("discord_id"):
+            row = ctk.CTkFrame(self.fr_list, fg_color=PANEL, corner_radius=10, border_width=1, border_color=GOLD)
+            row.pack(fill="x", padx=6, pady=(3, 8))
+            ctk.CTkLabel(row, text="\u2714 " + team["name"], font=("Segoe UI", 14, "bold"), text_color=GOLD,
+                         anchor="w").pack(side="left", padx=14, pady=10)
+            ctk.CTkLabel(row, text="Hilfe, Fragen, Ideen", text_color=MUTED).pack(side="left", padx=6)
+            ctk.CTkButton(row, text="In Discord oeffnen", width=140, fg_color="#5865F2", hover_color="#7983F5",
+                          command=lambda i=team["discord_id"]: self._open_dc(i)).pack(side="right", padx=10)
         if not self.cfg.friends:
             ctk.CTkLabel(self.fr_list, text="Noch keine Freunde. Trage oben Minecraft-Name und Discord-ID ein.\n"
                                             "Die Discord-ID: in Discord Entwicklermodus aktivieren, dann "
@@ -810,6 +850,37 @@ class App(ctk.CTk):
         self.log.see("end")
         self.log.configure(state="disabled")
 
+    def _refresh_hero_skin(self):
+        """Holt (einmalig, dann aus dem Zwischenspeicher) den Skin des Spielers fuer die Startszene."""
+        uuid, name = self.cfg.account.get("uuid"), self.cfg.account.get("name", "")
+        if not uuid:
+            self.hero.set_skin(None, False, "")
+            return
+        cache = skins.skins_dir() / f"me_{uuid}.png"
+        meta = cache.with_suffix(".json")
+
+        def work():
+            data, slim = None, False
+            try:
+                if cache.exists() and time.time() - cache.stat().st_mtime < 6 * 3600:
+                    data = cache.read_bytes()
+                    slim = json.loads(meta.read_text(encoding="utf-8")).get("slim", False)
+                else:
+                    data, slim = skins.fetch_by_uuid(uuid)
+                    skins.validate_png(data)
+                    cache.write_bytes(data)
+                    meta.write_text(json.dumps({"slim": slim}), encoding="utf-8")
+            except Exception:  # noqa: BLE001  (offline/Rate-Limit: alten Zwischenspeicher nutzen, sonst keine Figur)
+                try:
+                    data = cache.read_bytes()
+                    slim = json.loads(meta.read_text(encoding="utf-8")).get("slim", False)
+                except (OSError, ValueError):
+                    data = None
+            if data:
+                img = Image.open(io.BytesIO(data)).convert("RGBA")
+                self.ui(lambda: self.hero.set_skin(img, slim, name))
+        threading.Thread(target=work, daemon=True).start()
+
     def _refresh_account(self):
         acc = self.cfg.account
         if acc.get("name"):
@@ -829,6 +900,7 @@ class App(ctk.CTk):
             self.cfg.account = {}
             self.cfg.save()
             self._refresh_account()
+            self._refresh_hero_skin()
         else:
             self.login(then_play=False)
 
@@ -865,6 +937,7 @@ class App(ctk.CTk):
         finally:
             self.logging_in = False
             self.ui(self._refresh_account)
+            self.ui(self._refresh_hero_skin)
             if ok and then_play:
                 self.ui(self.on_play)
 

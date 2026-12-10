@@ -127,6 +127,23 @@ class Smoke(test_backend.Base):
         self.assertEqual((c.animations, c.mod_check_hours, c.minimize_on_launch, c.java_args),
                          (False, 0, True, "-XX:+UseZGC"))
 
+    def test_hero_draws_with_and_without_skin(self):
+        import skin3d
+        with mock.patch.object(main.Hero, "winfo_width", lambda s: 800, create=True), \
+                mock.patch.object(main.Hero, "winfo_height", lambda s: 500, create=True):
+            hero = main.Hero(None, False)
+            hero._draw()
+            hero.set_skin(skin3d.default_skin(), False, "Alex")
+            self.assertIsNotNone(hero._photo)
+            hero.set_skin(skin3d.default_skin(), True, "Alex")
+            hero.set_skin(None, False, "")
+
+    def test_team_contact_row(self):
+        app = self.make()
+        with mock.patch.object(main.be, "TEAM_CONTACT", {"name": "Team", "discord_id": "123456789012345678"}):
+            app._render_friends()
+        self.assertTrue(be.TEAM_CONTACT["discord_id"].isdigit())
+
     def test_friends_flow(self):
         app = self.make()
         app.fr_mc._text, app.fr_dc._text, app.fr_note._text = "Alex_9", "123456789012345678", "hi"
