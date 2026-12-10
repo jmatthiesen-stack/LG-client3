@@ -138,6 +138,42 @@ class Smoke(test_backend.Base):
             hero.set_skin(skin3d.default_skin(), True, "Alex")
             hero.set_skin(None, False, "")
 
+    def test_play_worker_reports_crash_exit_code_in_red(self):
+        app = self.make()
+        app.cfg.account = {"name": "n", "uuid": "u", "refresh_token": "r"}
+        app.set_status = mock.Mock()
+        proc = types.SimpleNamespace(stdout=["zeile 1\n"], wait=lambda: 1)
+        b = main.be
+        with mock.patch.object(b, "refresh_account", return_value={"name": "n", "id": "u", "access_token": "t"}), \
+                mock.patch.object(b, "ensure_installed", return_value="fid"), \
+                mock.patch.object(b, "java_executable", return_value="java"), \
+                mock.patch.object(b, "sync_mods"), \
+                mock.patch.object(b, "apply_pending_preset", return_value=False), \
+                mock.patch.object(b, "pin_official_server", return_value=False), \
+                mock.patch.object(b, "launch", return_value=proc):
+            app._play_worker()
+        texts = [c.args for c in app.set_status.call_args_list]
+        self.assertTrue(any("Code 1" in a[0] and a[1] == main.CORAL for a in texts), texts)
+        self.assertFalse(any(a[0].startswith("Fehler") for a in texts), texts)  # kein Folgefehler
+        self.assertFalse(app.busy)
+
+    def test_play_worker_restores_window_and_discord_on_error(self):
+        app = self.make()
+        app.cfg.minimize_on_launch = True
+        app.iconify, app.deiconify = mock.Mock(), mock.Mock()
+        proc = types.SimpleNamespace(stdout=iter(()), wait=mock.Mock(side_effect=OSError("kaputt")))
+        b = main.be
+        with mock.patch.object(b, "refresh_account", return_value={}), \
+                mock.patch.object(b, "ensure_installed", return_value="fid"), \
+                mock.patch.object(b, "java_executable", return_value="java"), \
+                mock.patch.object(b, "sync_mods"), \
+                mock.patch.object(b, "apply_pending_preset", return_value=False), \
+                mock.patch.object(b, "pin_official_server", return_value=False), \
+                mock.patch.object(b, "launch", return_value=proc):
+            app._play_worker()
+        app.iconify.assert_called_once()
+        app.deiconify.assert_called_once()  # Fenster kommt auch nach einem Fehler zurueck
+
     def test_team_contact_row(self):
         app = self.make()
         with mock.patch.object(main.be, "TEAM_CONTACT", {"name": "Team", "discord_id": "123456789012345678"}):

@@ -17,6 +17,7 @@ from tkinter import filedialog
 import customtkinter as ctk
 from PIL import Image, ImageTk
 
+import appicon
 import backend as be
 import skin3d
 import skins
@@ -46,6 +47,7 @@ class Hero(tk.Canvas):
             self.after(60, self._tick)
         else:  # Sparmodus: Szene nur bei Groessenaenderung einmal zeichnen
             self.bind("<Configure>", lambda e: self._draw())
+            self.bind("<Map>", lambda e: self._draw())
 
     def set_skin(self, img, slim: bool, name: str = ""):
         """Zeigt die Figur des Spielers auf der Insel (aufzurufen im UI-Thread)."""
@@ -61,6 +63,8 @@ class Hero(tk.Canvas):
             self.after(60, self._tick)
 
     def _draw(self):
+        if not self.winfo_ismapped():  # Seite nicht sichtbar: keine CPU verschwenden
+            return
         w, h = self.winfo_width(), self.winfo_height()
         if w < 80 or h < 80:
             return
@@ -78,6 +82,14 @@ class Hero(tk.Canvas):
             a = 0.5 + 0.5 * math.sin(self.t * 1.5 + ph)
             x, y = sx * w, sy * h
             self.create_oval(x, y, x + sz, y + sz, fill=lerp(SKY_TOP, CREAM, 0.25 + 0.75 * a), outline="")
+        for band, col in enumerate((AQUA, "#7C5CFF", "#35D68A")):  # Nordlicht
+            pts = []
+            for x in range(-20, int(w) + 40, 30):
+                pts += [x, h * (0.20 + band * 0.06) + math.sin(x * 0.011 + self.t * 0.5 + band * 1.7) * 16
+                        + math.sin(x * 0.027 - self.t * 0.35) * 7]
+            for width, mix in ((22, 0.10), (12, 0.16), (5, 0.26)):
+                self.create_line(*pts, fill=lerp(SKY_BOTTOM if band else SKY_TOP, col, mix), width=width,
+                                 smooth=True)
         mx, my = w * 0.82, h * 0.08
         self.create_oval(mx, my, mx + 46, my + 46, fill="#E9F1F7", outline="")
         self.create_oval(mx + 12, my - 6, mx + 58, my + 40,
@@ -141,6 +153,11 @@ class App(ctk.CTk):
         self.title("Legenden Insel")
         self.geometry("1060x680")
         self.minsize(920, 620)
+        try:  # eigenes Fenstersymbol (CTk setzt kurz nach dem Start sein eigenes - daher verzoegert)
+            self._icon = ImageTk.PhotoImage(appicon.make_icon(64))
+            self.after(300, lambda: self.iconphoto(False, self._icon))
+        except Exception:  # noqa: BLE001
+            pass
         self.cfg = be.Config.load()
         self.q: queue.Queue = queue.Queue()
         self.busy = False
@@ -191,13 +208,20 @@ class App(ctk.CTk):
         bar.grid_propagate(False)
         ctk.CTkLabel(bar, text="LEGENDEN\nINSEL", font=("Georgia", 26, "bold"), text_color=GOLD,
                      justify="left").pack(anchor="w", padx=22, pady=(28, 26))
-        for key, label in (("play", "Spielen"), ("profiles", "Profile"), ("mods", "Mods"), ("friends", "Freunde"),
-                           ("cosmetics", "Kosmetik"), ("settings", "Einstellungen")):
-            b = ctk.CTkButton(bar, text=label, anchor="w", height=42, corner_radius=8,
+        self.nav_ind: dict[str, ctk.CTkFrame] = {}
+        for key, label, icon in (("play", "Spielen", "\u25b6"), ("profiles", "Profile", "\u25c6"),
+                                 ("mods", "Mods", "\u25a6"), ("friends", "Freunde", "\u2665"),
+                                 ("cosmetics", "Kosmetik", "\u2605"), ("settings", "Einstellungen", "\u2699")):
+            row = ctk.CTkFrame(bar, fg_color="transparent", height=44)
+            row.pack(fill="x", padx=(0, 14), pady=2)
+            ind = ctk.CTkFrame(row, width=4, height=26, corner_radius=2, fg_color="transparent")
+            ind.pack(side="left", padx=(8, 4))
+            b = ctk.CTkButton(row, text=f"{icon}   {label}", anchor="w", height=42, corner_radius=8,
                               fg_color="transparent", hover_color=PANEL_HI, text_color=CREAM,
                               font=("Segoe UI", 15), command=lambda k=key: self.show(k))
-            b.pack(fill="x", padx=14, pady=3)
+            b.pack(side="left", fill="x", expand=True)
             self.nav[key] = b
+            self.nav_ind[key] = ind
         box = ctk.CTkFrame(bar, fg_color=BG, corner_radius=10)
         box.pack(side="bottom", fill="x", padx=14, pady=(6, 18))
         prof = ctk.CTkFrame(bar, fg_color="transparent")
@@ -212,7 +236,9 @@ class App(ctk.CTk):
         self.acc_sub.pack(anchor="w", padx=14)
         self.acc_btn = ctk.CTkButton(box, text="", height=32, fg_color=PANEL_HI, hover_color=HOVER,
                                      command=self.on_account)
-        self.acc_btn.pack(fill="x", padx=14, pady=12)
+        self.acc_btn.pack(fill="x", padx=14, pady=(12, 6))
+        ctk.CTkLabel(box, text="Legenden Insel 0.2  |  Minecraft 1.20.1", font=("Segoe UI", 10),
+                     text_color=MUTED).pack(pady=(0, 10))
 
     def _page(self, key: str) -> ctk.CTkFrame:
         f = ctk.CTkFrame(self, fg_color=BG, corner_radius=0)
@@ -241,6 +267,8 @@ class App(ctk.CTk):
                                       fg_color=GOLD, hover_color="#FFD27A", text_color="#1A1204",
                                       font=("Georgia", 18, "bold"), command=self.on_play)
         self.play_btn.grid(row=0, column=1, rowspan=3, padx=22)
+        self.chips = ctk.CTkLabel(low, text="", text_color=AQUA, anchor="w", font=("Segoe UI", 12))
+        self.chips.grid(row=3, column=0, columnspan=2, sticky="ew", padx=20, pady=(0, 10))
 
     # ------------------------------------------------------------- Profile
     def _build_profiles(self):
@@ -311,6 +339,12 @@ class App(ctk.CTk):
         self.pf_msg.pack(fill="x", padx=20, pady=(8, 14))
         self._refresh_profile_widgets()
 
+    def _update_chips(self):
+        pr = self.cfg.profile
+        preset = be.PRESETS.get(pr["preset"], be.PRESETS["normal"])["name"]
+        self.chips.configure(text=f"Profil: {pr['name']}   \u00b7   {pr['ram_gb']} GB RAM   \u00b7   {preset}"
+                                  f"   \u00b7   Minecraft {be.MC_VERSION} + Fabric")
+
     def _pf_say(self, text, color=MUTED):
         self.pf_msg.configure(text=text, text_color=color)
 
@@ -327,6 +361,7 @@ class App(ctk.CTk):
         self.ram_slider.set(pr["ram_gb"])
         self.ram_label.configure(text=f"{pr['ram_gb']} GB (von {be.total_ram_gb()} GB im Rechner)")
         self.preset_menu.set(be.PRESETS.get(pr["preset"], be.PRESETS["normal"])["name"])
+        self._update_chips()
         for m in be.CATALOG:
             if m.slug in self.mod_vars:
                 self.mod_vars[m.slug].set(pr["mods"].get(m.slug, m.default))
@@ -799,6 +834,7 @@ class App(ctk.CTk):
         for k, b in self.nav.items():
             b.configure(fg_color=PANEL_HI if k == key else "transparent",
                         text_color=GOLD if k == key else CREAM)
+            self.nav_ind[k].configure(fg_color=GOLD if k == key else "transparent")
         self.page = key
 
     def _set_mod(self, slug, var):
@@ -814,6 +850,7 @@ class App(ctk.CTk):
         self.cfg.ram_gb = int(v)
         self.ram_label.configure(text=f"{self.cfg.ram_gb} GB (von {be.total_ram_gb()} GB im Rechner)")
         self.cfg.save()
+        self._update_chips()
 
     def _save_cid(self):
         self.cfg.client_id = self.cid.get().strip()
@@ -953,11 +990,13 @@ class App(ctk.CTk):
         threading.Thread(target=self._play_worker, daemon=True).start()
 
     def _play_worker(self):
-        status = lambda t: self.ui(lambda: self.set_status(t))          # noqa: E731
+        status = lambda t, c=MUTED: self.ui(lambda: self.set_status(t, c))  # noqa: E731
         def logf(t):
             be.append_log(str(t))
             self.ui(lambda: self.add_log(t))
         prog = lambda v: self.ui(lambda: self.bar.set(v))               # noqa: E731
+        rpc = None
+        minimized = False
         try:
             be.reset_log()
             status("Konto wird geprueft ...")
@@ -978,8 +1017,8 @@ class App(ctk.CTk):
             proc = be.launch(self.cfg, account, version_id, java)
             self.ui(lambda: self.play_btn.configure(text="SPIEL LAEUFT"))
             if self.cfg.minimize_on_launch:
+                minimized = True
                 self.ui(self.iconify)
-            rpc = None
             if self.cfg.discord_presence and self.cfg.eff_discord_app_id.isdigit():
                 rpc = DiscordPresence(self.cfg.eff_discord_app_id)
                 if rpc.set_activity(f"Spielt Minecraft {be.MC_VERSION}", "Legenden Insel"):
@@ -990,11 +1029,6 @@ class App(ctk.CTk):
             for line in proc.stdout:  # type: ignore[union-attr]
                 logf(line)
             code = proc.wait()
-            if self.cfg.minimize_on_launch:
-                self.ui(self.deiconify)
-            if rpc is not None:
-                rpc.clear()
-                rpc.close()
             if code == 0:
                 status("Spiel beendet.")
             else:
@@ -1004,6 +1038,11 @@ class App(ctk.CTk):
             self.ui(lambda: self.set_status(msg, CORAL))
             logf(msg)
         finally:
+            if rpc is not None:
+                rpc.clear()
+                rpc.close()
+            if minimized:
+                self.ui(self.deiconify)
             self.busy = False
             self.ui(lambda: self.play_btn.configure(state="normal", text="INSEL BETRETEN"))
             self.ui(lambda: self.bar.set(0))
