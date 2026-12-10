@@ -22,6 +22,8 @@ public final class ModConfig {
         boolean enabled;
         int x;
         int y;
+        Map<String, Integer> s;
+        String data;
     }
 
     private ModConfig() {}
@@ -41,6 +43,14 @@ public final class ModConfig {
                 if (e != null) {
                     m.setEnabled(e.enabled);
                     m.setPos(e.x, e.y);
+                    if (e.s != null) {
+                        for (Setting st : m.getSettings()) {
+                            Integer v = e.s.get(st.id());
+                            if (v != null) st.set(v);
+                        }
+                    }
+                    if (e.data != null) m.loadData(e.data);
+                    m.onSettingChanged();
                 }
             }
         } catch (Exception ex) {
@@ -55,6 +65,11 @@ public final class ModConfig {
             e.enabled = m.isEnabled();
             e.x = m.getX();
             e.y = m.getY();
+            e.s = new LinkedHashMap<>();
+            for (Setting st : m.getSettings()) {
+                if (st.kind() != Setting.Kind.ACTION) e.s.put(st.id(), st.asInt());
+            }
+            e.data = m.saveData();
             map.put(m.getId(), e);
         }
         try (Writer w = Files.newBufferedWriter(file())) {

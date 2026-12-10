@@ -1,6 +1,15 @@
 package de.legendeninsel.core;
 
 import de.legendeninsel.modules.ArmorStatusModule;
+import de.legendeninsel.modules.BiomeModule;
+import de.legendeninsel.modules.CompassModule;
+import de.legendeninsel.modules.DurabilityModule;
+import de.legendeninsel.modules.MemoryModule;
+import de.legendeninsel.modules.SpeedModule;
+import de.legendeninsel.modules.StyleModule;
+import de.legendeninsel.modules.WaypointModule;
+import de.legendeninsel.modules.WorldTimeModule;
+import de.legendeninsel.modules.ZoomModule;
 import de.legendeninsel.modules.ClockModule;
 import de.legendeninsel.modules.CoordsModule;
 import de.legendeninsel.modules.CpsModule;
@@ -28,6 +37,15 @@ public class ModuleManager {
         register(new ArmorStatusModule());
         register(new PotionStatusModule());
         register(new ToggleSprintModule());
+        register(new SpeedModule());
+        register(new BiomeModule());
+        register(new WorldTimeModule());
+        register(new MemoryModule());
+        register(new DurabilityModule());
+        register(new CompassModule());
+        register(new WaypointModule());
+        register(new ZoomModule());
+        register(new StyleModule());
     }
 
     public void register(Module module) {
@@ -46,6 +64,11 @@ public class ModuleManager {
         for (Module m : modules) {
             if (m.isEnabled()) m.render(context);
         }
+    }
+
+    /** Beim Beenden: laufende Effekte (z.B. Zoom) sauber zuruecksetzen. */
+    public void shutdown() {
+        for (Module m : modules) m.onDisable();
     }
 
     public List<Module> getModules() {

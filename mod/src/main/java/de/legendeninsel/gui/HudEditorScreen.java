@@ -28,7 +28,7 @@ public class HudEditorScreen extends Screen {
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
         context.fill(0, 0, this.width, this.height, 0x66000000);
         for (Module m : modules()) {
-            if (!m.isEnabled()) continue;
+            if (!m.isEnabled() || !m.isMovable()) continue;
             m.render(context);
             int col = m == dragging ? Theme.GOLD : Theme.AQUA;
             Theme.outline(context, m.getX() - 4, m.getY() - 4, m.getWidth() + 8, m.getHeight() + 8, col);
@@ -44,7 +44,7 @@ public class HudEditorScreen extends Screen {
         List<Module> list = modules();
         for (int i = list.size() - 1; i >= 0; i--) {
             Module m = list.get(i);
-            if (!m.isEnabled()) continue;
+            if (!m.isEnabled() || !m.isMovable()) continue;
             if (mouseX >= m.getX() - 4 && mouseX <= m.getX() + m.getWidth() + 4
                     && mouseY >= m.getY() - 4 && mouseY <= m.getY() + m.getHeight() + 4) {
                 dragging = m;

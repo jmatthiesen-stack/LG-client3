@@ -54,9 +54,16 @@ public class LegendenInselClient implements ClientModInitializer {
         });
 
         HudRenderCallback.EVENT.register((drawContext, tickDelta) -> moduleManager.onRender(drawContext));
-        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> ModConfig.save(moduleManager));
+        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
+            moduleManager.shutdown();
+            ModConfig.save(moduleManager);
+        });
 
         LOGGER.info("Legenden Insel geladen: {} Module.", moduleManager.getModules().size());
+    }
+
+    public static KeyBinding getOpenMenuKey() {
+        return openMenuKey;
     }
 
     public static ModuleManager getModuleManager() {

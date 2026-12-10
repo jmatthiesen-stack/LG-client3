@@ -1,4 +1,6 @@
 {
   "key.legendeninsel.open_menu": "Mod-Menü öffnen",
-  "key.categories.legendeninsel": "Legenden Insel"
+  "key.categories.legendeninsel": "Legenden Insel",
+  "key.legendeninsel.zoom": "Zoom (halten)",
+  "key.legendeninsel.waypoint": "Wegpunkt setzen"
 }

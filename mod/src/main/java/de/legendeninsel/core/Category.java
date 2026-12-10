@@ -2,8 +2,10 @@ package de.legendeninsel.core;
 
 public enum Category {
     HUD("HUD"),
+    INFO("Info"),
     GAMEPLAY("Gameplay"),
-    INFO("Info");
+    VISUAL("Visuell"),
+    DESIGN("Design");
 
     public final String displayName;
 

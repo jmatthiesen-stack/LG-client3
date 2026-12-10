@@ -25,7 +25,8 @@ public abstract class HudModule extends Module {
     @Override
     public void render(DrawContext ctx) {
         String t = text();
+        if (t.isEmpty()) return;
         Theme.panel(ctx, x, y, mc().textRenderer.getWidth(t), 9);
-        ctx.drawTextWithShadow(mc().textRenderer, t, x, y, Theme.CREAM);
+        Theme.text(ctx, mc().textRenderer, t, x, y, Theme.CREAM);
     }
 }
