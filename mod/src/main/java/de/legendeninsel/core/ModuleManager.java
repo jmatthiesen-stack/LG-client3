@@ -6,6 +6,7 @@ import de.legendeninsel.modules.CompassModule;
 import de.legendeninsel.modules.CosmeticsModule;
 import de.legendeninsel.modules.DurabilityModule;
 import de.legendeninsel.modules.MemoryModule;
+import de.legendeninsel.modules.NametagModule;
 import de.legendeninsel.modules.SpeedModule;
 import de.legendeninsel.modules.StyleModule;
 import de.legendeninsel.modules.WaypointModule;
@@ -47,6 +48,7 @@ public class ModuleManager {
         register(new WaypointModule());
         register(new ZoomModule());
         register(new CosmeticsModule());
+        register(new NametagModule());
         register(new StyleModule());
     }
 

@@ -14,7 +14,7 @@ import net.minecraft.util.math.MathHelper;
 
 import java.util.List;
 
-/** Legenden-Shop: Effekte und Emotes mit Muenzen kaufen, anlegen und abspielen. */
+/** Kosmetik-Menue: Effekte anlegen, Emotes abspielen - alles kostenlos. */
 public class ShopScreen extends Screen {
     private static final int CARD_H = 46;
 
@@ -28,7 +28,7 @@ public class ShopScreen extends Screen {
     private int px, py, pw, ph, gx0, gy0, gx1, gy1;
 
     public ShopScreen(Screen parent, Type tab) {
-        super(Text.literal("Legenden-Shop"));
+        super(Text.literal("Legenden-Kosmetik"));
         this.parent = parent;
         this.tab = tab;
     }
@@ -78,9 +78,8 @@ public class ShopScreen extends Screen {
 
     private String buttonLabel(Item it) {
         CosmeticsModule s = shop();
-        if (!s.owns(it.id)) return it.price + " Muenzen";
         if (it.type == Type.EMOTE) return "Abspielen";
-        return s.equipped().equals(it.id) ? "Angelegt" : "Anlegen";
+        return s.isEquipped(it.id) ? "Angelegt" : "Anlegen";
     }
 
     @Override
@@ -94,10 +93,9 @@ public class ShopScreen extends Screen {
         ctx.fill(px - 1, py - 1, px + pw + 1, py + ph + 1, Theme.withAlpha(Theme.GOLD, 0.6f));
         ctx.fill(px, py, px + pw, py + ph, 0xF00B1A2E);
         ctx.fillGradient(px, py, px + pw, py + 40, Theme.withAlpha(Theme.GOLD, 0.16f), 0x000B1A2E);
-        ctx.drawTextWithShadow(this.textRenderer, "LEGENDEN-SHOP", px + 14, py + 12, Theme.GOLD);
-        String coins = (s == null ? 0 : s.coins()) + " Muenzen";
-        ctx.drawTextWithShadow(this.textRenderer, coins, px + pw - 14 - this.textRenderer.getWidth(coins), py + 12,
-                Theme.GOLD);
+        ctx.drawTextWithShadow(this.textRenderer, "LEGENDEN-KOSMETIK", px + 14, py + 12, Theme.GOLD);
+        ctx.drawTextWithShadow(this.textRenderer, "Alles kostenlos", px + pw - 14
+                - this.textRenderer.getWidth("Alles kostenlos"), py + 12, Theme.GOLD);
 
         tabButton(ctx, "Effekte", Type.EFFECT, px + 14, mx, my);
         tabButton(ctx, "Emotes", Type.EMOTE, px + 84, mx, my);
@@ -123,7 +121,7 @@ public class ShopScreen extends Screen {
         if (!message.isEmpty() && age < 3500) {
             ctx.drawCenteredTextWithShadow(this.textRenderer, message, this.width / 2, py + ph - 22, messageColor);
         } else {
-            ctx.drawCenteredTextWithShadow(this.textRenderer, "Muenzen verdienst du beim Spielen (5 pro Minute). "
+            ctx.drawCenteredTextWithShadow(this.textRenderer, "Mehrere Effekte gleichzeitig moeglich. "
                     + "Effekte sieht nur dein Bildschirm.", this.width / 2, py + ph - 22, Theme.MUTED);
         }
         boolean back = in(mx, my, px + pw - 74, py + ph - 24, 62, 16);
@@ -141,8 +139,8 @@ public class ShopScreen extends Screen {
     }
 
     private void card(DrawContext ctx, CosmeticsModule s, Item it, int x, int y, int w, int mx, int my) {
-        boolean owned = s.owns(it.id);
-        boolean on = s.equipped().equals(it.id);
+        boolean owned = true;
+        boolean on = s.isEquipped(it.id);
         boolean hov = in(mx, my, x, y, w, CARD_H) && my >= gy0 && my < gy1;
         ctx.fill(x, y, x + w, y + CARD_H, hov ? 0xB01C3A5C : 0x80102640);
         if (on) Theme.outline(ctx, x, y, w, CARD_H, Theme.GOLD);
@@ -156,7 +154,7 @@ public class ShopScreen extends Screen {
                 Theme.MUTED);
         // Knopf
         String label = buttonLabel(it);
-        boolean afford = owned || s.coins() >= it.price;
+        boolean afford = true;
         int bw = Math.max(70, this.textRenderer.getWidth(label) + 14);
         int bx = x + w - bw - 6, by = y + CARD_H - 19;
         boolean bh = in(mx, my, bx, by, bw, 14);
@@ -183,15 +181,12 @@ public class ShopScreen extends Screen {
             int y = gy0 + (i / cols()) * (CARD_H + 6) - (int) scroll;
             if (!in(mx, my, x, y, cw, CARD_H)) continue;
             Item it = items.get(i);
-            if (!s.owns(it.id)) {
-                if (s.buy(it)) say(it.name + " gekauft!", 0xFF4ADE80);
-                else say("Zu wenig Muenzen (" + (it.price - s.coins()) + " fehlen).", Theme.CORAL);
-            } else if (it.type == Type.EMOTE) {
+            if (it.type == Type.EMOTE) {
                 s.playEmote(it.id);
                 this.close();
             } else {
                 s.equip(it.id);
-                say(s.equipped().equals(it.id) ? it.name + " angelegt." : it.name + " abgelegt.", Theme.CREAM);
+                say(s.isEquipped(it.id) ? it.name + " angelegt." : it.name + " abgelegt.", Theme.CREAM);
             }
             return true;
         }

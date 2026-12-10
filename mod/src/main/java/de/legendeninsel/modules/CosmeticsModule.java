@@ -15,16 +15,13 @@ import net.minecraft.text.Text;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Random;
 import java.util.Set;
 
 /**
- * Kosmetik-Effekte und Emotes (nur auf deinem Bildschirm sichtbar) plus Muenzen-System fuer den Shop.
- * Muenzen gibt es fuers Spielen: alle 12 Sekunden eine.
+ * Kosmetik-Effekte und Emotes (nur auf deinem Bildschirm sichtbar). Alles ist kostenlos.
  */
 public class CosmeticsModule extends LogicModule {
     public enum Type { EFFECT, EMOTE }
@@ -32,34 +29,39 @@ public class CosmeticsModule extends LogicModule {
     public static final class Item {
         public final String id, name, desc;
         public final Type type;
-        public final int price, color;
+        public final int color;
 
-        Item(String id, String name, String desc, Type type, int price, int color) {
+        Item(String id, String name, String desc, Type type, int color) {
             this.id = id;
             this.name = name;
             this.desc = desc;
             this.type = type;
-            this.price = price;
             this.color = color;
         }
     }
 
     public static final List<Item> CATALOG = List.of(
-            new Item("flame_ring", "Flammenring", "Ein Ring aus Flammen um deine Fuesse.", Type.EFFECT, 0, 0xFFFF8A3D),
-            new Item("halo", "Heiligenschein", "Ein leuchtender Ring ueber dem Kopf.", Type.EFFECT, 150, 0xFFF2E6A0),
-            new Item("hearts", "Herzchen", "Kleine Herzen schweben um dich.", Type.EFFECT, 100, 0xFFFF6B9A),
-            new Item("helix", "Doppelhelix", "Zwei Seelenfeuer-Spiralen steigen auf.", Type.EFFECT, 250, 0xFF4FD6E8),
-            new Item("wings", "Engelsfluegel", "Leuchtende Fluegel auf deinem Ruecken.", Type.EFFECT, 400, 0xFFF4F1E8),
-            new Item("rain", "Regenwolke", "Eine kleine Wolke ueber dir, es regnet.", Type.EFFECT, 200, 0xFF8FA3BF),
-            new Item("firework", "Feuerwerk-Spur", "Beim Laufen funkelt eine Spur hinter dir.", Type.EFFECT, 300,
-                    0xFFFF5A5F),
-            new Item("notes", "Notenwolke", "Bunte Noten tanzen um deinen Kopf.", Type.EFFECT, 120, 0xFF9AE66E),
-            new Item("wave", "Winken", "Du winkst freundlich in die Runde.", Type.EMOTE, 0, 0xFF4ADE80),
-            new Item("applause", "Applaus", "Funken und Beifall fuer alle.", Type.EMOTE, 50, 0xFFF2B84B),
-            new Item("party", "Feier", "Ein kleines Feuerwerk ueber dir.", Type.EMOTE, 100, 0xFFFF5A5F),
-            new Item("love", "Liebe", "Ein Herzregen rund um dich.", Type.EMOTE, 120, 0xFFFF6B9A),
-            new Item("dance", "Tanz", "Noten wirbeln in einer Spirale hoch.", Type.EMOTE, 200, 0xFFA78BFA),
-            new Item("spark", "Funkenschlag", "Ein Blitz aus Funken umgibt dich.", Type.EMOTE, 150, 0xFF2DE2E6));
+            new Item("flame_ring", "Flammenring", "Ein Ring aus Flammen um deine Fuesse.", Type.EFFECT, 0xFFFF8A3D),
+            new Item("halo", "Heiligenschein", "Ein leuchtender Ring ueber dem Kopf.", Type.EFFECT, 0xFFF2E6A0),
+            new Item("hearts", "Herzchen", "Kleine Herzen schweben um dich.", Type.EFFECT, 0xFFFF6B9A),
+            new Item("helix", "Doppelhelix", "Zwei Seelenfeuer-Spiralen steigen auf.", Type.EFFECT, 0xFF4FD6E8),
+            new Item("wings", "Engelsfluegel", "Leuchtende Fluegel auf deinem Ruecken.", Type.EFFECT, 0xFFF4F1E8),
+            new Item("rain", "Regenwolke", "Eine kleine Wolke ueber dir, es regnet.", Type.EFFECT, 0xFF8FA3BF),
+            new Item("firework", "Feuerwerk-Spur", "Beim Laufen funkelt eine Spur hinter dir.", Type.EFFECT, 0xFFFF5A5F),
+            new Item("notes", "Notenwolke", "Bunte Noten tanzen um deinen Kopf.", Type.EFFECT, 0xFF9AE66E),
+            new Item("dragon", "Drachenatem", "Violetter Drachenatem wirbelt um dich.", Type.EFFECT, 0xFFA78BFA),
+            new Item("snow", "Schneewolke", "Schneeflocken rieseln ueber dir.", Type.EFFECT, 0xFFDDEBFF),
+            new Item("galaxy", "Galaxie-Aura", "Portal-Partikel kreisen wie Sterne um dich.", Type.EFFECT,
+                    0xFF7A4DFF),
+            new Item("crown", "Krone", "Eine funkelnde Krone ueber deinem Kopf.", Type.EFFECT, 0xFFF2B84B),
+            new Item("lightning", "Blitzaura", "Funken zucken ueber deinen Koerper.", Type.EFFECT, 0xFF2DE2E6),
+            new Item("sakura", "Kirschbluete", "Rosa Blaetter fallen sanft herab.", Type.EFFECT, 0xFFFFB3D1),
+            new Item("wave", "Winken", "Du winkst freundlich in die Runde.", Type.EMOTE, 0xFF4ADE80),
+            new Item("applause", "Applaus", "Funken und Beifall fuer alle.", Type.EMOTE, 0xFFF2B84B),
+            new Item("party", "Feier", "Ein kleines Feuerwerk ueber dir.", Type.EMOTE, 0xFFFF5A5F),
+            new Item("love", "Liebe", "Ein Herzregen rund um dich.", Type.EMOTE, 0xFFFF6B9A),
+            new Item("dance", "Tanz", "Noten wirbeln in einer Spirale hoch.", Type.EMOTE, 0xFFA78BFA),
+            new Item("spark", "Funkenschlag", "Ein Blitz aus Funken umgibt dich.", Type.EMOTE, 0xFF2DE2E6));
 
     private final KeyBinding emoteKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
             "key.legendeninsel.emotes", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_V, "key.categories.legendeninsel"));
@@ -70,16 +72,13 @@ public class CosmeticsModule extends LogicModule {
 
     private static CosmeticsModule instance;
     private final Random rnd = new Random();
-    private final Set<String> owned = new LinkedHashSet<>(Arrays.asList("flame_ring", "wave"));
-    private int coins = 50;
-    private String equipped = "";
+    private final Set<String> equipped = new LinkedHashSet<>();
     private int ticks;
-    private int earnTicks;
     private String emote = "";
     private int emoteTick;
 
     public CosmeticsModule() {
-        super("cosmetics", "Kosmetik", "Effekte & Emotes aus dem Shop (nur fuer dich sichtbar).",
+        super("cosmetics", "Kosmetik", "Effekte & Emotes - alles kostenlos (nur fuer dich sichtbar).",
                 Category.VISUAL, true);
         instance = this;
     }
@@ -87,23 +86,14 @@ public class CosmeticsModule extends LogicModule {
     public static CosmeticsModule get() { return instance; }
 
     // ----------------------------------------------------------------- Shop-Zugriff
-    public int coins() { return coins; }
-    public boolean owns(String id) { return owned.contains(id); }
-    public String equipped() { return equipped; }
-
-    public boolean buy(Item it) {
-        if (owned.contains(it.id) || coins < it.price) return false;
-        coins -= it.price;
-        owned.add(it.id);
-        return true;
-    }
+    public boolean isEquipped(String id) { return equipped.contains(id); }
 
     public void equip(String id) {
-        equipped = equipped.equals(id) ? "" : id;
+        if (!equipped.remove(id)) equipped.add(id);
     }
 
     public void playEmote(String id) {
-        if (!owned.contains(id) || mc().player == null || mc().world == null) return;
+        if (find(id) == null || mc().player == null || mc().world == null) return;
         emote = id;
         emoteTick = 0;
         Item it = find(id);
@@ -135,16 +125,12 @@ public class CosmeticsModule extends LogicModule {
         ClientPlayerEntity p = mc().player;
         if (p == null || mc().world == null) return;
         ticks++;
-        if (++earnTicks >= 240) {
-            earnTicks = 0;
-            coins++;
-        }
         if (mc().currentScreen == null) {
             while (emoteKey.wasPressed()) mc().setScreen(new de.legendeninsel.gui.ShopScreen(null, Type.EMOTE));
             while (shopKey.wasPressed()) mc().setScreen(new de.legendeninsel.gui.ShopScreen(null, Type.EFFECT));
         }
         boolean show = firstPerson.asBool() || !mc().options.getPerspective().isFirstPerson();
-        if (show && !equipped.isEmpty()) effect(p);
+        if (show) for (String id : equipped) effect(p, id);
         if (!emote.isEmpty()) emoteStep(p);
     }
 
@@ -157,10 +143,10 @@ public class CosmeticsModule extends LogicModule {
         mc().world.playSound(p.getX(), p.getY(), p.getZ(), ev, SoundCategory.PLAYERS, 0.8f, pitch, false);
     }
 
-    private void effect(ClientPlayerEntity p) {
+    private void effect(ClientPlayerEntity p, String id) {
         int n = intensity.asInt();
         double x = p.getX(), y = p.getY(), z = p.getZ(), h = p.getHeight();
-        switch (equipped) {
+        switch (id) {
             case "flame_ring":
                 for (int k = 0; k < n * 2; k++) {
                     double a = ticks * 0.25 + k * Math.PI * 2 / (n * 2);
@@ -203,6 +189,53 @@ public class CosmeticsModule extends LogicModule {
                         spawn(ParticleTypes.FIREWORK, x, y + 0.1, z, (rnd.nextDouble() - 0.5) * 0.05,
                                 0.02, (rnd.nextDouble() - 0.5) * 0.05);
                     }
+                }
+                break;
+            case "dragon":
+                for (int k = 0; k < n; k++) {
+                    double a = ticks * 0.2 + k * 2.1;
+                    spawn(ParticleTypes.DRAGON_BREATH, x + Math.cos(a) * 0.7, y + 0.2 + rnd.nextDouble() * h,
+                            z + Math.sin(a) * 0.7, 0, 0.01, 0);
+                }
+                break;
+            case "snow":
+                for (int k = 0; k < n; k++) {
+                    spawn(ParticleTypes.SNOWFLAKE, x + (rnd.nextDouble() - 0.5) * 1.2, y + h + 0.6,
+                            z + (rnd.nextDouble() - 0.5) * 1.2, 0, -0.03, 0);
+                }
+                break;
+            case "galaxy":
+                for (int k = 0; k < n; k++) {
+                    double a = ticks * 0.1 + k * 2.4, r = 0.8 + 0.3 * Math.sin(ticks * 0.07 + k);
+                    spawn(ParticleTypes.REVERSE_PORTAL, x + Math.cos(a) * r, y + 0.3 + (a * 0.3 % 1.6),
+                            z + Math.sin(a) * r, 0, 0, 0);
+                }
+                break;
+            case "crown":
+                for (int k = 0; k < 5; k++) {
+                    double a = k * Math.PI * 2 / 5 + ticks * 0.02;
+                    if (ticks % 3 == 0) {
+                        spawn(ParticleTypes.END_ROD, x + Math.cos(a) * 0.3, y + h + 0.45, z + Math.sin(a) * 0.3,
+                                0, 0, 0);
+                    }
+                    if (ticks % 6 == 0) {
+                        spawn(ParticleTypes.END_ROD, x + Math.cos(a) * 0.3, y + h + 0.3, z + Math.sin(a) * 0.3,
+                                0, 0, 0);
+                    }
+                }
+                break;
+            case "lightning":
+                if (ticks % Math.max(1, 5 - n) == 0) {
+                    spawn(ParticleTypes.ELECTRIC_SPARK, x + (rnd.nextDouble() - 0.5) * 0.8,
+                            y + rnd.nextDouble() * h, z + (rnd.nextDouble() - 0.5) * 0.8,
+                            (rnd.nextDouble() - 0.5) * 0.3, (rnd.nextDouble() - 0.5) * 0.3,
+                            (rnd.nextDouble() - 0.5) * 0.3);
+                }
+                break;
+            case "sakura":
+                for (int k = 0; k < n; k++) {
+                    spawn(ParticleTypes.CHERRY_LEAVES, x + (rnd.nextDouble() - 0.5) * 1.6, y + h + 0.8,
+                            z + (rnd.nextDouble() - 0.5) * 1.6, 0, -0.02, 0);
                 }
                 break;
             case "notes":
@@ -296,24 +329,17 @@ public class CosmeticsModule extends LogicModule {
     // ----------------------------------------------------------------- Speichern
     @Override
     public String saveData() {
-        return coins + "|" + equipped + "|" + String.join(",", owned);
+        return String.join(",", equipped);
     }
 
     @Override
     public void loadData(String data) {
-        String[] f = data.split("\\|", -1);
-        if (f.length != 3) return;
-        try {
-            coins = Math.max(0, Integer.parseInt(f[0]));
-        } catch (NumberFormatException e) {
-            return;
+        equipped.clear();
+        // Altes Format ("Muenzen|Effekt|Besitz") wird mitgelesen
+        String list = data.contains("|") ? data.split("\\|", -1)[1] : data;
+        for (String id : list.split(",")) {
+            Item it = find(id.trim());
+            if (it != null && it.type == Type.EFFECT) equipped.add(it.id);
         }
-        Set<String> o = new HashSet<>();
-        for (String id : f[2].split(",")) if (find(id) != null) o.add(id);
-        o.add("flame_ring");
-        o.add("wave");
-        owned.clear();
-        owned.addAll(o);
-        equipped = owned.contains(f[1]) ? f[1] : "";
     }
 }

@@ -362,7 +362,7 @@ TEAM_CONTACT = {"name": "Legenden Insel Team", "discord_id": "120814168484479396
 # --------------------------------------------------------------------------- Offizieller Server
 # Dieser Server steht bei jedem Spieler ganz oben in der Serverliste (mit goldenem Haken).
 # Zum Aktivieren die Adresse eintragen, z. B. "play.beispiel.de" oder "beispiel.de:25565".
-OFFICIAL_SERVER = {"name": "Legenden Insel", "ip": ""}
+OFFICIAL_SERVER = {"name": "Legenden Insel", "ip": "legendeninsel.net"}
 VERIFIED_PREFIX = "\u00a76\u2714 \u00a7f"   # goldener Haken + weisser Name
 
 

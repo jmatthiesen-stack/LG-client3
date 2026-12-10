@@ -130,7 +130,7 @@ public class ModMenuScreen extends Screen {
         drawCategory(ctx, "Alle", null, 0, mouseX, mouseY, speed);
         Category[] cats = Category.values();
         for (int i = 0; i < cats.length; i++) drawCategory(ctx, cats[i].displayName, cats[i], i + 1, mouseX, mouseY, speed);
-        button(ctx, "Shop", px + 10, py + ph - 74, SIDEBAR - 20, 18, mouseX, mouseY, speed);
+        button(ctx, "Kosmetik", px + 10, py + ph - 74, SIDEBAR - 20, 18, mouseX, mouseY, speed);
         button(ctx, "HUD-Editor", px + 10, py + ph - 52, SIDEBAR - 20, 18, mouseX, mouseY, speed);
         button(ctx, "Schliessen", px + 10, py + ph - 30, SIDEBAR - 20, 18, mouseX, mouseY, speed);
 
