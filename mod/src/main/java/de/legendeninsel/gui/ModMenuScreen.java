@@ -130,6 +130,7 @@ public class ModMenuScreen extends Screen {
         drawCategory(ctx, "Alle", null, 0, mouseX, mouseY, speed);
         Category[] cats = Category.values();
         for (int i = 0; i < cats.length; i++) drawCategory(ctx, cats[i].displayName, cats[i], i + 1, mouseX, mouseY, speed);
+        button(ctx, "Freunde", px + 10, py + ph - 94, SIDEBAR - 20, 18, mouseX, mouseY, speed);
         button(ctx, "Kosmetik", px + 10, py + ph - 74, SIDEBAR - 20, 18, mouseX, mouseY, speed);
         button(ctx, "HUD-Editor", px + 10, py + ph - 52, SIDEBAR - 20, 18, mouseX, mouseY, speed);
         button(ctx, "Schliessen", px + 10, py + ph - 30, SIDEBAR - 20, 18, mouseX, mouseY, speed);
@@ -173,19 +174,19 @@ public class ModMenuScreen extends Screen {
     }
 
     private void drawCategory(DrawContext ctx, String label, Category cat, int index, int mx, int my, float speed) {
-        int y = py + 42 + index * 22;
+        int y = py + 36 + index * 19;
         boolean sel = cat == selected && open == null;
-        boolean hov = inRect(mx, my, px + 6, y, SIDEBAR - 12, 20);
+        boolean hov = inRect(mx, my, px + 6, y, SIDEBAR - 12, 17);
         float a = anim("cat" + index, sel ? 1f : hov ? 0.5f : 0f, speed);
-        ctx.fill(px + 6, y, px + SIDEBAR - 6, y + 20, Theme.withAlpha(Theme.accent, 0.22f * a));
-        ctx.fill(px + 6, y, px + 8, y + 20, Theme.withAlpha(Theme.GOLD, a));
+        ctx.fill(px + 6, y, px + SIDEBAR - 6, y + 17, Theme.withAlpha(Theme.accent, 0.22f * a));
+        ctx.fill(px + 6, y, px + 8, y + 17, Theme.withAlpha(Theme.GOLD, a));
         int count = 0;
         for (Module m : LegendenInselClient.getModuleManager().getModules()) {
             if (cat == null || m.getCategory() == cat) count++;
         }
-        ctx.drawTextWithShadow(this.textRenderer, label, px + 14, y + 6, Theme.lerp(Theme.MUTED, Theme.CREAM, a));
+        ctx.drawTextWithShadow(this.textRenderer, label, px + 14, y + 5, Theme.lerp(Theme.MUTED, Theme.CREAM, a));
         String c = String.valueOf(count);
-        ctx.drawTextWithShadow(this.textRenderer, c, px + SIDEBAR - 12 - this.textRenderer.getWidth(c), y + 6,
+        ctx.drawTextWithShadow(this.textRenderer, c, px + SIDEBAR - 12 - this.textRenderer.getWidth(c), y + 5,
                 Theme.MUTED);
     }
 
@@ -290,12 +291,17 @@ public class ModMenuScreen extends Screen {
         // Seitenleiste
         Category[] cats = Category.values();
         for (int i = 0; i <= cats.length; i++) {
-            if (inRect(mx, my, px + 6, py + 42 + i * 22, SIDEBAR - 12, 20)) {
+            if (inRect(mx, my, px + 6, py + 36 + i * 19, SIDEBAR - 12, 17)) {
                 selected = i == 0 ? null : cats[i - 1];
                 open = null;
                 scroll = 0;
                 return true;
             }
+        }
+        if (inRect(mx, my, px + 10, py + ph - 94, SIDEBAR - 20, 18)) {
+            ModConfig.save(LegendenInselClient.getModuleManager());
+            this.client.setScreen(new FriendsScreen(this));
+            return true;
         }
         if (inRect(mx, my, px + 10, py + ph - 74, SIDEBAR - 20, 18)) {
             ModConfig.save(LegendenInselClient.getModuleManager());

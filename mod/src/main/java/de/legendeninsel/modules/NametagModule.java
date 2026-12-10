@@ -40,7 +40,7 @@ public class NametagModule extends LogicModule {
                 }
             }
             if (name == null) return original;
-            return instance.build(s);
+            return instance.build(s, FriendsModule.isFriend(name) && FriendsModule.highlight());
         } catch (RuntimeException ex) {
             return original;
         }
@@ -55,7 +55,8 @@ public class NametagModule extends LogicModule {
         }
     }
 
-    private int color(float t) {
+    private int color(float t, boolean friend) {
+        if (friend) return lerpRgb(0x4ADE80, 0x2DE2E6, t);
         if (style.asInt() == 2) return MathHelper.hsvToRgb(t, 0.75f, 1f);
         int[] p = palette();
         float pos = t * (p.length - 1);
@@ -68,7 +69,14 @@ public class NametagModule extends LogicModule {
         return (r << 16) | (g << 8) | bl;
     }
 
-    private Text build(String s) {
+    private static int lerpRgb(int a, int b, float f) {
+        int r = Math.round(((a >> 16) & 255) * (1 - f) + ((b >> 16) & 255) * f);
+        int g = Math.round(((a >> 8) & 255) * (1 - f) + ((b >> 8) & 255) * f);
+        int bl = Math.round((a & 255) * (1 - f) + (b & 255) * f);
+        return (r << 16) | (g << 8) | bl;
+    }
+
+    private Text build(String s, boolean friend) {
         MutableText root = Text.literal("");
         if (badge.asBool()) {
             root.append(Text.literal("» ").setStyle(Style.EMPTY.withColor(TextColor.fromRgb(0xF2B84B))
@@ -78,7 +86,7 @@ public class NametagModule extends LogicModule {
         for (int i = 0; i < n; i++) {
             float t = n <= 1 ? 0f : i / (float) (n - 1);
             root.append(Text.literal(String.valueOf(s.charAt(i))).setStyle(
-                    Style.EMPTY.withColor(TextColor.fromRgb(color(t))).withBold(bold.asBool())));
+                    Style.EMPTY.withColor(TextColor.fromRgb(color(t, friend))).withBold(bold.asBool())));
         }
         return root;
     }

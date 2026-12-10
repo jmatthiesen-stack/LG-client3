@@ -16,6 +16,7 @@ import de.legendeninsel.modules.ClockModule;
 import de.legendeninsel.modules.CoordsModule;
 import de.legendeninsel.modules.CpsModule;
 import de.legendeninsel.modules.FpsModule;
+import de.legendeninsel.modules.FriendsModule;
 import de.legendeninsel.modules.KeystrokesModule;
 import de.legendeninsel.modules.PingModule;
 import de.legendeninsel.modules.PotionStatusModule;
@@ -49,6 +50,7 @@ public class ModuleManager {
         register(new ZoomModule());
         register(new CosmeticsModule());
         register(new NametagModule());
+        register(new FriendsModule());
         register(new StyleModule());
     }
 
