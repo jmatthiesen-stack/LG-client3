@@ -6,7 +6,7 @@ import de.legendeninsel.core.HudModule;
 /** Minecraft-Tageszeit und Tageszaehler. */
 public class WorldTimeModule extends HudModule {
     public WorldTimeModule() {
-        super("worldtime", "Weltzeit", "Tag und Uhrzeit in der Minecraft-Welt.", Category.INFO, false, 6, 102);
+        super("worldtime", "Weltzeit", "Tag und Uhrzeit in der Minecraft-Welt.", Category.INFO, false, 150, 62);
     }
 
     @Override

@@ -5,7 +5,7 @@ import de.legendeninsel.core.HudModule;
 
 public class BiomeModule extends HudModule {
     public BiomeModule() {
-        super("biome", "Biom", "Zeigt das aktuelle Biom.", Category.INFO, false, 6, 86);
+        super("biome", "Biom", "Zeigt das aktuelle Biom.", Category.INFO, false, 150, 46);
     }
 
     @Override

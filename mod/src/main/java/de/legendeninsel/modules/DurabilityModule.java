@@ -8,7 +8,7 @@ import net.minecraft.item.ItemStack;
 public class DurabilityModule extends HudModule {
     public DurabilityModule() {
         super("durability", "Haltbarkeit", "Zeigt die Haltbarkeit des Items in deiner Hand.",
-                Category.INFO, false, 6, 134);
+                Category.INFO, false, 150, 94);
     }
 
     @Override

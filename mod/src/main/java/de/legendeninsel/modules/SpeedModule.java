@@ -9,7 +9,7 @@ public class SpeedModule extends HudModule {
     private boolean have;
 
     public SpeedModule() {
-        super("speed", "Tempo", "Deine Geschwindigkeit in Bloecken pro Sekunde.", Category.INFO, false, 6, 70);
+        super("speed", "Tempo", "Deine Geschwindigkeit in Bloecken pro Sekunde.", Category.INFO, false, 150, 30);
     }
 
     @Override

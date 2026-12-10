@@ -5,7 +5,7 @@ import de.legendeninsel.core.HudModule;
 
 public class MemoryModule extends HudModule {
     public MemoryModule() {
-        super("memory", "Arbeitsspeicher", "Speicherverbrauch von Minecraft.", Category.INFO, false, 6, 118);
+        super("memory", "Arbeitsspeicher", "Speicherverbrauch von Minecraft.", Category.INFO, false, 150, 78);
     }
 
     @Override

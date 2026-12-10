@@ -41,7 +41,7 @@ public class WaypointModule extends Module {
 
     public WaypointModule() {
         super("waypoints", "Wegpunkte", "Taste B setzt einen Wegpunkt; Entfernung und Richtung im HUD.",
-                Category.GAMEPLAY, true, 6, 160);
+                Category.GAMEPLAY, true, 150, 114);
     }
 
     private void clearAll() {

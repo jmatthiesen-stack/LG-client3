@@ -3,6 +3,7 @@ package de.legendeninsel.core;
 import de.legendeninsel.modules.ArmorStatusModule;
 import de.legendeninsel.modules.BiomeModule;
 import de.legendeninsel.modules.CompassModule;
+import de.legendeninsel.modules.CosmeticsModule;
 import de.legendeninsel.modules.DurabilityModule;
 import de.legendeninsel.modules.MemoryModule;
 import de.legendeninsel.modules.SpeedModule;
@@ -45,6 +46,7 @@ public class ModuleManager {
         register(new CompassModule());
         register(new WaypointModule());
         register(new ZoomModule());
+        register(new CosmeticsModule());
         register(new StyleModule());
     }
 
