@@ -1,0 +1,801 @@
+"""Backend des Legenden-Insel-Launchers.
+
+Aufgaben: Microsoft-Login, Fabric/Minecraft-Installation, Mod-Sync ueber Modrinth,
+Spielstart. Keine UI-Abhaengigkeiten, alles laeuft ueber Callbacks.
+"""
+from __future__ import annotations
+
+import hashlib
+import http.server
+import inspect
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable
+from urllib.parse import parse_qs, urlparse
+
+import minecraft_launcher_lib as mll
+import requests
+
+APP_NAME = "LegendenInsel"
+MC_VERSION = "1.20.1"
+REDIRECT_PORT = 8765
+REDIRECT_URI = f"http://localhost:{REDIRECT_PORT}"
+MODRINTH = "https://api.modrinth.com/v2"
+HEADERS = {"User-Agent": "LegendenInsel-Launcher/0.1 (private use)"}
+
+Log = Callable[[str], None]
+Progress = Callable[[float], None]
+
+
+# --------------------------------------------------------------------------- Pfade
+def app_root() -> Path:
+    """Ordner des Projekts bzw. der .exe (fuer mod/build/libs und local_mods)."""
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parent.parent
+
+
+def data_dir() -> Path:
+    if os.name == "nt":
+        base = Path(os.environ.get("APPDATA", str(Path.home())))
+    elif sys.platform == "darwin":
+        base = Path.home() / "Library" / "Application Support"
+    else:
+        base = Path.home() / ".local" / "share"
+    p = base / APP_NAME
+    p.mkdir(parents=True, exist_ok=True)
+    return p
+
+
+def game_dir() -> Path:
+    p = data_dir() / "game"
+    p.mkdir(parents=True, exist_ok=True)
+    return p
+
+
+def open_path(path: str) -> None:
+    """Oeffnet einen Ordner/eine Datei im Dateimanager des Systems."""
+    if os.name == "nt":
+        os.startfile(path)  # type: ignore[attr-defined]
+    elif sys.platform == "darwin":
+        subprocess.Popen(["open", path])
+    else:
+        subprocess.Popen(["xdg-open", path])
+
+
+def total_ram_gb() -> int:
+    """Gesamter Arbeitsspeicher in GB (Fallback 8)."""
+    try:
+        if os.name == "nt":
+            import ctypes
+
+            class _Mem(ctypes.Structure):
+                _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),
+                            ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
+                            ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
+                            ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
+                            ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
+
+            m = _Mem()
+            m.dwLength = ctypes.sizeof(_Mem)
+            ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))  # type: ignore[attr-defined]
+            return max(2, int(m.ullTotalPhys / 2**30))
+        if sys.platform == "darwin":
+            out = subprocess.run(["sysctl", "-n", "hw.memsize"], capture_output=True, text=True, timeout=5)
+            return max(2, int(int(out.stdout.strip()) / 2**30))
+        return max(2, int(os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30))
+    except Exception:  # noqa: BLE001
+        return 8
+
+
+# --------------------------------------------------------------------------- Protokoll
+_log_lock = threading.Lock()
+
+
+def log_path() -> Path:
+    return data_dir() / "latest.log"
+
+
+def reset_log() -> None:
+    with _log_lock:
+        log_path().write_text("", encoding="utf-8")
+
+
+def append_log(line: str) -> None:
+    """Haengt eine Zeile an latest.log (Spiel- und Launcher-Ausgabe) - hilft bei der Fehlersuche."""
+    try:
+        with _log_lock, log_path().open("a", encoding="utf-8", errors="replace") as f:
+            f.write(line.rstrip("\n") + "\n")
+    except OSError:
+        pass
+
+
+def explain_error(e: BaseException) -> str:
+    """Uebersetzt typische Fehler in verstaendliches Deutsch."""
+    name = e.__class__.__name__
+    text = f"{name}: {e}"
+    low = text.lower().replace("_", "").replace(" ", "")
+    if "azureappnotpermitted" in low or "invalidappregistration" in low:
+        return ("Microsoft/Mojang lehnt die Client-ID ab (Invalid app registration). Neue Azure-Apps muessen "
+                "erst freigeschaltet werden: https://aka.ms/AppRegInfo - das dauert einige Tage (README, Schritt 1).")
+    if "accountnotownminecraft" in low or "doesnotownminecraft" in low:
+        return "Dieses Microsoft-Konto besitzt kein Minecraft: Java Edition."
+    if "invalidrefreshtoken" in low or "aadsts70000" in low or "aadsts700082" in low:
+        return "Die Anmeldung ist abgelaufen - bitte neu anmelden."
+    if "aadsts700016" in low or "aadsts900144" in low or "unauthorizedclient" in low:
+        return "Die Azure Client-ID ist ungueltig (README, Schritt 1). Pruefe sie unter Einstellungen."
+    if "aadsts50011" in low or ("redirect" in low and "mismatch" in low):
+        return f"Die Weiterleitungs-URI in Azure muss genau {REDIRECT_URI} lauten (Plattform: Mobil/Desktop)."
+    if isinstance(e, requests.ConnectionError) or "connectionerror" in low or "nameresolution" in low:
+        return "Keine Internetverbindung."
+    if isinstance(e, requests.Timeout):
+        return "Zeitueberschreitung bei der Verbindung - bitte spaeter erneut versuchen."
+    return str(e) or name
+
+
+# --------------------------------------------------------------------------- Voreinstellungen / Profile
+PRESETS = {
+    "normal": {"name": "Normal", "ram_gb": None, "options": {}, "disable_mods": []},
+    "sparsam": {
+        "name": "Sparsam (schwache PCs)",
+        "ram_gb": 3,
+        # Minecraft-1.20.1-options.txt: kleine Sichtweite, schnelle Grafik, wenig Effekte
+        "options": {"renderDistance": "6", "simulationDistance": "5", "graphicsMode": "0", "particles": "2",
+                    "maxFps": "60", "entityDistanceScaling": "0.5", "biomeBlendRadius": "0",
+                    "mipmapLevels": "0", "cloudStatus": '"off"', "ao": "false", "entityShadows": "false"},
+        # rechenintensive Zusatz-Mods aus
+        "disable_mods": ["xaeros-minimap", "skin-layers-3d", "zoomify", "appleskin", "not-enough-animations",
+                         "inventory-profiles-next", "iris"],
+    },
+}
+
+
+def new_profile(pid: str = "default", name: str = "Standard") -> dict:
+    return {"id": pid, "name": name, "ram_gb": 4, "mods": {}, "preset": "normal", "preset_applied": "normal"}
+
+
+def profile_dir(profile: dict) -> Path:
+    """Spielordner des Profils (eigene Mods, Welten, Optionen). 'default' nutzt den Hauptordner."""
+    if profile["id"] == "default":
+        return game_dir()
+    d = game_dir() / "instances" / profile["id"]
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def write_options(directory: Path, values: dict) -> None:
+    """Setzt Schluessel in options.txt (andere Einstellungen bleiben unveraendert)."""
+    f = directory / "options.txt"
+    lines = f.read_text(encoding="utf-8", errors="replace").splitlines() if f.exists() else []
+    seen = set()
+    for i, line in enumerate(lines):
+        key = line.split(":", 1)[0]
+        if key in values:
+            lines[i] = f"{key}:{values[key]}"
+            seen.add(key)
+    lines += [f"{k}:{v}" for k, v in values.items() if k not in seen]
+    f.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def apply_preset(cfg: "Config", key: str) -> None:
+    """Waehlt eine Voreinstellung fuer das aktive Profil (RAM, Mods; Optionen beim naechsten Start)."""
+    if key not in PRESETS:
+        raise ValueError("Unbekannte Voreinstellung.")
+    pr, preset = cfg.profile, PRESETS[key]
+    pr["preset"], pr["preset_applied"] = key, ""
+    if preset["ram_gb"] is not None:
+        pr["ram_gb"] = min(int(pr["ram_gb"]), preset["ram_gb"])
+    for slug in preset["disable_mods"]:
+        pr["mods"][slug] = False
+    cfg.save()
+
+
+def apply_pending_preset(cfg: "Config") -> bool:
+    """Schreibt die options.txt-Werte der Voreinstellung einmalig (nicht bei jedem Start)."""
+    pr = cfg.profile
+    if pr.get("preset_applied") == pr.get("preset"):
+        return False
+    options = PRESETS.get(pr.get("preset", "normal"), PRESETS["normal"])["options"]
+    if options:
+        write_options(profile_dir(pr), options)
+    pr["preset_applied"] = pr.get("preset", "normal")
+    cfg.save()
+    return bool(options)
+
+
+def create_profile(cfg: "Config", name: str, copy_from: dict | None = None) -> dict:
+    name = name.strip()[:30]
+    if not name:
+        raise ValueError("Bitte einen Namen eingeben.")
+    if any(p["name"].lower() == name.lower() for p in cfg.profiles):
+        raise ValueError(f"Ein Profil '{name}' gibt es schon.")
+    base = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "profil"
+    pid, n = base, 2
+    while any(p["id"] == pid for p in cfg.profiles) or pid == "default":
+        pid, n = f"{base}-{n}", n + 1
+    pr = new_profile(pid, name)
+    if copy_from:  # Einstellungen kopieren (Welten bleiben im Original-Profil)
+        pr.update(ram_gb=copy_from["ram_gb"], mods=dict(copy_from["mods"]), preset=copy_from["preset"],
+                  preset_applied=copy_from["preset"])
+    cfg.profiles.append(pr)
+    cfg.active_profile = pid
+    cfg.save()
+    return pr
+
+
+def delete_profile(cfg: "Config", pid: str) -> None:
+    """Entfernt das Profil aus der Liste. Der Ordner mit Welten bleibt aus Sicherheit erhalten."""
+    if pid == "default":
+        raise ValueError("Das Standard-Profil kann nicht geloescht werden.")
+    cfg.profiles = [p for p in cfg.profiles if p["id"] != pid]
+    if cfg.active_profile == pid:
+        cfg.active_profile = "default"
+    cfg.save()
+
+
+def rename_profile(cfg: "Config", pid: str, name: str) -> None:
+    name = name.strip()[:30]
+    if not name:
+        raise ValueError("Bitte einen Namen eingeben.")
+    if any(p["name"].lower() == name.lower() and p["id"] != pid for p in cfg.profiles):
+        raise ValueError(f"Ein Profil '{name}' gibt es schon.")
+    next(p for p in cfg.profiles if p["id"] == pid)["name"] = name
+    cfg.save()
+
+
+# --------------------------------------------------------------------------- Config
+@dataclass
+class Config:
+    client_id: str = ""
+    account: dict = field(default_factory=dict)   # name, uuid, refresh_token
+    friends: list = field(default_factory=list)   # {"mc": Minecraft-Name, "discord_id": "...", "note": "..."}
+    discord_app_id: str = ""                      # Anwendungs-ID aus dem Discord Developer Portal
+    discord_invite: str = ""                      # Einladungslink zum eigenen Discord-Server
+    skins: list = field(default_factory=list)     # {"name", "file", "slim"}
+    theme: str = "insel"                          # Farbschema (wirkt nach Neustart)
+    discord_presence: bool = True                 # Status "Spielt Legenden Insel" anzeigen
+    profiles: list = field(default_factory=list)  # siehe new_profile()
+    active_profile: str = "default"
+    animations: bool = True                       # animierte Startszene / Skin-Drehung (aus = spart CPU)
+    mod_check_hours: int = 24                     # Mod-Updates nur alle N Stunden pruefen (0 = immer) - spart Daten
+    minimize_on_launch: bool = False              # Launcher beim Spielstart verkleinern
+    java_args: str = ""                           # zusaetzliche JVM-Argumente (Fortgeschrittene)
+
+    def __post_init__(self):
+        self.ensure_profiles()
+
+    def ensure_profiles(self) -> None:
+        if not self.profiles:
+            self.profiles = [new_profile()]
+        for p in self.profiles:
+            for k, v in new_profile(p.get("id", "default")).items():
+                p.setdefault(k, v)
+        if not any(p["id"] == self.active_profile for p in self.profiles):
+            self.active_profile = self.profiles[0]["id"]
+
+    @property
+    def profile(self) -> dict:
+        return next(p for p in self.profiles if p["id"] == self.active_profile)
+
+    # Kurzformen fuer das aktive Profil
+    @property
+    def ram_gb(self) -> int:
+        return self.profile["ram_gb"]
+
+    @ram_gb.setter
+    def ram_gb(self, v: int) -> None:
+        self.profile["ram_gb"] = int(v)
+
+    @property
+    def mods(self) -> dict:
+        return self.profile["mods"]
+
+    @mods.setter
+    def mods(self, v: dict) -> None:
+        self.profile["mods"] = dict(v)
+
+    _KEYS = ("client_id", "account", "friends", "discord_app_id", "discord_invite", "discord_presence",
+             "skins", "theme", "profiles", "active_profile", "animations", "mod_check_hours",
+             "minimize_on_launch", "java_args")
+
+    @classmethod
+    def load(cls) -> "Config":
+        f = data_dir() / "config.json"
+        cfg = cls()
+        if f.exists():
+            try:
+                raw = json.loads(f.read_text(encoding="utf-8"))
+                for k in cls._KEYS:
+                    if k in raw:
+                        setattr(cfg, k, raw[k])
+                cfg.ensure_profiles()
+                if "profiles" not in raw:  # alte Konfiguration: RAM/Mods ins Standard-Profil uebernehmen
+                    cfg.profiles[0]["ram_gb"] = int(raw.get("ram_gb", 4))
+                    cfg.profiles[0]["mods"] = dict(raw.get("mods", {}))
+            except (OSError, ValueError, TypeError):
+                pass
+        if not cfg.client_id:
+            cfg.client_id = os.environ.get("LEGENDENINSEL_CLIENT_ID", "")
+        return cfg
+
+    def save(self) -> None:
+        data = {k: getattr(self, k) for k in self._KEYS}
+        target = data_dir() / "config.json"
+        tmp = target.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        tmp.replace(target)
+
+
+# --------------------------------------------------------------------------- Offizieller Server
+# Dieser Server steht bei jedem Spieler ganz oben in der Serverliste (mit goldenem Haken).
+# Zum Aktivieren die Adresse eintragen, z. B. "play.beispiel.de" oder "beispiel.de:25565".
+OFFICIAL_SERVER = {"name": "Legenden Insel", "ip": ""}
+VERIFIED_PREFIX = "\u00a76\u2714 \u00a7f"   # goldener Haken + weisser Name
+
+
+def pin_official_server(mc_dir: Path | None = None, server: dict | None = None) -> bool:
+    """Schreibt den offiziellen Server als ersten Eintrag in servers.dat (andere Eintraege bleiben).
+
+    True, wenn die Datei geaendert wurde. Ohne Adresse passiert nichts.
+    """
+    import nbt
+    server = server or OFFICIAL_SERVER
+    ip = server["ip"].strip()
+    if not ip:
+        return False
+    path = (mc_dir or game_dir()) / "servers.dat"
+    servers: list = []
+    if path.exists():
+        try:
+            _name, root = nbt.loads(path.read_bytes())
+            lst = root.value.get("servers")
+            servers = list(lst.value) if lst is not None else []
+        except (ValueError, OSError, IndexError):
+            servers = []  # kaputte Datei: neu anlegen
+    ours = [x for x in servers if x.value.get("ip", nbt.string("")).value.lower() == ip.lower()]
+    rest = [x for x in servers if x not in ours]
+    entry = ours[0] if ours else nbt.Tag(nbt.COMPOUND, {})
+    entry.value["name"] = nbt.string(VERIFIED_PREFIX + server["name"])
+    entry.value["ip"] = nbt.string(ip)
+    new = [entry] + rest
+    root = nbt.Tag(nbt.COMPOUND, {"servers": nbt.Tag(nbt.LIST, new, nbt.COMPOUND)})
+    data = nbt.dumps(root)
+    if path.exists() and path.read_bytes() == data:
+        return False
+    path.write_bytes(data)
+    return True
+
+
+# --------------------------------------------------------------------------- Freunde & Discord
+_MC_NAME = re.compile(r"^[A-Za-z0-9_]{3,16}$")
+_DISCORD_ID = re.compile(r"^\d{17,20}$")
+_INVITE = re.compile(r"^https://(discord\.gg/|discord\.com/invite/)[A-Za-z0-9-]+/?$")
+
+
+def add_friend(cfg: Config, mc: str, discord_id: str = "", note: str = "") -> None:
+    mc, discord_id, note = mc.strip(), discord_id.strip(), note.strip()[:60]
+    if not _MC_NAME.match(mc):
+        raise ValueError("Minecraft-Name: 3-16 Zeichen, nur Buchstaben, Zahlen und _.")
+    if discord_id and not _DISCORD_ID.match(discord_id):
+        raise ValueError("Discord-ID: 17-20 Ziffern (Discord: Entwicklermodus an, Rechtsklick > ID kopieren).")
+    if any(f["mc"].lower() == mc.lower() for f in cfg.friends):
+        raise ValueError(f"{mc} ist schon in der Liste.")
+    cfg.friends.append({"mc": mc, "discord_id": discord_id, "note": note})
+    cfg.friends.sort(key=lambda f: f["mc"].lower())
+    cfg.save()
+
+
+def remove_friend(cfg: Config, mc: str) -> None:
+    cfg.friends = [f for f in cfg.friends if f["mc"] != mc]
+    cfg.save()
+
+
+def discord_profile_url(discord_id: str) -> str:
+    """Deep-Link: oeffnet das Discord-Profil (bzw. die Direktnachricht) im Desktop-Programm."""
+    if not _DISCORD_ID.match(discord_id):
+        raise ValueError("Ungueltige Discord-ID.")
+    return f"discord://-/users/{discord_id}"
+
+
+def valid_invite(url: str) -> bool:
+    return bool(_INVITE.match(url.strip()))
+
+
+# --------------------------------------------------------------------------- Mod-Katalog
+@dataclass(frozen=True)
+class CatalogMod:
+    slug: str
+    name: str
+    category: str
+    desc: str
+    default: bool = True
+
+
+CATEGORIES = ["Performance", "PvP & HUD", "Utility", "Kosmetik"]
+
+CATALOG = [
+    CatalogMod("sodium", "Sodium", "Performance", "Moderne Render-Engine, deutlich mehr FPS"),
+    CatalogMod("lithium", "Lithium", "Performance", "Optimiert Spiellogik und Ticks"),
+    CatalogMod("ferrite-core", "FerriteCore", "Performance", "Weniger RAM-Verbrauch"),
+    CatalogMod("entityculling", "Entity Culling", "Performance", "Rendert nur sichtbare Entities"),
+    CatalogMod("immediatelyfast", "ImmediatelyFast", "Performance", "Schnelleres HUD- und GUI-Rendering"),
+    CatalogMod("sodium-extra", "Sodium Extra", "Performance", "Mehr Grafikoptionen (Partikel, Feuer, ...)"),
+    CatalogMod("dynamic-fps", "Dynamic FPS", "Performance", "Spart Leistung, wenn das Fenster im Hintergrund ist"),
+    CatalogMod("zoomify", "Zoomify", "PvP & HUD", "Zoom-Taste (Standard: C)"),
+    CatalogMod("appleskin", "AppleSkin", "PvP & HUD", "Hunger- und Saettigungs-Vorschau"),
+    CatalogMod("xaeros-minimap", "Xaero's Minimap", "PvP & HUD", "Mini-Map mit Wegpunkten"),
+    CatalogMod("modmenu", "Mod Menu", "Utility", "Liste und Konfiguration aller Mods"),
+    CatalogMod("mouse-tweaks", "Mouse Tweaks", "Utility", "Komfortables Inventar-Handling"),
+    CatalogMod("no-chat-reports", "No Chat Reports", "Utility", "Keine signierten Chat-Nachrichten"),
+    CatalogMod("inventory-profiles-next", "Inventory Profiles Next", "Utility", "Inventar sortieren", False),
+    CatalogMod("skin-layers-3d", "3D Skin Layers", "Kosmetik", "Skin-Layer in 3D"),
+    CatalogMod("not-enough-animations", "Not Enough Animations", "Kosmetik", "Fluessigere Spieler-Animationen", False),
+    CatalogMod("iris", "Iris Shaders", "Kosmetik", "Shader-Unterstuetzung", False),
+]
+
+
+# --------------------------------------------------------------------------- Login
+def _call(fn, **values):
+    """Ruft fn nur mit den Parametern auf, die es wirklich kennt (versionsfest)."""
+    params = inspect.signature(fn).parameters
+    return fn(**{k: v for k, v in values.items() if k in params})
+
+
+def begin_login(client_id: str):
+    return mll.microsoft_account.get_secure_login_data(client_id, REDIRECT_URI)
+
+
+_PAGE = ("<html><body style='background:#0B1A2E;color:#F4F1E8;font-family:Georgia;"
+         "text-align:center;padding-top:20vh'><h1 style='color:#F2B84B'>Legenden Insel</h1>"
+         "<p>Login abgeschlossen. Du kannst dieses Fenster schliessen.</p></body></html>")
+
+
+class _Handler(http.server.BaseHTTPRequestHandler):
+    result: str | None = None
+
+    def do_GET(self):  # noqa: N802
+        if "code=" in self.path or "error=" in self.path:
+            _Handler.result = f"{REDIRECT_URI}{self.path}"
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.end_headers()
+        self.wfile.write(_PAGE.encode("utf-8"))
+
+    def log_message(self, *args):  # still sein
+        pass
+
+
+_cancel = threading.Event()
+_login_lock = threading.Lock()
+
+
+def cancel_login() -> None:
+    """Bricht einen laufenden Login ab und gibt den Port wieder frei."""
+    _cancel.set()
+
+
+def wait_for_redirect(timeout: int = 240) -> str:
+    if not _login_lock.acquire(blocking=False):
+        raise RuntimeError("Es laeuft bereits ein Login.")
+    try:
+        _cancel.clear()
+        _Handler.result = None
+        try:
+            server = http.server.HTTPServer(("127.0.0.1", REDIRECT_PORT), _Handler)
+        except OSError as e:
+            raise RuntimeError(f"Port {REDIRECT_PORT} ist belegt (anderes Programm?): {e}") from e
+        server.timeout = 0.5
+        end = time.time() + timeout
+        try:
+            while _Handler.result is None and not _cancel.is_set() and time.time() < end:
+                server.handle_request()
+        finally:
+            server.server_close()
+        if _cancel.is_set():
+            raise RuntimeError("Login abgebrochen.")
+        if _Handler.result is None:
+            raise RuntimeError("Zeitueberschreitung beim Microsoft-Login.")
+        return _Handler.result
+    finally:
+        _login_lock.release()
+
+
+def finish_login(client_id: str, redirected_url: str, state: str, verifier: str) -> dict:
+    if "error=" in redirected_url:
+        qs = parse_qs(urlparse(redirected_url).query)
+        desc = (qs.get("error_description") or qs.get("error") or ["unbekannt"])[0]
+        raise RuntimeError(explain_error(RuntimeError(desc)) if "AADSTS" in desc.upper()
+                           else f"Microsoft hat den Login abgelehnt: {desc}")
+    code = mll.microsoft_account.parse_auth_code_url(redirected_url, state)
+    return _call(mll.microsoft_account.complete_login, client_id=client_id, client_secret=None,
+                 redirect_uri=REDIRECT_URI, auth_code=code, code_verifier=verifier)
+
+
+def store_account(cfg: Config, data: dict) -> None:
+    cfg.account = {"name": data["name"], "uuid": data["id"], "refresh_token": data["refresh_token"]}
+    cfg.save()
+
+
+def refresh_account(cfg: Config) -> dict:
+    token = cfg.account.get("refresh_token")
+    if not token:
+        raise RuntimeError("Nicht angemeldet.")
+    try:
+        data = _call(mll.microsoft_account.complete_refresh, client_id=cfg.client_id,
+                     client_secret=None, redirect_uri=REDIRECT_URI, refresh_token=token)
+    except Exception as e:  # abgelaufen, kein Minecraft-Konto, ...
+        raise RuntimeError(f"Anmeldung fehlgeschlagen: {explain_error(e)}") from e
+    store_account(cfg, data)
+    return data
+
+
+# --------------------------------------------------------------------------- Installation
+def make_callback(on_status: Log, on_progress: Progress) -> dict:
+    state = {"max": 1}
+    return {
+        "setStatus": lambda t: on_status(str(t)),
+        "setMax": lambda m: state.__setitem__("max", max(1, int(m))),
+        "setProgress": lambda v: on_progress(min(1.0, int(v) / state["max"])),
+    }
+
+
+def _ver_key(version_id: str) -> tuple:
+    """fabric-loader-0.15.11-1.20.1 -> (0, 15, 11) zum Sortieren."""
+    m = re.match(r"fabric-loader-([\d.]+)-", version_id)
+    return tuple(int(x) for x in m.group(1).split(".") if x.isdigit()) if m else ()
+
+
+def find_fabric_id() -> str | None:
+    """Neueste installierte Fabric-Version fuer MC_VERSION (oder None)."""
+    mc = str(game_dir())
+    ids = [v["id"] for v in mll.utils.get_installed_versions(mc)
+           if v["id"].startswith("fabric-loader-") and v["id"].endswith("-" + MC_VERSION)]
+    return max(ids, key=_ver_key) if ids else None
+
+
+def ensure_installed(cb: dict, log: Log = lambda _t: None) -> str:
+    mc = str(game_dir())
+    try:
+        mll.install.install_minecraft_version(MC_VERSION, mc, callback=cb)
+        if find_fabric_id() is None:
+            mll.fabric.install_fabric(MC_VERSION, mc, callback=cb)
+    except requests.RequestException as e:
+        # Offline: eine bereits fertige Installation reicht zum Spielen.
+        if find_fabric_id() is None:
+            raise RuntimeError("Minecraft/Fabric sind noch nicht installiert und es gibt keine "
+                               f"Internetverbindung ({e.__class__.__name__}).") from e
+        log("  Offline - nutze die bereits installierte Version.")
+    fid = find_fabric_id()
+    if fid is None:
+        raise RuntimeError("Fabric konnte nicht installiert werden.")
+    return fid
+
+
+def _java_major(exe: str) -> int | None:
+    try:
+        out = subprocess.run([exe, "-version"], capture_output=True, text=True, timeout=20,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except (OSError, subprocess.SubprocessError):
+        return None
+    m = re.search(r'version "(\d+)(?:\.(\d+))?', out.stderr + out.stdout)
+    if not m:
+        return None
+    major = int(m.group(1))
+    return int(m.group(2) or 0) if major == 1 else major  # "1.8.0" -> 8
+
+
+def java_executable(cb: dict, log: Log = lambda _t: None) -> str:
+    """Mojangs mitgeliefertes Java (wird bei Bedarf geladen), sonst ein System-Java >= 17."""
+    mc = str(game_dir())
+    try:
+        info = mll.runtime.get_version_runtime_information(MC_VERSION, mc)
+    except Exception:  # noqa: BLE001
+        info = None
+    if info:
+        name = info["name"]
+        exe = mll.runtime.get_executable_path(name, mc)
+        if not exe:
+            try:
+                mll.runtime.install_jvm_runtime(name, mc, callback=cb)
+            except Exception as e:  # noqa: BLE001
+                log(f"  Java-Runtime konnte nicht geladen werden ({e.__class__.__name__}) - suche System-Java.")
+            exe = mll.runtime.get_executable_path(name, mc)
+        if exe and Path(exe).exists():
+            return exe
+    system_java = shutil.which("java")
+    if system_java:
+        major = _java_major(system_java)
+        if major is not None and major >= 17:
+            return system_java
+        raise RuntimeError(f"Das gefundene Java ist Version {major or '?'}, benoetigt wird Java 17 oder neuer "
+                           "(https://adoptium.net).")
+    raise RuntimeError("Java 17 wurde nicht gefunden und konnte nicht geladen werden "
+                       "(Internet? sonst https://adoptium.net installieren).")
+
+
+# --------------------------------------------------------------------------- Mods
+def _get(path: str, **params):
+    return requests.get(MODRINTH + path, params=params, headers=HEADERS, timeout=25)
+
+
+def latest_version(project: str) -> dict | None:
+    r = _get(f"/project/{project}/version", loaders=json.dumps(["fabric"]),
+             game_versions=json.dumps([MC_VERSION]))
+    if r.status_code == 404:
+        return None
+    r.raise_for_status()
+    versions = r.json()
+    releases = [v for v in versions if v.get("version_type") == "release"]
+    pool = releases or versions
+    return pool[0] if pool else None
+
+
+def _resolve(project: str, found: dict, log: Log) -> None:
+    ver = latest_version(project)
+    if ver is None:
+        log(f"  ! '{project}' gibt es nicht fuer {MC_VERSION}/Fabric - uebersprungen")
+        return
+    pid = ver["project_id"]
+    if pid in found:
+        return
+    found[pid] = ver
+    for dep in ver.get("dependencies", []):
+        dpid = dep.get("project_id")
+        if dep.get("dependency_type") == "required" and dpid and dpid not in found:
+            _resolve(dpid, found, log)
+
+
+def _sha1(path: Path) -> str:
+    h = hashlib.sha1()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _download(url: str, target: Path, sha1: str | None) -> None:
+    tmp = target.with_suffix(target.suffix + ".part")
+    with requests.get(url, headers=HEADERS, stream=True, timeout=60) as r:
+        r.raise_for_status()
+        with tmp.open("wb") as f:
+            for chunk in r.iter_content(1 << 16):
+                f.write(chunk)
+    if sha1 and _sha1(tmp) != sha1:
+        tmp.unlink(missing_ok=True)
+        raise RuntimeError(f"Pruefsumme stimmt nicht: {target.name}")
+    tmp.replace(target)
+
+
+def _own_mod_jar() -> Path | None:
+    """Neueste gebaute Legenden-Insel-Mod. Es darf nur EINE Version geladen werden, sonst
+    bricht Fabric wegen doppelter Mod-ID ab."""
+    root = app_root()
+    found: list[Path] = []
+    for folder in (root / "mod" / "build" / "libs", root / "local_mods", root):
+        found += [p for p in folder.glob("legendeninsel-*.jar")
+                  if not p.name.endswith(("-sources.jar", "-dev.jar"))]
+    return max(found, key=lambda p: p.stat().st_mtime) if found else None
+
+
+def _copy_local_mods(state: dict, mods_dir: Path, log: Log) -> None:
+    for name in state.get("_local", []):
+        (mods_dir / name).unlink(missing_ok=True)
+    for stale in mods_dir.glob("legendeninsel-*.jar"):  # Altlasten aus frueheren Versionen
+        stale.unlink(missing_ok=True)
+    own = _own_mod_jar()
+    sources = [own] if own else []
+    for p in (app_root() / "local_mods").glob("*.jar"):
+        if not p.name.startswith("legendeninsel-"):
+            sources.append(p)
+    copied = []
+    for p in sources:
+        shutil.copy2(p, mods_dir / p.name)
+        copied.append(p.name)
+        log(f"  + lokale Mod: {p.name}")
+    state["_local"] = copied
+    if own is None:
+        log("  Hinweis: Die Legenden-Insel-HUD-Mod ist noch nicht gebaut (siehe README, Schritt 3).")
+
+
+def _write_state(state_file: Path, state: dict) -> None:
+    state_file.write_text(json.dumps(state, indent=2), encoding="utf-8")
+
+
+def sync_mods(cfg: Config, log: Log, progress: Progress) -> None:
+    pr = cfg.profile
+    mods_dir = profile_dir(pr) / "mods"
+    mods_dir.mkdir(exist_ok=True)
+    state_file = data_dir() / ("mods_state.json" if pr["id"] == "default" else f"mods_state_{pr['id']}.json")
+    try:
+        state = json.loads(state_file.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        state = {}
+
+    wanted = ["fabric-api"] + [m.slug for m in CATALOG if cfg.mods.get(m.slug, m.default)]
+    hours = int(cfg.mod_check_hours)
+    installed = [fn for k, fn in state.items() if not k.startswith("_")]
+    if (hours > 0 and installed and state.get("_wanted") == wanted
+            and time.time() - state.get("_checked", 0) < hours * 3600
+            and all((mods_dir / fn).exists() for fn in installed)):
+        log(f"  Mods sind aktuell (Pruefung nur alle {hours} h, spart Daten).")
+        _copy_local_mods(state, mods_dir, log)
+        _write_state(state_file, state)
+        _require_fabric_api(mods_dir)
+        return
+
+    found: dict[str, dict] = {}
+    try:
+        for i, slug in enumerate(wanted):
+            progress(0.3 * i / len(wanted))
+            _resolve(slug, found, log)
+    except requests.RequestException as e:
+        log(f"  Modrinth nicht erreichbar ({e.__class__.__name__}) - nutze bereits installierte Mods.")
+        _copy_local_mods(state, mods_dir, log)
+        _write_state(state_file, state)
+        _require_fabric_api(mods_dir)
+        return
+
+    new_state: dict = {"_local": state.get("_local", []), "_wanted": wanted, "_checked": time.time()}
+    items = list(found.items())
+    for i, (pid, ver) in enumerate(items):
+        f = next((x for x in ver["files"] if x.get("primary")), ver["files"][0])
+        target = mods_dir / f["filename"]
+        sha1 = f.get("hashes", {}).get("sha1")
+        try:
+            if not (target.exists() and (sha1 is None or _sha1(target) == sha1)):
+                log(f"  v {f['filename']}")
+                _download(f["url"], target, sha1)
+            new_state[pid] = f["filename"]
+        except (requests.RequestException, RuntimeError, OSError) as e:
+            # Eine fehlgeschlagene Mod soll den Start nicht verhindern; alte Version bleibt erhalten.
+            log(f"  ! {f['filename']} konnte nicht geladen werden ({e.__class__.__name__}: {e})")
+            new_state["_checked"] = 0  # naechstes Mal erneut versuchen
+            old = state.get(pid)
+            if old and (mods_dir / old).exists():
+                new_state[pid] = old
+        progress(0.3 + 0.7 * (i + 1) / len(items))
+
+    for pid, fn in state.items():
+        if not pid.startswith("_") and new_state.get(pid) != fn:
+            (mods_dir / fn).unlink(missing_ok=True)
+
+    _copy_local_mods(new_state, mods_dir, log)
+    _write_state(state_file, new_state)
+    _require_fabric_api(mods_dir)
+
+
+def _require_fabric_api(mods_dir: Path) -> None:
+    if not list(mods_dir.glob("fabric-api-*.jar")):
+        raise RuntimeError("Fabric API fehlt (Download fehlgeschlagen?). Ohne sie startet Fabric nicht - "
+                           "bitte Internetverbindung pruefen und erneut starten.")
+
+
+# --------------------------------------------------------------------------- Start
+def launch(cfg: Config, account: dict, version_id: str, java_exe: str) -> subprocess.Popen:
+    mc = str(game_dir())
+    instance = str(profile_dir(cfg.profile))
+    ram = max(2, int(cfg.ram_gb))
+    extra = cfg.java_args.split() if cfg.java_args.strip() else []
+    options = {
+        "username": account["name"],
+        "uuid": account["id"],
+        "token": account["access_token"],
+        "executablePath": java_exe,
+        "launcherName": "LegendenInsel",
+        "launcherVersion": "0.1",
+        "gameDirectory": instance,
+        "jvmArguments": [f"-Xmx{ram}G", f"-Xms{min(ram, 2)}G", "-XX:+UseG1GC",
+                         "-XX:MaxGCPauseMillis=50", *extra],
+    }
+    cmd = mll.command.get_minecraft_command(version_id, mc, options)
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    return subprocess.Popen(cmd, cwd=instance, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            text=True, encoding="utf-8", errors="replace", creationflags=flags)

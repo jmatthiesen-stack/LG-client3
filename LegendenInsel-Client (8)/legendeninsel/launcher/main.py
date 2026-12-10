@@ -1,0 +1,942 @@
+"""Legenden Insel - Desktop-Launcher (customtkinter)."""
+from __future__ import annotations
+
+import math
+import os
+import queue
+import random
+import threading
+import tkinter as tk
+import webbrowser
+
+import io
+from tkinter import filedialog
+
+import customtkinter as ctk
+from PIL import Image, ImageTk
+
+import backend as be
+import skin3d
+import skins
+from discord_rpc import DiscordPresence
+from theme import (AQUA, BG, CORAL, CREAM, GOLD, GRASS, HOVER, MUTED, PANEL, PANEL_HI, ROCK,
+                   SEA_BOTTOM, SEA_TOP, SKY_BOTTOM, SKY_TOP, THEMES, TREE, lerp)
+
+ctk.set_appearance_mode("dark")
+
+
+class Hero(tk.Canvas):
+    """Animierte Szene: Nachthimmel, schwebende Insel, Wasserfall, Glueehwuermchen."""
+
+    def __init__(self, master, animated: bool = True):
+        super().__init__(master, highlightthickness=0, bd=0, bg=BG)
+        self.animated = animated
+        rnd = random.Random(7)
+        self.t = 0.0
+        self.stars = [(rnd.random(), rnd.random() * 0.55, rnd.random() * 6.28, rnd.choice((1, 1, 2)))
+                      for _ in range(80)]
+        self.flies = [(rnd.random(), rnd.random(), rnd.random() * 6.28) for _ in range(14)]
+        if animated:
+            self.after(60, self._tick)
+        else:  # Sparmodus: Szene nur bei Groessenaenderung einmal zeichnen
+            self.bind("<Configure>", lambda e: self._draw())
+
+    def _tick(self):
+        self.t += 0.06
+        self._draw()
+        self.after(60, self._tick)
+
+    def _draw(self):
+        w, h = self.winfo_width(), self.winfo_height()
+        if w < 80 or h < 80:
+            return
+        self.delete("all")
+        horizon = h * 0.7
+        bands = 22
+        for i in range(bands):
+            self.create_rectangle(0, i * horizon / bands, w, (i + 1) * horizon / bands + 1,
+                                  fill=lerp(SKY_TOP, SKY_BOTTOM, i / (bands - 1)), outline="")
+        for i in range(8):
+            y0 = horizon + i * (h - horizon) / 8
+            self.create_rectangle(0, y0, w, y0 + (h - horizon) / 8 + 1,
+                                  fill=lerp(SEA_TOP, SEA_BOTTOM, i / 7), outline="")
+        for sx, sy, ph, sz in self.stars:
+            a = 0.5 + 0.5 * math.sin(self.t * 1.5 + ph)
+            x, y = sx * w, sy * h
+            self.create_oval(x, y, x + sz, y + sz, fill=lerp(SKY_TOP, CREAM, 0.25 + 0.75 * a), outline="")
+        mx, my = w * 0.82, h * 0.08
+        self.create_oval(mx, my, mx + 46, my + 46, fill="#E9F1F7", outline="")
+        self.create_oval(mx + 12, my - 6, mx + 58, my + 40,
+                         fill=lerp(SKY_TOP, SKY_BOTTOM, my / horizon), outline="")
+
+        cx = w / 2
+        top = h * 0.42 + math.sin(self.t) * 7
+        iw = min(w * 0.30, 280)
+        self.create_polygon(cx - iw, top, cx + iw, top, cx + iw * 0.55, top + h * 0.11,
+                            cx + iw * 0.2, top + h * 0.24, cx, top + h * 0.31,
+                            cx - iw * 0.25, top + h * 0.2, cx - iw * 0.6, top + h * 0.1,
+                            fill=ROCK, outline="")
+        self.create_polygon(cx - iw, top, cx - iw * 0.6, top - 12, cx - iw * 0.2, top - 18,
+                            cx + iw * 0.3, top - 14, cx + iw * 0.7, top - 10, cx + iw, top,
+                            cx, top + 10, fill=GRASS, outline="")
+        for k, off in enumerate((-0.55, -0.2, 0.25)):  # kleine Baeume
+            tx, ty = cx + iw * off, top - 14 - k % 2 * 3
+            self.create_rectangle(tx - 2, ty - 6, tx + 2, ty + 4, fill="#5B3A29", outline="")
+            self.create_polygon(tx, ty - 28, tx - 11, ty - 4, tx + 11, ty - 4, fill=TREE, outline="")
+        wx = cx + iw * 0.68
+        self.create_line(wx, top + 2, wx, horizon + 6, fill="#7FE9F0", width=4,
+                         dash=(7, 4), dashoffset=-int(self.t * 60))
+        for k in range(3):
+            pts = []
+            for x in range(0, int(w) + 20, 20):
+                pts += [x, horizon + 14 + k * 26 + math.sin(self.t * 1.3 + x * 0.03 + k) * 3]
+            self.create_line(*pts, fill=lerp(SEA_TOP, AQUA, 0.25 + k * 0.1), width=2, smooth=True)
+        for fx, fy, ph in self.flies:
+            a = 0.5 + 0.5 * math.sin(self.t * 2 + ph)
+            x = cx + (fx - 0.5) * iw * 2.2 + math.sin(self.t + ph) * 12
+            y = top - 10 - fy * h * 0.22 + math.cos(self.t * 0.8 + ph) * 8
+            col = lerp(SKY_BOTTOM, GOLD if int(ph * 10) % 2 else AQUA, 0.3 + 0.7 * a)
+            self.create_oval(x, y, x + 3, y + 3, fill=col, outline="")
+
+        size = max(26, int(w / 20))
+        self.create_text(w / 2 + 2, h * 0.13 + 2, text="LEGENDEN INSEL", fill="#05101E",
+                         font=("Georgia", size, "bold"))
+        self.create_text(w / 2, h * 0.13, text="LEGENDEN INSEL", fill=GOLD, font=("Georgia", size, "bold"))
+        self.create_text(w / 2, h * 0.13 + size * 1.3, text="Dein Weg zur Legende beginnt auf der Insel",
+                         fill=AQUA, font=("Georgia", 12, "italic"))
+
+
+class App(ctk.CTk):
+    def __init__(self):
+        super().__init__(fg_color=BG)
+        self.title("Legenden Insel")
+        self.geometry("1060x680")
+        self.minsize(920, 620)
+        self.cfg = be.Config.load()
+        self.q: queue.Queue = queue.Queue()
+        self.busy = False
+        self.logging_in = False
+        self.page = "play"
+        self.pages: dict[str, ctk.CTkFrame] = {}
+        self.nav: dict[str, ctk.CTkButton] = {}
+        self.mod_vars: dict[str, ctk.BooleanVar] = {}
+
+        self.grid_columnconfigure(1, weight=1)
+        self.grid_rowconfigure(0, weight=1)
+        self._build_sidebar()
+        self._build_play()
+        self._build_profiles()
+        self._build_mods()
+        self._build_friends()
+        self._build_cosmetics()
+        self._build_settings()
+        self.show("play")
+        self._refresh_account()
+        self.after(50, self._pump)
+        self.after(100, self._spin)
+
+    # ------------------------------------------------------------- Thread -> UI
+    def ui(self, fn):
+        self.q.put(fn)
+
+    def _pump(self):
+        # Ein Fehler in einem Callback darf die Schleife nie beenden, sonst friert die Anzeige ein.
+        try:
+            while True:
+                try:
+                    fn = self.q.get_nowait()
+                except queue.Empty:
+                    break
+                try:
+                    fn()
+                except Exception as e:  # noqa: BLE001
+                    be.append_log(f"[UI] Callback-Fehler: {e!r}")
+        finally:
+            self.after(50, self._pump)
+
+    # ------------------------------------------------------------- Aufbau
+    def _build_sidebar(self):
+        bar = ctk.CTkFrame(self, width=230, corner_radius=0, fg_color=PANEL)
+        bar.grid(row=0, column=0, sticky="ns")
+        bar.grid_propagate(False)
+        ctk.CTkLabel(bar, text="LEGENDEN\nINSEL", font=("Georgia", 26, "bold"), text_color=GOLD,
+                     justify="left").pack(anchor="w", padx=22, pady=(28, 26))
+        for key, label in (("play", "Spielen"), ("profiles", "Profile"), ("mods", "Mods"), ("friends", "Freunde"),
+                           ("cosmetics", "Kosmetik"), ("settings", "Einstellungen")):
+            b = ctk.CTkButton(bar, text=label, anchor="w", height=42, corner_radius=8,
+                              fg_color="transparent", hover_color=PANEL_HI, text_color=CREAM,
+                              font=("Segoe UI", 15), command=lambda k=key: self.show(k))
+            b.pack(fill="x", padx=14, pady=3)
+            self.nav[key] = b
+        box = ctk.CTkFrame(bar, fg_color=BG, corner_radius=10)
+        box.pack(side="bottom", fill="x", padx=14, pady=(6, 18))
+        prof = ctk.CTkFrame(bar, fg_color="transparent")
+        prof.pack(side="bottom", fill="x", padx=14)
+        ctk.CTkLabel(prof, text="PROFIL", text_color=AQUA, font=("Segoe UI", 11, "bold")).pack(anchor="w", padx=4)
+        self.prof_menu = ctk.CTkOptionMenu(prof, values=["Standard"], fg_color=PANEL_HI, button_color=HOVER,
+                                           button_hover_color=HOVER, command=self._pick_profile_name)
+        self.prof_menu.pack(fill="x", pady=(2, 0))
+        self.acc_label = ctk.CTkLabel(box, text="", font=("Segoe UI", 14, "bold"), text_color=CREAM)
+        self.acc_label.pack(anchor="w", padx=14, pady=(12, 0))
+        self.acc_sub = ctk.CTkLabel(box, text="", font=("Segoe UI", 11), text_color=MUTED)
+        self.acc_sub.pack(anchor="w", padx=14)
+        self.acc_btn = ctk.CTkButton(box, text="", height=32, fg_color=PANEL_HI, hover_color=HOVER,
+                                     command=self.on_account)
+        self.acc_btn.pack(fill="x", padx=14, pady=12)
+
+    def _page(self, key: str) -> ctk.CTkFrame:
+        f = ctk.CTkFrame(self, fg_color=BG, corner_radius=0)
+        f.grid(row=0, column=1, sticky="nsew")
+        self.pages[key] = f
+        return f
+
+    def _build_play(self):
+        p = self._page("play")
+        p.grid_rowconfigure(0, weight=1)
+        p.grid_columnconfigure(0, weight=1)
+        Hero(p, self.cfg.animations).grid(row=0, column=0, sticky="nsew")
+        low = ctk.CTkFrame(p, fg_color=PANEL, corner_radius=0)
+        low.grid(row=1, column=0, sticky="ew")
+        low.grid_columnconfigure(0, weight=1)
+        self.status = ctk.CTkLabel(low, text="Bereit.", text_color=MUTED, anchor="w")
+        self.status.grid(row=0, column=0, sticky="ew", padx=20, pady=(14, 4))
+        self.bar = ctk.CTkProgressBar(low, progress_color=AQUA, fg_color=BG, height=8)
+        self.bar.set(0)
+        self.bar.grid(row=1, column=0, sticky="ew", padx=20)
+        self.log = ctk.CTkTextbox(low, height=96, fg_color=BG, text_color=MUTED, font=("Consolas", 11))
+        self.log.grid(row=2, column=0, sticky="ew", padx=20, pady=12)
+        self.log.configure(state="disabled")
+        self.play_btn = ctk.CTkButton(low, text="INSEL BETRETEN", width=240, height=54, corner_radius=12,
+                                      fg_color=GOLD, hover_color="#FFD27A", text_color="#1A1204",
+                                      font=("Georgia", 18, "bold"), command=self.on_play)
+        self.play_btn.grid(row=0, column=1, rowspan=3, padx=22)
+
+    # ------------------------------------------------------------- Profile
+    def _build_profiles(self):
+        p = self._page("profiles")
+        ctk.CTkLabel(p, text="Profile", font=("Georgia", 26, "bold"), text_color=GOLD).pack(
+            anchor="w", padx=28, pady=(24, 0))
+        ram = be.total_ram_gb()
+        hint = ("Jedes Profil hat eigene Mods, Welten, Einstellungen und Arbeitsspeicher."
+                + (f"  Dein PC hat {ram} GB RAM - fuer fluessiges Spielen empfehlen wir die Voreinstellung "
+                   "'Sparsam'." if ram <= 8 else ""))
+        ctk.CTkLabel(p, text=hint, text_color=MUTED, wraplength=720, justify="left").pack(
+            anchor="w", padx=28, pady=(2, 8))
+        body = ctk.CTkFrame(p, fg_color="transparent")
+        body.pack(fill="both", expand=True, padx=28, pady=(0, 14))
+        body.grid_columnconfigure(1, weight=1)
+        body.grid_rowconfigure(0, weight=1)
+
+        left = ctk.CTkFrame(body, fg_color="transparent")
+        left.grid(row=0, column=0, sticky="ns", padx=(0, 18))
+        ctk.CTkLabel(left, text="MEINE PROFILE", text_color=AQUA, font=("Segoe UI", 12, "bold")).pack(anchor="w")
+        self.pf_list = ctk.CTkScrollableFrame(left, fg_color=BG, width=230, height=250)
+        self.pf_list.pack(fill="x", pady=(4, 8))
+        self.pf_new = ctk.CTkEntry(left, width=230, placeholder_text="Name fuer neues Profil", fg_color=PANEL,
+                                   border_color=PANEL_HI)
+        self.pf_new.pack(fill="x", pady=(0, 6))
+        row = ctk.CTkFrame(left, fg_color="transparent")
+        row.pack(fill="x")
+        ctk.CTkButton(row, text="Neu", width=70, fg_color=AQUA, hover_color="#7FF0F2", text_color="#04202A",
+                      command=lambda: self._pf_create(False)).pack(side="left", padx=(0, 6))
+        ctk.CTkButton(row, text="Kopie des aktiven", width=140, fg_color=PANEL_HI, hover_color=HOVER,
+                      command=lambda: self._pf_create(True)).pack(side="left")
+
+        right = ctk.CTkFrame(body, fg_color=PANEL, corner_radius=14, border_width=1, border_color=PANEL_HI)
+        right.grid(row=0, column=1, sticky="nsew")
+        self.pf_title = ctk.CTkLabel(right, text="", font=("Georgia", 20, "bold"), text_color=CREAM)
+        self.pf_title.pack(anchor="w", padx=20, pady=(16, 8))
+        nm = ctk.CTkFrame(right, fg_color="transparent")
+        nm.pack(fill="x", padx=20)
+        self.pf_name = ctk.CTkEntry(nm, width=240, fg_color=BG, border_color=PANEL_HI)
+        self.pf_name.pack(side="left", padx=(0, 8))
+        ctk.CTkButton(nm, text="Umbenennen", width=110, fg_color=PANEL_HI, hover_color=HOVER,
+                      command=self._pf_rename).pack(side="left")
+        ctk.CTkLabel(right, text="Arbeitsspeicher", text_color=CREAM, font=("Segoe UI", 14, "bold")).pack(
+            anchor="w", padx=20, pady=(16, 0))
+        self.ram_label = ctk.CTkLabel(right, text="", text_color=AQUA)
+        self.ram_label.pack(anchor="w", padx=20)
+        self.max_ram = max(4, min(16, ram - 2))  # etwas fuers System uebrig lassen
+        self.ram_slider = ctk.CTkSlider(right, from_=2, to=self.max_ram, number_of_steps=self.max_ram - 2,
+                                        width=360, progress_color=AQUA, command=self._set_ram)
+        self.ram_slider.pack(anchor="w", padx=20, pady=(2, 8))
+        ctk.CTkLabel(right, text="Voreinstellung", text_color=CREAM, font=("Segoe UI", 14, "bold")).pack(
+            anchor="w", padx=20, pady=(8, 0))
+        self.preset_names = {v["name"]: k for k, v in be.PRESETS.items()}
+        self.preset_menu = ctk.CTkOptionMenu(right, values=list(self.preset_names), width=260, fg_color=PANEL_HI,
+                                             button_color=HOVER, command=self._pf_preset)
+        self.preset_menu.pack(anchor="w", padx=20, pady=(4, 2))
+        ctk.CTkLabel(right, text="Sparsam: weniger RAM, kurze Sichtweite, schnelle Grafik, wenig Effekte und "
+                                 "rechenintensive Zusatz-Mods aus. Alles bleibt einzeln aenderbar (Mods-Tab, "
+                                 "Optionen im Spiel).", text_color=MUTED, wraplength=460, justify="left").pack(
+            anchor="w", padx=20, pady=(0, 10))
+        row2 = ctk.CTkFrame(right, fg_color="transparent")
+        row2.pack(fill="x", padx=20, pady=(4, 4))
+        ctk.CTkButton(row2, text="Ordner oeffnen", width=140, fg_color=PANEL_HI, hover_color=HOVER,
+                      command=self._open_folder).pack(side="left", padx=(0, 8))
+        ctk.CTkButton(row2, text="Profil loeschen", width=140, fg_color=PANEL_HI, hover_color=CORAL,
+                      command=self._pf_delete).pack(side="left")
+        self.pf_msg = ctk.CTkLabel(right, text="", text_color=MUTED, wraplength=460, justify="left", anchor="w")
+        self.pf_msg.pack(fill="x", padx=20, pady=(8, 14))
+        self._refresh_profile_widgets()
+
+    def _pf_say(self, text, color=MUTED):
+        self.pf_msg.configure(text=text, text_color=color)
+
+    def _refresh_profile_widgets(self):
+        """Gleicht alle Anzeigen (Seitenleiste, Profile, Mods, RAM) mit dem aktiven Profil ab."""
+        pr = self.cfg.profile
+        names = [x["name"] for x in self.cfg.profiles]
+        self.prof_menu.configure(values=names)
+        self.prof_menu.set(pr["name"])
+        self.pf_title.configure(text=pr["name"])
+        self.pf_name.delete(0, "end")
+        self.pf_name.insert(0, pr["name"])
+        pr["ram_gb"] = max(2, min(self.max_ram, int(pr["ram_gb"])))
+        self.ram_slider.set(pr["ram_gb"])
+        self.ram_label.configure(text=f"{pr['ram_gb']} GB (von {be.total_ram_gb()} GB im Rechner)")
+        self.preset_menu.set(be.PRESETS.get(pr["preset"], be.PRESETS["normal"])["name"])
+        for m in be.CATALOG:
+            if m.slug in self.mod_vars:
+                self.mod_vars[m.slug].set(pr["mods"].get(m.slug, m.default))
+        for w in self.pf_list.winfo_children():
+            w.destroy()
+        for x in self.cfg.profiles:
+            active = x["id"] == pr["id"]
+            ctk.CTkButton(self.pf_list, text=("\u25cf " if active else "   ") + x["name"], anchor="w", height=36,
+                          corner_radius=8, fg_color=PANEL_HI if active else "transparent",
+                          hover_color=HOVER, text_color=GOLD if active else CREAM,
+                          command=lambda i=x["id"]: self._select_profile(i)).pack(fill="x", padx=4, pady=2)
+
+    def _select_profile(self, pid):
+        if self.busy:
+            self.set_status("Profilwechsel ist waehrend des Starts nicht moeglich.", CORAL)
+            return
+        self.cfg.active_profile = pid
+        self.cfg.save()
+        self._refresh_profile_widgets()
+
+    def _pick_profile_name(self, name):
+        for x in self.cfg.profiles:
+            if x["name"] == name:
+                self._select_profile(x["id"])
+                return
+
+    def _pf_create(self, copy):
+        try:
+            be.create_profile(self.cfg, self.pf_new.get(), self.cfg.profile if copy else None)
+        except ValueError as e:
+            self._pf_say(str(e), CORAL)
+            return
+        self.pf_new.delete(0, "end")
+        self._refresh_profile_widgets()
+        self._pf_say("Profil angelegt und ausgewaehlt.", AQUA)
+
+    def _pf_rename(self):
+        try:
+            be.rename_profile(self.cfg, self.cfg.active_profile, self.pf_name.get())
+        except ValueError as e:
+            self._pf_say(str(e), CORAL)
+            return
+        self._refresh_profile_widgets()
+        self._pf_say("Umbenannt.", AQUA)
+
+    def _pf_delete(self):
+        try:
+            be.delete_profile(self.cfg, self.cfg.active_profile)
+        except ValueError as e:
+            self._pf_say(str(e), CORAL)
+            return
+        self._refresh_profile_widgets()
+        self._pf_say("Profil entfernt (der Ordner mit den Welten bleibt auf der Festplatte).", AQUA)
+
+    def _pf_preset(self, name):
+        key = self.preset_names[name]
+        be.apply_preset(self.cfg, key)
+        self._refresh_profile_widgets()
+        if key == "normal":
+            self._pf_say("Voreinstellung Normal gewaehlt (bereits geaenderte Werte bleiben).", AQUA)
+        else:
+            self._pf_say(f"{name}: RAM {self.cfg.ram_gb} GB, Zusatz-Mods reduziert, Grafik-Optionen werden "
+                         "beim naechsten Start gesetzt.", AQUA)
+
+    def _build_mods(self):
+        p = self._page("mods")
+        ctk.CTkLabel(p, text="Mods", font=("Georgia", 26, "bold"), text_color=GOLD).pack(
+            anchor="w", padx=28, pady=(24, 0))
+        ctk.CTkLabel(p, text="Werden beim Start automatisch von Modrinth geladen und aktuell gehalten. "
+                             "Fabric API und die Legenden-Insel-HUD-Mod sind immer dabei.",
+                     text_color=MUTED, wraplength=720, justify="left").pack(anchor="w", padx=28, pady=(2, 10))
+        sc = ctk.CTkScrollableFrame(p, fg_color=BG)
+        sc.pack(fill="both", expand=True, padx=18, pady=(0, 14))
+        for cat in be.CATEGORIES:
+            ctk.CTkLabel(sc, text=cat.upper(), text_color=AQUA, font=("Segoe UI", 12, "bold")).pack(
+                anchor="w", padx=10, pady=(14, 4))
+            for m in (x for x in be.CATALOG if x.category == cat):
+                var = ctk.BooleanVar(value=self.cfg.mods.get(m.slug, m.default))
+                self.mod_vars[m.slug] = var
+                row = ctk.CTkFrame(sc, fg_color=PANEL, corner_radius=10, border_width=1, border_color=PANEL_HI)
+                row.pack(fill="x", padx=6, pady=3)
+                ctk.CTkSwitch(row, text=m.name, variable=var, progress_color=AQUA, text_color=CREAM,
+                              font=("Segoe UI", 14, "bold"),
+                              command=lambda s=m.slug, v=var: self._set_mod(s, v)).pack(
+                    side="left", padx=14, pady=10)
+                ctk.CTkLabel(row, text=m.desc, text_color=MUTED).pack(side="left", padx=6)
+
+    def _build_friends(self):
+        p = self._page("friends")
+        ctk.CTkLabel(p, text="Freunde", font=("Georgia", 26, "bold"), text_color=GOLD).pack(
+            anchor="w", padx=28, pady=(24, 0))
+        top = ctk.CTkFrame(p, fg_color=PANEL, corner_radius=10)
+        top.pack(fill="x", padx=28, pady=(10, 8))
+        self.dc_status = ctk.CTkLabel(top, text="Discord: nicht geprueft", text_color=MUTED)
+        self.dc_status.pack(side="left", padx=14, pady=12)
+        ctk.CTkButton(top, text="Discord-Server beitreten", width=190, fg_color=PANEL_HI,
+                      hover_color=HOVER, command=self._open_invite).pack(side="right", padx=(6, 12))
+        ctk.CTkButton(top, text="Verbindung testen", width=150, fg_color=PANEL_HI, hover_color=HOVER,
+                      command=self._test_discord).pack(side="right", padx=6)
+        add = ctk.CTkFrame(p, fg_color="transparent")
+        add.pack(fill="x", padx=28, pady=(4, 6))
+        self.fr_mc = ctk.CTkEntry(add, width=160, placeholder_text="Minecraft-Name", fg_color=PANEL,
+                                  border_color=PANEL_HI)
+        self.fr_dc = ctk.CTkEntry(add, width=190, placeholder_text="Discord-ID (optional)", fg_color=PANEL,
+                                  border_color=PANEL_HI)
+        self.fr_note = ctk.CTkEntry(add, width=170, placeholder_text="Notiz (optional)", fg_color=PANEL,
+                                    border_color=PANEL_HI)
+        for w in (self.fr_mc, self.fr_dc, self.fr_note):
+            w.pack(side="left", padx=(0, 8))
+        ctk.CTkButton(add, text="Hinzufuegen", width=110, fg_color=AQUA, hover_color="#7FF0F2",
+                      text_color="#04202A", command=self._add_friend).pack(side="left")
+        self.fr_msg = ctk.CTkLabel(p, text="", text_color=MUTED, anchor="w")
+        self.fr_msg.pack(fill="x", padx=30)
+        self.fr_list = ctk.CTkScrollableFrame(p, fg_color=BG)
+        self.fr_list.pack(fill="both", expand=True, padx=18, pady=(4, 14))
+        self._render_friends()
+
+    def _render_friends(self):
+        for w in self.fr_list.winfo_children():
+            w.destroy()
+        if not self.cfg.friends:
+            ctk.CTkLabel(self.fr_list, text="Noch keine Freunde. Trage oben Minecraft-Name und Discord-ID ein.\n"
+                                            "Die Discord-ID: in Discord Entwicklermodus aktivieren, dann "
+                                            "Rechtsklick auf die Person > Benutzer-ID kopieren.",
+                         text_color=MUTED, justify="left").pack(anchor="w", padx=10, pady=14)
+            return
+        for f in self.cfg.friends:
+            row = ctk.CTkFrame(self.fr_list, fg_color=PANEL, corner_radius=10, border_width=1,
+                               border_color=PANEL_HI)
+            row.pack(fill="x", padx=6, pady=3)
+            ctk.CTkLabel(row, text=f["mc"], font=("Segoe UI", 14, "bold"), text_color=CREAM,
+                         width=150, anchor="w").pack(side="left", padx=(14, 6), pady=10)
+            ctk.CTkLabel(row, text=f.get("note", ""), text_color=MUTED, anchor="w").pack(
+                side="left", padx=6, fill="x", expand=True)
+            ctk.CTkButton(row, text="X", width=34, fg_color=PANEL_HI, hover_color=CORAL,
+                          command=lambda n=f["mc"]: self._del_friend(n)).pack(side="right", padx=(4, 10))
+            ctk.CTkButton(row, text="Name kopieren", width=110, fg_color=PANEL_HI, hover_color=HOVER,
+                          command=lambda n=f["mc"]: self._copy(n)).pack(side="right", padx=4)
+            if f.get("discord_id"):
+                ctk.CTkButton(row, text="In Discord oeffnen", width=140, fg_color="#5865F2",
+                              hover_color="#7983F5", command=lambda i=f["discord_id"]: self._open_dc(i)).pack(
+                    side="right", padx=4)
+
+    def _add_friend(self):
+        try:
+            be.add_friend(self.cfg, self.fr_mc.get(), self.fr_dc.get(), self.fr_note.get())
+        except ValueError as e:
+            self.fr_msg.configure(text=str(e), text_color=CORAL)
+            return
+        for w in (self.fr_mc, self.fr_dc, self.fr_note):
+            w.delete(0, "end")
+        self.fr_msg.configure(text="Hinzugefuegt.", text_color=AQUA)
+        self._render_friends()
+
+    def _del_friend(self, name):
+        be.remove_friend(self.cfg, name)
+        self._render_friends()
+
+    def _copy(self, text):
+        self.clipboard_clear()
+        self.clipboard_append(text)
+        self.fr_msg.configure(text=f"{text} kopiert.", text_color=AQUA)
+
+    def _open_dc(self, discord_id):
+        try:
+            webbrowser.open(be.discord_profile_url(discord_id))
+        except ValueError as e:
+            self.fr_msg.configure(text=str(e), text_color=CORAL)
+
+    def _open_invite(self):
+        url = self.cfg.discord_invite.strip()
+        if be.valid_invite(url):
+            webbrowser.open(url)
+        else:
+            self.show("settings")
+            self.set_status("Bitte unter Einstellungen einen Discord-Einladungslink eintragen "
+                            "(https://discord.gg/...).", CORAL)
+
+    def _test_discord(self):
+        app_id = self.cfg.discord_app_id.strip()
+        if not app_id.isdigit():
+            self.dc_status.configure(text="Discord: App-ID fehlt (Einstellungen)", text_color=CORAL)
+            return
+        self.dc_status.configure(text="Discord: pruefe ...", text_color=MUTED)
+
+        def work():
+            rpc = DiscordPresence(app_id)
+            ok = rpc.connect()
+            user = rpc.user
+            rpc.close()
+            txt = (f"Discord: verbunden als {user}" if ok else
+                   "Discord: nicht gefunden - Discord-Desktop-Programm gestartet?")
+            self.ui(lambda: self.dc_status.configure(text=txt, text_color=AQUA if ok else CORAL))
+        threading.Thread(target=work, daemon=True).start()
+
+    # ------------------------------------------------------------- Kosmetik (Skins)
+    def _build_cosmetics(self):
+        p = self._page("cosmetics")
+        ctk.CTkLabel(p, text="Kosmetik", font=("Georgia", 26, "bold"), text_color=GOLD).pack(
+            anchor="w", padx=28, pady=(24, 0))
+        body = ctk.CTkFrame(p, fg_color="transparent")
+        body.pack(fill="both", expand=True, padx=28, pady=10)
+        body.grid_columnconfigure(1, weight=1)
+        body.grid_rowconfigure(0, weight=1)
+
+        left = ctk.CTkFrame(body, fg_color=PANEL, corner_radius=14, border_width=1, border_color=PANEL_HI)
+        left.grid(row=0, column=0, sticky="ns", padx=(0, 16))
+        self.sk_canvas = tk.Canvas(left, width=300, height=420, bg=PANEL, highlightthickness=0, bd=0)
+        self.sk_canvas.pack(padx=14, pady=(14, 4))
+        self.sk_canvas.bind("<ButtonPress-1>", self._sk_press)
+        self.sk_canvas.bind("<B1-Motion>", self._sk_drag)
+        self.sk_canvas.bind("<ButtonRelease-1>", lambda e: setattr(self, "sk_dragging", False))
+        ctk.CTkLabel(left, text="Mit der Maus ziehen zum Drehen", text_color=MUTED,
+                     font=("Segoe UI", 11)).pack()
+        self.sk_slim = ctk.BooleanVar(value=False)
+        self.sk_layer = ctk.BooleanVar(value=True)
+        self.sk_spin = ctk.BooleanVar(value=True)
+        for text, var in (("Schmale Arme (Alex-Modell)", self.sk_slim), ("Zweite Schicht (Jacke, Huete)", self.sk_layer),
+                          ("Automatisch drehen", self.sk_spin)):
+            ctk.CTkSwitch(left, text=text, variable=var, progress_color=AQUA, text_color=CREAM,
+                          command=self._sk_changed).pack(anchor="w", padx=18, pady=3)
+        ctk.CTkLabel(left, text="").pack(pady=2)
+
+        right = ctk.CTkFrame(body, fg_color="transparent")
+        right.grid(row=0, column=1, sticky="nsew")
+        ctk.CTkLabel(right, text="MEINE SKINS", text_color=AQUA, font=("Segoe UI", 12, "bold")).pack(
+            anchor="w", pady=(0, 4))
+        self.sk_list = ctk.CTkScrollableFrame(right, fg_color=BG, height=190)
+        self.sk_list.pack(fill="x")
+        row = ctk.CTkFrame(right, fg_color="transparent")
+        row.pack(fill="x", pady=(10, 4))
+        ctk.CTkButton(row, text="PNG-Datei hinzufuegen", width=170, fg_color=PANEL_HI, hover_color=HOVER,
+                      command=self._sk_add_file).pack(side="left", padx=(0, 8))
+        ctk.CTkButton(row, text="Meinen Skin laden", width=150, fg_color=PANEL_HI, hover_color=HOVER,
+                      command=self._sk_load_mine).pack(side="left")
+        row2 = ctk.CTkFrame(right, fg_color="transparent")
+        row2.pack(fill="x", pady=4)
+        self.sk_name = ctk.CTkEntry(row2, width=190, placeholder_text="Spielername", fg_color=PANEL,
+                                    border_color=PANEL_HI)
+        self.sk_name.pack(side="left", padx=(0, 8))
+        ctk.CTkButton(row2, text="Skin von Spieler holen", width=170, fg_color=PANEL_HI, hover_color=HOVER,
+                      command=self._sk_load_name).pack(side="left")
+        self.sk_apply = ctk.CTkButton(right, text="DIESEN SKIN TRAGEN", height=46, corner_radius=12,
+                                      fg_color=GOLD, hover_color="#FFD27A", text_color="#1A1204",
+                                      font=("Georgia", 16, "bold"), command=self._sk_apply)
+        self.sk_apply.pack(fill="x", pady=(14, 6))
+        self.sk_msg = ctk.CTkLabel(right, text="", text_color=MUTED, anchor="w", justify="left", wraplength=480)
+        self.sk_msg.pack(fill="x")
+
+        self.sk_yaw, self.sk_pitch, self.sk_dragging, self.sk_last = 25.0, 10.0, False, (0, 0)
+        self.sk_photo = None
+        self.sk_sel = None
+        buf = io.BytesIO()
+        skin3d.default_skin().save(buf, "PNG")
+        self._sk_set(buf.getvalue(), False, None, "Insel-Held (Standard) - noch nicht getragen.")
+        self._sk_render_list()
+
+    def _sk_msg(self, text, color=MUTED):
+        self.sk_msg.configure(text=text, text_color=color)
+
+    def _sk_set(self, data, slim, entry, msg=""):
+        self.sk_data, self.sk_sel = data, entry
+        self.sk_img = Image.open(io.BytesIO(data)).convert("RGBA")
+        self.sk_slim.set(bool(slim))
+        self._sk_draw()
+        if msg:
+            self._sk_msg(msg)
+
+    def _sk_changed(self):
+        if self.sk_sel is not None and self.sk_sel.get("slim") != bool(self.sk_slim.get()):
+            self.sk_sel["slim"] = bool(self.sk_slim.get())
+            self.cfg.save()
+        self._sk_draw()
+
+    def _sk_draw(self):
+        bg = tuple(int(PANEL.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4)) + (255,)
+        try:
+            img = skin3d.render(self.sk_img, self.sk_yaw, self.sk_pitch, slim=bool(self.sk_slim.get()),
+                                size=(300, 420), bg=bg, overlay=bool(self.sk_layer.get()))
+        except ValueError as e:
+            self._sk_msg(str(e), CORAL)
+            return
+        self.sk_photo = ImageTk.PhotoImage(img)  # Referenz halten, sonst raeumt Tk das Bild weg
+        self.sk_canvas.delete("all")
+        self.sk_canvas.create_image(150, 210, image=self.sk_photo)
+
+    def _sk_press(self, e):
+        self.sk_dragging, self.sk_last = True, (e.x, e.y)
+
+    def _sk_drag(self, e):
+        self.sk_yaw = (self.sk_yaw + (e.x - self.sk_last[0]) * 0.8) % 360
+        self.sk_pitch = max(-60.0, min(60.0, self.sk_pitch - (e.y - self.sk_last[1]) * 0.5))
+        self.sk_last = (e.x, e.y)
+        self._sk_draw()
+
+    def _spin(self):
+        try:
+            if (self.page == "cosmetics" and self.cfg.animations and self.sk_spin.get()
+                    and not self.sk_dragging):
+                self.sk_yaw = (self.sk_yaw + 3) % 360
+                self._sk_draw()
+        finally:
+            self.after(90, self._spin)
+
+    def _sk_render_list(self):
+        for w in self.sk_list.winfo_children():
+            w.destroy()
+        if not self.cfg.skins:
+            ctk.CTkLabel(self.sk_list, text="Noch keine Skins gespeichert.", text_color=MUTED).pack(
+                anchor="w", padx=10, pady=10)
+        for s in self.cfg.skins:
+            r = ctk.CTkFrame(self.sk_list, fg_color=PANEL, corner_radius=10, border_width=1, border_color=PANEL_HI)
+            r.pack(fill="x", padx=4, pady=3)
+            ctk.CTkLabel(r, text=s["name"] + ("  (schmal)" if s.get("slim") else ""), text_color=CREAM,
+                         font=("Segoe UI", 13, "bold")).pack(side="left", padx=12, pady=8)
+            ctk.CTkButton(r, text="X", width=32, fg_color=PANEL_HI, hover_color=CORAL,
+                          command=lambda f=s["file"]: self._sk_remove(f)).pack(side="right", padx=(4, 8))
+            ctk.CTkButton(r, text="Ansehen", width=80, fg_color=PANEL_HI, hover_color=HOVER,
+                          command=lambda e=s: self._sk_show(e)).pack(side="right", padx=4)
+
+    def _sk_show(self, entry):
+        try:
+            self._sk_set(skins.read_skin(entry), entry.get("slim", False), entry, f"{entry['name']} - Vorschau.")
+        except (OSError, ValueError) as e:
+            self._sk_msg(f"Skin konnte nicht gelesen werden: {e}", CORAL)
+
+    def _sk_remove(self, file):
+        skins.remove_skin(self.cfg, file)
+        if self.sk_sel and self.sk_sel["file"] == file:
+            self.sk_sel = None
+        self._sk_render_list()
+
+    def _sk_import(self, data, slim, name):
+        try:
+            entry = skins.add_skin(self.cfg, name, data, slim)
+        except ValueError as e:
+            self._sk_msg(str(e), CORAL)
+            return
+        self._sk_render_list()
+        self._sk_set(data, slim, entry, f"{entry['name']} gespeichert. Mit 'Diesen Skin tragen' uebernimmst du ihn.")
+
+    def _sk_add_file(self):
+        path = filedialog.askopenfilename(title="Skin waehlen", filetypes=[("Skin (PNG)", "*.png")])
+        if not path:
+            return
+        try:
+            with open(path, "rb") as f:
+                data = f.read()
+        except OSError as e:
+            self._sk_msg(f"Datei nicht lesbar: {e}", CORAL)
+            return
+        stem = os.path.splitext(os.path.basename(path))[0]
+        self._sk_import(data, bool(self.sk_slim.get()), stem)
+
+    def _sk_fetch(self, label, getter):
+        self._sk_msg(f"{label} wird geladen ...")
+
+        def work():
+            try:
+                data, slim = getter()
+                skins.validate_png(data)
+                self.ui(lambda: self._sk_import(data, slim, label))
+            except Exception as e:  # noqa: BLE001
+                msg = be.explain_error(e) if not isinstance(e, ValueError) else str(e)
+                self.ui(lambda: self._sk_msg(msg, CORAL))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _sk_load_mine(self):
+        uuid = self.cfg.account.get("uuid")
+        if not uuid:
+            self._sk_msg("Bitte zuerst anmelden (links unten).", CORAL)
+            return
+        self._sk_fetch(self.cfg.account.get("name", "Mein Skin"), lambda: skins.fetch_by_uuid(uuid))
+
+    def _sk_load_name(self):
+        name = self.sk_name.get().strip()
+        if not name:
+            self._sk_msg("Bitte einen Spielernamen eingeben.", CORAL)
+            return
+        self._sk_fetch(name, lambda: skins.fetch_by_name(name))
+
+    def _sk_apply(self):
+        if self.busy:
+            return
+        if not self.cfg.account.get("refresh_token"):
+            self._sk_msg("Zum Skin-Wechsel bitte zuerst anmelden (links unten).", CORAL)
+            return
+        data, slim = self.sk_data, bool(self.sk_slim.get())
+        self.sk_apply.configure(state="disabled", text="WIRD HOCHGELADEN ...")
+
+        def work():
+            try:
+                account = be.refresh_account(self.cfg)
+                skins.upload(account["access_token"], data, slim)
+                self.ui(lambda: self._sk_msg("Skin gewechselt. Im Spiel siehst du ihn nach dem naechsten "
+                                             "Start (oder Serverwechsel).", AQUA))
+            except Exception as e:  # noqa: BLE001
+                msg = f"Skin-Wechsel fehlgeschlagen: {be.explain_error(e)}"
+                self.ui(lambda: self._sk_msg(msg, CORAL))
+            finally:
+                self.ui(lambda: self.sk_apply.configure(state="normal", text="DIESEN SKIN TRAGEN"))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _build_settings(self):
+        outer = self._page("settings")
+        p = ctk.CTkScrollableFrame(outer, fg_color=BG)
+        p.pack(fill="both", expand=True)
+        ctk.CTkLabel(p, text="Einstellungen", font=("Georgia", 26, "bold"), text_color=GOLD).pack(
+            anchor="w", padx=28, pady=(24, 14))
+        ctk.CTkLabel(p, text="STARTER & LEISTUNG", text_color=AQUA, font=("Segoe UI", 12, "bold")).pack(
+            anchor="w", padx=28, pady=(0, 6))
+        self.var_anim = ctk.BooleanVar(value=self.cfg.animations)
+        self.var_check = ctk.BooleanVar(value=self.cfg.mod_check_hours > 0)
+        self.var_min = ctk.BooleanVar(value=self.cfg.minimize_on_launch)
+        for text, var in (("Animationen im Launcher (aus = spart Prozessorleistung, gilt nach Neustart)", self.var_anim),
+                          ("Mod-Updates nur alle 24 Stunden pruefen (spart Daten und Startzeit)", self.var_check),
+                          ("Launcher beim Spielstart verkleinern", self.var_min)):
+            ctk.CTkSwitch(p, text=text, variable=var, progress_color=AQUA, text_color=CREAM,
+                          command=self._save_cid).pack(anchor="w", padx=28, pady=4)
+        ctk.CTkLabel(p, text="Zusaetzliche Java-Argumente (nur Fortgeschrittene)", text_color=CREAM,
+                     font=("Segoe UI", 14, "bold")).pack(anchor="w", padx=28, pady=(14, 0))
+        self.java_entry = ctk.CTkEntry(p, width=460, fg_color=PANEL, border_color=PANEL_HI,
+                                       placeholder_text="z. B. -XX:+UseZGC")
+        self.java_entry.insert(0, self.cfg.java_args)
+        self.java_entry.pack(anchor="w", padx=28, pady=(4, 22))
+        ctk.CTkLabel(p, text="Farbschema (nach Neustart)", text_color=CREAM, font=("Segoe UI", 14, "bold")).pack(
+            anchor="w", padx=28)
+        names = {v["name"]: k for k, v in THEMES.items()}
+        self.theme_menu = ctk.CTkOptionMenu(p, values=list(names), fg_color=PANEL_HI, button_color=HOVER,
+                                            command=lambda n: self._set_theme(names[n]))
+        self.theme_menu.set(THEMES.get(self.cfg.theme, THEMES["insel"])["name"])
+        self.theme_menu.pack(anchor="w", padx=28, pady=(4, 22))
+        ctk.CTkLabel(p, text="Azure Client-ID (fuer den Microsoft-Login, siehe README)",
+                     text_color=CREAM, font=("Segoe UI", 14, "bold")).pack(anchor="w", padx=28)
+        self.cid = ctk.CTkEntry(p, width=460, fg_color=PANEL, border_color=PANEL_HI)
+        self.cid.insert(0, self.cfg.client_id)
+        self.cid.pack(anchor="w", padx=28, pady=(4, 6))
+        ctk.CTkButton(p, text="Speichern", width=180, fg_color=PANEL_HI, hover_color=HOVER,
+                      command=self._save_cid).pack(anchor="w", padx=28, pady=(0, 22))
+        ctk.CTkLabel(p, text="Discord Anwendungs-ID (Rich Presence, siehe README)", text_color=CREAM,
+                     font=("Segoe UI", 14, "bold")).pack(anchor="w", padx=28)
+        self.dc_id = ctk.CTkEntry(p, width=460, fg_color=PANEL, border_color=PANEL_HI)
+        self.dc_id.insert(0, self.cfg.discord_app_id)
+        self.dc_id.pack(anchor="w", padx=28, pady=(4, 6))
+        ctk.CTkLabel(p, text="Discord-Einladungslink (https://discord.gg/...)", text_color=CREAM,
+                     font=("Segoe UI", 14, "bold")).pack(anchor="w", padx=28)
+        self.dc_inv = ctk.CTkEntry(p, width=460, fg_color=PANEL, border_color=PANEL_HI)
+        self.dc_inv.insert(0, self.cfg.discord_invite)
+        self.dc_inv.pack(anchor="w", padx=28, pady=(4, 6))
+        self.dc_sw_var = ctk.BooleanVar(value=self.cfg.discord_presence)
+        ctk.CTkSwitch(p, text="Status \"Spielt Legenden Insel\" in Discord zeigen", variable=self.dc_sw_var,
+                      progress_color=AQUA, text_color=CREAM, command=self._save_cid).pack(
+            anchor="w", padx=28, pady=(6, 10))
+        ctk.CTkButton(p, text="Spielordner oeffnen", width=180, fg_color=PANEL_HI, hover_color=HOVER,
+                      command=self._open_folder).pack(anchor="w", padx=28)
+        ctk.CTkButton(p, text="Protokoll oeffnen", width=180, fg_color=PANEL_HI, hover_color=HOVER,
+                      command=self._open_log).pack(anchor="w", padx=28, pady=(10, 0))
+
+    # ------------------------------------------------------------- Aktionen
+    def show(self, key: str):
+        for k, f in self.pages.items():
+            f.grid() if k == key else f.grid_remove()
+        for k, b in self.nav.items():
+            b.configure(fg_color=PANEL_HI if k == key else "transparent",
+                        text_color=GOLD if k == key else CREAM)
+        self.page = key
+
+    def _set_mod(self, slug, var):
+        self.cfg.mods[slug] = bool(var.get())
+        self.cfg.save()
+
+    def _set_theme(self, key):
+        self.cfg.theme = key
+        self.cfg.save()
+        self.set_status("Farbschema gespeichert - gilt nach dem naechsten Start des Launchers.", AQUA)
+
+    def _set_ram(self, v):
+        self.cfg.ram_gb = int(v)
+        self.ram_label.configure(text=f"{self.cfg.ram_gb} GB (von {be.total_ram_gb()} GB im Rechner)")
+        self.cfg.save()
+
+    def _save_cid(self):
+        self.cfg.client_id = self.cid.get().strip()
+        self.cfg.discord_app_id = self.dc_id.get().strip()
+        inv = self.dc_inv.get().strip()
+        if inv and not be.valid_invite(inv):
+            self.set_status("Einladungslink muss mit https://discord.gg/ beginnen - nicht gespeichert.", CORAL)
+            inv = self.cfg.discord_invite
+        self.cfg.discord_invite = inv
+        self.cfg.discord_presence = bool(self.dc_sw_var.get())
+        self.cfg.animations = bool(self.var_anim.get())
+        self.cfg.mod_check_hours = 24 if self.var_check.get() else 0
+        self.cfg.minimize_on_launch = bool(self.var_min.get())
+        self.cfg.java_args = self.java_entry.get().strip()
+        self.cfg.save()
+        self.set_status("Einstellungen gespeichert.", AQUA)
+
+    def _open_folder(self):
+        be.open_path(str(be.profile_dir(self.cfg.profile)))
+
+    def _open_log(self):
+        if not be.log_path().exists():
+            be.reset_log()
+        be.open_path(str(be.log_path()))
+
+    def set_status(self, text: str, color: str = MUTED):
+        self.status.configure(text=text, text_color=color)
+
+    def add_log(self, line: str):
+        self.log.configure(state="normal")
+        self.log.insert("end", line.rstrip() + "\n")
+        if int(self.log.index("end-1c").split(".")[0]) > 1500:  # Anzeige klein halten
+            self.log.delete("1.0", "500.0")
+        self.log.see("end")
+        self.log.configure(state="disabled")
+
+    def _refresh_account(self):
+        acc = self.cfg.account
+        if acc.get("name"):
+            self.acc_label.configure(text=acc["name"])
+            self.acc_sub.configure(text="Microsoft-Konto verbunden")
+            self.acc_btn.configure(text="Abmelden")
+        else:
+            self.acc_label.configure(text="Nicht angemeldet")
+            self.acc_sub.configure(text="Login mit Microsoft")
+            self.acc_btn.configure(text="Anmelden")
+
+    def on_account(self):
+        if self.logging_in:
+            be.cancel_login()
+            return
+        if self.cfg.account.get("name"):
+            self.cfg.account = {}
+            self.cfg.save()
+            self._refresh_account()
+        else:
+            self.login(then_play=False)
+
+    # ------------------------------------------------------------- Login
+    def login(self, then_play: bool):
+        if self.logging_in:
+            return
+        if not self.cfg.client_id:
+            self.show("settings")
+            self.set_status("Bitte zuerst die Azure Client-ID eintragen (README, Schritt 1).", CORAL)
+            return
+        self.logging_in = True
+        self.acc_btn.configure(text="Login abbrechen")
+        self.set_status("Browser oeffnet sich - bitte bei Microsoft anmelden ...", AQUA)
+        threading.Thread(target=self._login_worker, args=(then_play,), daemon=True).start()
+
+    def _login_worker(self, then_play: bool):
+        ok = False
+        try:
+            url, state, verifier = be.begin_login(self.cfg.client_id)
+            if not webbrowser.open(url):
+                self.ui(lambda: self.set_status("Browser konnte nicht geoeffnet werden - Adresse steht im "
+                                                "Protokoll.", CORAL))
+                be.append_log(f"Login-Adresse: {url}")
+            redirected = be.wait_for_redirect()
+            data = be.finish_login(self.cfg.client_id, redirected, state, verifier)
+            be.store_account(self.cfg, data)
+            ok = True
+            self.ui(lambda: self.set_status(f"Angemeldet als {data['name']}.", AQUA))
+        except Exception as e:  # noqa: BLE001
+            msg = f"Login fehlgeschlagen: {be.explain_error(e)}"
+            be.append_log(msg)
+            self.ui(lambda: self.set_status(msg, CORAL))
+        finally:
+            self.logging_in = False
+            self.ui(self._refresh_account)
+            if ok and then_play:
+                self.ui(self.on_play)
+
+    # ------------------------------------------------------------- Spielen
+    def on_play(self):
+        if self.busy:
+            return
+        if not self.cfg.account.get("refresh_token"):
+            self.login(then_play=True)
+            return
+        self.busy = True
+        self.play_btn.configure(state="disabled", text="BITTE WARTEN ...")
+        threading.Thread(target=self._play_worker, daemon=True).start()
+
+    def _play_worker(self):
+        status = lambda t: self.ui(lambda: self.set_status(t))          # noqa: E731
+        def logf(t):
+            be.append_log(str(t))
+            self.ui(lambda: self.add_log(t))
+        prog = lambda v: self.ui(lambda: self.bar.set(v))               # noqa: E731
+        try:
+            be.reset_log()
+            status("Konto wird geprueft ...")
+            account = be.refresh_account(self.cfg)
+            self.ui(self._refresh_account)
+            cb = be.make_callback(lambda t: (status(t), logf(t)), prog)
+            status("Minecraft & Fabric werden vorbereitet ...")
+            version_id = be.ensure_installed(cb, logf)
+            status("Java wird geprueft ...")
+            java = be.java_executable(cb, logf)
+            status("Mods werden synchronisiert ...")
+            be.sync_mods(self.cfg, logf, prog)
+            if be.apply_pending_preset(self.cfg):
+                logf("  Voreinstellung: Grafik-Optionen gesetzt.")
+            if be.pin_official_server(be.profile_dir(self.cfg.profile)):
+                logf("  Offizieller Server in die Serverliste eingetragen.")
+            status("Spiel startet ...")
+            proc = be.launch(self.cfg, account, version_id, java)
+            self.ui(lambda: self.play_btn.configure(text="SPIEL LAEUFT"))
+            if self.cfg.minimize_on_launch:
+                self.ui(self.iconify)
+            rpc = None
+            if self.cfg.discord_presence and self.cfg.discord_app_id.strip().isdigit():
+                rpc = DiscordPresence(self.cfg.discord_app_id)
+                if rpc.set_activity(f"Spielt Minecraft {be.MC_VERSION}", "Legenden Insel"):
+                    logf("Discord-Status gesetzt.")
+                else:
+                    logf("Discord-Status nicht gesetzt (Discord nicht gefunden?).")
+            self.ui(lambda: self.bar.set(1))
+            for line in proc.stdout:  # type: ignore[union-attr]
+                logf(line)
+            code = proc.wait()
+            if self.cfg.minimize_on_launch:
+                self.ui(self.deiconify)
+            if rpc is not None:
+                rpc.clear()
+                rpc.close()
+            if code == 0:
+                status("Spiel beendet.")
+            else:
+                status(f"Spiel beendet (Code {code}) - Einstellungen > Protokoll oeffnen.", CORAL)
+        except Exception as e:  # noqa: BLE001
+            msg = f"Fehler: {be.explain_error(e)}"
+            self.ui(lambda: self.set_status(msg, CORAL))
+            logf(msg)
+        finally:
+            self.busy = False
+            self.ui(lambda: self.play_btn.configure(state="normal", text="INSEL BETRETEN"))
+            self.ui(lambda: self.bar.set(0))
+
+
+if __name__ == "__main__":
+    App().mainloop()
