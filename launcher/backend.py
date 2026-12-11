@@ -363,6 +363,8 @@ TEAM_CONTACT = {"name": "Legenden Insel Team", "discord_id": "120814168484479396
 # Dieser Server steht bei jedem Spieler ganz oben in der Serverliste (mit goldenem Haken).
 # Zum Aktivieren die Adresse eintragen, z. B. "play.beispiel.de" oder "beispiel.de:25565".
 OFFICIAL_SERVER = {"name": "Legenden Insel", "ip": "legendeninsel.net"}
+# Bedrock-Spieler verbinden sich ueber Geyser (Server-Plugin), Standard-Port 19132 (UDP)
+BEDROCK_SERVER = {"host": "legendeninsel.net", "port": 19132}
 VERIFIED_PREFIX = "\u00a76\u2714 \u00a7f"   # goldener Haken + weisser Name
 
 
@@ -867,3 +869,39 @@ def launch(cfg: Config, account: dict, version_id: str, java_exe: str) -> subpro
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     return subprocess.Popen(cmd, cwd=instance, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                             text=True, encoding="utf-8", errors="replace", creationflags=flags)
+
+
+# --------------------------------------------------------------------------- Bedrock (Geyser)
+_RAKNET_MAGIC = bytes.fromhex("00ffff00fefefefefdfdfdfd12345678")
+
+
+def bedrock_status(host: str | None = None, port: int | None = None, timeout: float = 3.0) -> dict:
+    """Fragt per RakNet-Ping (UDP), ob ein Bedrock-Server (Geyser) erreichbar ist.
+
+    Liefert {"online": bool, "motd": str, "version": str, "players": int, "max": int}."""
+    import socket
+    import struct
+    host = host or BEDROCK_SERVER["host"]
+    port = port or BEDROCK_SERVER["port"]
+    ping = b"\x01" + struct.pack(">q", int(time.time() * 1000) & 0x7FFFFFFF) + _RAKNET_MAGIC + os.urandom(8)
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.settimeout(timeout)
+    try:
+        s.sendto(ping, (host, int(port)))
+        data, _ = s.recvfrom(2048)
+    except (OSError, socket.timeout):
+        return {"online": False, "motd": "", "version": "", "players": 0, "max": 0}
+    finally:
+        s.close()
+    if len(data) < 35 or data[0] != 0x1C:
+        return {"online": False, "motd": "", "version": "", "players": 0, "max": 0}
+    n = struct.unpack(">H", data[33:35])[0]
+    parts = data[35:35 + n].decode("utf-8", "replace").split(";")
+    def part(i, default=""):
+        return parts[i] if i < len(parts) else default
+    def num(i):
+        try:
+            return int(part(i, "0"))
+        except ValueError:
+            return 0
+    return {"online": True, "motd": part(1), "version": part(3), "players": num(4), "max": num(5)}

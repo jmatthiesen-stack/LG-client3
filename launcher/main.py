@@ -176,6 +176,7 @@ class App(ctk.CTk):
         self._build_mods()
         self._build_friends()
         self._build_cosmetics()
+        self._build_bedrock()
         self._build_settings()
         self.show("play")
         self._refresh_account()
@@ -212,7 +213,7 @@ class App(ctk.CTk):
         self.nav_ind: dict[str, ctk.CTkFrame] = {}
         for key, label, icon in (("play", "Spielen", "\u25b6"), ("profiles", "Profile", "\u25c6"),
                                  ("mods", "Mods", "\u25a6"), ("friends", "Freunde", "\u2665"),
-                                 ("cosmetics", "Kosmetik", "\u2605"), ("settings", "Einstellungen", "\u2699")):
+                                 ("cosmetics", "Kosmetik", "\u2605"), ("bedrock", "Bedrock", "\u25c8"), ("settings", "Einstellungen", "\u2699")):
             row = ctk.CTkFrame(bar, fg_color="transparent", height=44)
             row.pack(fill="x", padx=(0, 14), pady=2)
             ind = ctk.CTkFrame(row, width=4, height=26, corner_radius=2, fg_color="transparent")
@@ -771,6 +772,77 @@ class App(ctk.CTk):
                 self.ui(lambda: self._sk_msg(msg, CORAL))
             finally:
                 self.ui(lambda: self.sk_apply.configure(state="normal", text="DIESEN SKIN TRAGEN"))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _build_bedrock(self):
+        p = self._page("bedrock")
+        ctk.CTkLabel(p, text="Bedrock", font=("Georgia", 26, "bold"), text_color=GOLD).pack(
+            anchor="w", padx=28, pady=(24, 0))
+        ctk.CTkLabel(p, text="Auch Spieler mit Minecraft Bedrock (Handy, Konsole, Windows 10/11) koennen "
+                             "auf Legenden Insel mitspielen.", text_color=MUTED, justify="left",
+                     wraplength=640).pack(anchor="w", padx=28, pady=(2, 10))
+        card = ctk.CTkFrame(p, fg_color=PANEL, corner_radius=12)
+        card.pack(fill="x", padx=28, pady=6)
+        srv = be.BEDROCK_SERVER
+        self.bd_status = ctk.CTkLabel(card, text="Status wird geprueft ...", font=("Segoe UI", 15, "bold"),
+                                      text_color=MUTED)
+        self.bd_status.pack(anchor="w", padx=18, pady=(16, 2))
+        self.bd_detail = ctk.CTkLabel(card, text="", text_color=MUTED)
+        self.bd_detail.pack(anchor="w", padx=18)
+        info = ctk.CTkFrame(card, fg_color=BG, corner_radius=8)
+        info.pack(fill="x", padx=18, pady=12)
+        ctk.CTkLabel(info, text="Adresse", text_color=MUTED).grid(row=0, column=0, padx=14, pady=(10, 0), sticky="w")
+        ctk.CTkLabel(info, text=srv["host"], font=("Consolas", 18, "bold"), text_color=AQUA).grid(
+            row=1, column=0, padx=14, pady=(0, 10), sticky="w")
+        ctk.CTkLabel(info, text="Port", text_color=MUTED).grid(row=0, column=1, padx=40, pady=(10, 0), sticky="w")
+        ctk.CTkLabel(info, text=str(srv["port"]), font=("Consolas", 18, "bold"), text_color=AQUA).grid(
+            row=1, column=1, padx=40, pady=(0, 10), sticky="w")
+        btns = ctk.CTkFrame(card, fg_color="transparent")
+        btns.pack(fill="x", padx=18, pady=(0, 16))
+        ctk.CTkButton(btns, text="Adresse kopieren", width=160, fg_color=GOLD, text_color=BG,
+                      hover_color=CREAM, command=self._bd_copy).pack(side="left")
+        ctk.CTkButton(btns, text="Status pruefen", width=140, fg_color=PANEL_HI, hover_color=HOVER,
+                      command=self._bd_check).pack(side="left", padx=8)
+        steps = ("So verbindest du dich mit Bedrock:\n"
+                 "1.  Minecraft Bedrock starten  >  Spielen  >  Server\n"
+                 "2.  Ganz unten \"Server hinzufuegen\" waehlen\n"
+                 "3.  Name: Legenden Insel,  Adresse und Port wie oben eintragen\n"
+                 "4.  Speichern und auf den Server tippen")
+        ctk.CTkLabel(p, text=steps, justify="left", text_color=CREAM, font=("Segoe UI", 13)).pack(
+            anchor="w", padx=34, pady=(12, 0))
+        ctk.CTkLabel(p, text="Hinweis: Das funktioniert nur, wenn auf dem Server das Plugin Geyser laeuft. "
+                             "Der Status oben zeigt, ob der Server fuer Bedrock gerade erreichbar ist.",
+                     text_color=MUTED, wraplength=640, justify="left").pack(anchor="w", padx=34, pady=(14, 0))
+        self.after(600, self._bd_check)
+
+    def _bd_copy(self):
+        srv = be.BEDROCK_SERVER
+        try:
+            self.clipboard_clear()
+            self.clipboard_append(f"{srv['host']}:{srv['port']}")
+            self.set_status("Bedrock-Adresse kopiert.", AQUA)
+        except Exception:  # noqa: BLE001
+            self.set_status("Kopieren nicht moeglich - bitte die Adresse abtippen.", CORAL)
+
+    def _bd_check(self):
+        self.bd_status.configure(text="Status wird geprueft ...", text_color=MUTED)
+        self.bd_detail.configure(text="")
+
+        def work():
+            try:
+                st = be.bedrock_status()
+            except Exception:  # noqa: BLE001
+                st = {"online": False}
+            def show():
+                if st.get("online"):
+                    self.bd_status.configure(text="Bedrock ist aktiv", text_color="#4ADE80")
+                    self.bd_detail.configure(text=f"{st.get('players', 0)} von {st.get('max', 0)} Spielern  |  "
+                                                  f"Version {st.get('version', '?')}")
+                else:
+                    self.bd_status.configure(text="Bedrock ist gerade nicht erreichbar", text_color=CORAL)
+                    self.bd_detail.configure(text="Geyser laeuft auf dem Server noch nicht oder Port 19132 (UDP) "
+                                                  "ist gesperrt.")
+            self.ui(show)
         threading.Thread(target=work, daemon=True).start()
 
     def _build_settings(self):
