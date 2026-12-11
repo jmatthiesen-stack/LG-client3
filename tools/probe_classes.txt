@@ -31,3 +31,14 @@ net.minecraft.client.renderer.entity.EntityRenderer
 net.minecraft.network.protocol.common.custom.CustomPacketPayload
 net.minecraft.world.entity.Entity
 net.minecraft.client.gui.Gui
+net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement
+net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry
+net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements
+net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
+net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents$EndTick
+net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents
+net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents$ClientStopping
+net.minecraft.client.KeyMapping
+net.minecraft.client.KeyMapping$Category
+net.minecraft.client.DeltaTracker
+net.minecraft.client.CameraType
