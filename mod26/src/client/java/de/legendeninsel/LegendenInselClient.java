@@ -36,7 +36,7 @@ public class LegendenInselClient implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (openMenuKey.consumeClick()) {
                 if (client.gui.screen() == null) {
-                    LOGGER.info("Mod-Menue-Taste gedrueckt");
+                    client.gui.setScreen(new de.legendeninsel.gui.ModMenuScreen(null));
                 }
             }
             if (client.player != null) {

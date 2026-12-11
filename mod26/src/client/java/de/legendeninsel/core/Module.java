@@ -34,7 +34,7 @@ public abstract class Module {
     }
 
     protected boolean inEditor() {
-        return mc().gui.screen() != null && mc().gui.screen().getClass().getSimpleName().equals("HudEditorScreen");
+        return mc().gui.screen() instanceof de.legendeninsel.gui.HudEditorScreen;
     }
 
     public void tick() {}
