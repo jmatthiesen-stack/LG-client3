@@ -36,7 +36,7 @@ public class HudEditorScreen extends Screen {
             int col = m == dragging ? Theme.GOLD : Theme.AQUA;
             Theme.outline(context, m.getX() - 4, m.getY() - 4, m.getWidth() + 8, m.getHeight() + 8, col);
         }
-        context.drawCenteredTextWithShadow(this.font,
+        context.centeredText(this.font,
                 "HUD-Editor: Elemente ziehen | ESC = speichern & zurueck", this.width / 2, this.height - 20,
                 Theme.CREAM);
         super.extractRenderState(context, mouseX, mouseY, delta);
