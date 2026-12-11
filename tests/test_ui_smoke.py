@@ -55,7 +55,7 @@ def install_fakes():
     ctk.BooleanVar = Var
     ctk.CTk = type("CTk", (Any,), {})
     for n in ("CTkFrame", "CTkButton", "CTkLabel", "CTkSwitch", "CTkSlider", "CTkEntry", "CTkTextbox",
-              "CTkProgressBar", "CTkScrollableFrame", "CTkOptionMenu"):
+              "CTkProgressBar", "CTkScrollableFrame", "CTkOptionMenu", "CTkToplevel"):
         setattr(ctk, n, type(n, (Any,), {}))
     tk = types.ModuleType("tkinter")
     tk.Canvas = type("Canvas", (Any,), {})

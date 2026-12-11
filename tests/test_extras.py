@@ -1,0 +1,77 @@
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import test_backend  # noqa: F401,E402
+import backend as be  # noqa: E402
+import mascot  # noqa: E402
+
+
+class CrashAnalysis(unittest.TestCase):
+    def test_detects_known_causes(self):
+        r = be.analyze_crash("Exception: java.lang.OutOfMemoryError: Java heap space", 1)
+        self.assertIn("Arbeitsspeicher", r[0]["title"])
+        r = be.analyze_crash("Mixin apply failed legendeninsel.mixins.json", 1)
+        self.assertIn("Mod passt nicht", r[0]["title"])
+
+    def test_unknown_gives_generic_hint(self):
+        r = be.analyze_crash("alles ok", 7)
+        self.assertIn("Code 7", r[0]["title"])
+
+    def test_report_file_is_found_and_read(self):
+        with tempfile.TemporaryDirectory() as d:
+            inst = Path(d)
+            (inst / "crash-reports").mkdir()
+            (inst / "crash-reports" / "crash-1.txt").write_text("java.lang.OutOfMemoryError", encoding="utf-8")
+            s = be.crash_summary(inst, 0, 1, "")
+            self.assertTrue(s["report"].endswith("crash-1.txt"))
+            self.assertIn("Arbeitsspeicher", s["findings"][0]["title"])
+
+
+class Updater(unittest.TestCase):
+    def _resp(self, tag):
+        r = mock.Mock()
+        r.json.return_value = {"tag_name": tag, "body": "x", "assets": [
+            {"name": "LegendenInsel.exe", "browser_download_url": "https://x/e"},
+            {"name": "legendeninsel-0.9.jar", "browser_download_url": "https://x/m"}]}
+        r.raise_for_status = lambda: None
+        return r
+
+    def test_newer_build_is_offered(self):
+        with mock.patch.object(be.requests, "get", return_value=self._resp("build-12")), \
+                mock.patch.object(be, "current_build", return_value=5):
+            info = be.check_update()
+        self.assertEqual(info["build"], 12)
+        self.assertIn("LegendenInsel.exe", info["assets"])
+
+    def test_same_or_unreachable_gives_none(self):
+        with mock.patch.object(be.requests, "get", return_value=self._resp("build-5")), \
+                mock.patch.object(be, "current_build", return_value=5):
+            self.assertIsNone(be.check_update())
+        with mock.patch.object(be.requests, "get", side_effect=be.requests.ConnectionError()):
+            self.assertIsNone(be.check_update())
+
+
+class Mascot(unittest.TestCase):
+    def test_every_state_draws_without_error(self):
+        c = mock.MagicMock()
+        m = mascot.Mascot(c)
+        for st in ("idle", "wave", "binoculars"):
+            m.state, m.until = st, 1e18
+            m.draw()
+        self.assertTrue(c.create_oval.called)
+
+    def test_click_gives_different_tips(self):
+        got = []
+        m = mascot.Mascot(mock.MagicMock(), on_click=got.append)
+        m._clicked()
+        m._clicked()
+        self.assertEqual(len(got), 2)
+        self.assertNotEqual(got[0], got[1])
+
+
+if __name__ == "__main__":
+    unittest.main()

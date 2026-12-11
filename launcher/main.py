@@ -19,6 +19,7 @@ import customtkinter as ctk
 from PIL import Image, ImageTk
 
 import appicon
+import mascot
 import backend as be
 import skin3d
 import skins
@@ -179,6 +180,8 @@ class App(ctk.CTk):
         self._build_bedrock()
         self._build_settings()
         self.show("play")
+        self._build_mascot()
+        self.after(4000, self._check_update)
         self._refresh_account()
         self.after(50, self._pump)
         self.after(100, self._spin)
@@ -949,6 +952,108 @@ class App(ctk.CTk):
             be.reset_log()
         be.open_path(str(be.log_path()))
 
+    # ------------------------------------------------------------- Absturz-Analyse
+    def _show_crash(self, summary: dict, code):
+        win = ctk.CTkToplevel(self)
+        win.title("Minecraft ist abgestuerzt")
+        win.geometry("520x420")
+        win.configure(fg_color=BG)
+        try:
+            win.attributes("-topmost", True)
+        except Exception:  # noqa: BLE001
+            pass
+        ctk.CTkLabel(win, text="Das Spiel ist abgestuerzt", font=("Georgia", 22, "bold"), text_color=CORAL).pack(
+            anchor="w", padx=22, pady=(20, 0))
+        ctk.CTkLabel(win, text=f"Beendet mit Code {code}. Das ist meine Analyse:", text_color=MUTED).pack(
+            anchor="w", padx=22, pady=(2, 10))
+        for f in summary.get("findings", []):
+            box = ctk.CTkFrame(win, fg_color=PANEL, corner_radius=10)
+            box.pack(fill="x", padx=22, pady=5)
+            ctk.CTkLabel(box, text=f["title"], font=("Segoe UI", 14, "bold"), text_color=GOLD, anchor="w").pack(
+                fill="x", padx=14, pady=(10, 0))
+            ctk.CTkLabel(box, text=f["advice"], text_color=CREAM, anchor="w", justify="left",
+                         wraplength=450).pack(fill="x", padx=14, pady=(2, 10))
+        row = ctk.CTkFrame(win, fg_color="transparent")
+        row.pack(fill="x", padx=22, pady=14)
+        ctk.CTkButton(row, text="Protokoll oeffnen", width=150, fg_color=PANEL_HI, hover_color=HOVER,
+                      command=lambda: be.open_path(str(be.log_path()))).pack(side="left")
+        if summary.get("report"):
+            ctk.CTkButton(row, text="Absturzbericht", width=130, fg_color=PANEL_HI, hover_color=HOVER,
+                          command=lambda: be.open_path(summary["report"])).pack(side="left", padx=8)
+        ctk.CTkButton(row, text="Schliessen", width=110, fg_color=GOLD, text_color=BG, hover_color=CREAM,
+                      command=win.destroy).pack(side="right")
+
+    # ------------------------------------------------------------- Auto-Update
+    def _check_update(self):
+        def work():
+            info = be.check_update()
+            if info:
+                self.ui(lambda: self._offer_update(info))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _offer_update(self, info: dict):
+        bar = ctk.CTkFrame(self, fg_color=GOLD, corner_radius=10)
+        bar.place(relx=0.5, y=8, anchor="n")
+        self.update_bar = bar
+        ctk.CTkLabel(bar, text=f"Update verfuegbar (Build {info['build']})", text_color=BG,
+                     font=("Segoe UI", 13, "bold")).pack(side="left", padx=(14, 8), pady=8)
+        ctk.CTkButton(bar, text="Jetzt aktualisieren", width=140, height=28, fg_color=BG, text_color=GOLD,
+                      hover_color=PANEL_HI, command=lambda: self._do_update(info)).pack(side="left", padx=4)
+        ctk.CTkButton(bar, text="Spaeter", width=70, height=28, fg_color="transparent", text_color=BG,
+                      hover_color=CREAM, command=bar.destroy).pack(side="left", padx=(0, 10))
+
+    def _do_update(self, info: dict):
+        try:
+            self.update_bar.destroy()
+        except Exception:  # noqa: BLE001
+            pass
+        self.set_status("Update wird geladen ...", AQUA)
+
+        def work():
+            try:
+                restart = be.apply_update(info, lambda v: self.ui(lambda: self.bar.set(v)))
+            except Exception as e:  # noqa: BLE001
+                msg = f"Update fehlgeschlagen: {be.explain_error(e)}"
+                be.append_log(msg)
+                self.ui(lambda: self.set_status(msg, CORAL))
+                return
+            if restart:
+                self.ui(lambda: self.set_status("Update geladen - Launcher startet neu ...", AQUA))
+                self.ui(lambda: self.after(800, self.destroy))
+            else:
+                self.ui(lambda: self.set_status("Neue Mod geladen - sie gilt ab dem naechsten Spielstart.", AQUA))
+        threading.Thread(target=work, daemon=True).start()
+
+    # ------------------------------------------------------------- Maskottchen
+    def _build_mascot(self):
+        self.mascot_canvas = tk.Canvas(self, width=150, height=150, bg=BG, highlightthickness=0, cursor="hand2")
+        self.mascot_canvas.place(relx=1.0, rely=1.0, anchor="se", x=-6, y=-44)
+        self.mascot = mascot.Mascot(self.mascot_canvas, on_click=self._mascot_tip, bg=BG, body=AQUA, accent=GOLD)
+        self.tip_label = ctk.CTkLabel(self, text="", fg_color=PANEL_HI, text_color=CREAM, corner_radius=10,
+                                      wraplength=230, justify="left", font=("Segoe UI", 12))
+        self._tip_job = None
+        self.after(200, self._mascot_tick)
+
+    def _mascot_tick(self):
+        try:
+            if self.mascot_canvas.winfo_ismapped():
+                self.mascot.draw()
+        except Exception as e:  # noqa: BLE001
+            be.append_log(f"[Maskottchen] {e!r}")
+        finally:
+            self.after(90, self._mascot_tick)
+
+    def _mascot_tip(self, text: str):
+        self.tip_label.configure(text=f"{mascot.NAME}:\n{text}")
+        self.tip_label.place(relx=1.0, rely=1.0, anchor="se", x=-14, y=-198)
+        self.tip_label.lift()
+        if self._tip_job is not None:
+            try:
+                self.after_cancel(self._tip_job)
+            except Exception:  # noqa: BLE001
+                pass
+        self._tip_job = self.after(8000, self.tip_label.place_forget)
+
     def set_status(self, text: str, color: str = MUTED):
         self.status.configure(text=text, text_color=color)
 
@@ -1105,6 +1210,7 @@ class App(ctk.CTk):
             if be.pin_official_server(be.profile_dir(self.cfg.profile)):
                 logf("  Offizieller Server in die Serverliste eingetragen.")
             status("Spiel startet ...")
+            t_start = time.time()
             proc = be.launch(self.cfg, account, version_id, java)
             self.ui(lambda: self.play_btn.configure(text="SPIEL LAEUFT"))
             if self.cfg.minimize_on_launch:
@@ -1124,6 +1230,12 @@ class App(ctk.CTk):
                 status("Spiel beendet.")
             else:
                 status(f"Spiel beendet (Code {code}) - Einstellungen > Protokoll oeffnen.", CORAL)
+                try:
+                    text = be.log_path().read_text(encoding="utf-8", errors="replace")[-200_000:]
+                except OSError:
+                    text = ""
+                summary = be.crash_summary(be.profile_dir(self.cfg.profile), t_start, code, text)
+                self.ui(lambda: self._show_crash(summary, code))
         except Exception as e:  # noqa: BLE001
             import traceback
             msg = f"Fehler: {be.explain_error(e)}"

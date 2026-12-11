@@ -1,5 +1,8 @@
 name: Windows-Paket bauen
-on: [workflow_dispatch, push]
+on:
+  workflow_dispatch:
+  push:
+    paths-ignore: ['tools/**', '.github/workflows/probe.yml', '*.md', 'tests/**']
 jobs:
   mod:
     runs-on: ubuntu-latest
@@ -30,9 +33,31 @@ jobs:
         with: { name: modjar, path: paket }
       - run: |
           pip install -r requirements.txt pyinstaller
+          python -c "open('launcher/buildinfo.py','w').write('BUILD = ${{ github.run_number }}\n')"
           python launcher/appicon.py
           pyinstaller --noconfirm --onefile --windowed --name LegendenInsel --icon icon.ico --collect-all customtkinter --collect-all minecraft_launcher_lib --paths launcher launcher/main.py
           copy dist\LegendenInsel.exe paket\
         shell: cmd
       - uses: actions/upload-artifact@v4
         with: { name: LegendenInsel-Windows, path: paket }
+  release:
+    needs: [mod, plugin, paket]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: dl }
+      - name: Release veroeffentlichen
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MSG: ${{ github.event.head_commit.message }}
+        run: |
+          find dl -type f
+          mkdir out
+          cp dl/LegendenInsel-Windows/LegendenInsel.exe out/
+          cp dl/modjar/legendeninsel-*.jar out/
+          cp dl/LegendenInsel-Server-Plugin/*.jar out/
+          gh release create "build-${{ github.run_number }}" out/* --repo "${{ github.repository }}" \
+            --title "Build ${{ github.run_number }}" --notes "$MSG" --latest
