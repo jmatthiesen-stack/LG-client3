@@ -27,20 +27,28 @@ public class NametagModule extends LogicModule {
     /** Wird vom Mixin aufgerufen; darf nie eine Ausnahme werfen. */
     public static Text apply(Text original) {
         try {
-            if (instance == null || !instance.isEnabled() || original == null) return original;
+            if (original == null) return original;
             MinecraftClient mc = MinecraftClient.getInstance();
             if (mc.getNetworkHandler() == null) return original;
             String s = original.getString();
-            String name = null;
+            PlayerListEntry found = null;
             for (PlayerListEntry e : mc.getNetworkHandler().getPlayerList()) {
                 String n = e.getProfile().getName();
                 if (n != null && !n.isEmpty() && s.contains(n)) {
-                    name = n;
+                    found = e;
                     break;
                 }
             }
-            if (name == null) return original;
-            return instance.build(s, FriendsModule.isFriend(name) && FriendsModule.highlight());
+            if (found == null) return original;
+            boolean afk = AfkModule.isAfk(found.getProfile().getId());
+            if (instance == null || !instance.isEnabled()) {
+                return afk ? Text.literal("[AFK] Zzz ").formatted(net.minecraft.util.Formatting.GRAY).append(original)
+                        : original;
+            }
+            String name = found.getProfile().getName();
+            Text styled = instance.build(s, FriendsModule.isFriend(name) && FriendsModule.highlight());
+            return afk ? Text.literal("[AFK] Zzz ").formatted(net.minecraft.util.Formatting.GRAY).append(styled)
+                    : styled;
         } catch (RuntimeException ex) {
             return original;
         }

@@ -1,5 +1,6 @@
 package de.legendeninsel.core;
 
+import de.legendeninsel.modules.AfkModule;
 import de.legendeninsel.modules.ArmorStatusModule;
 import de.legendeninsel.modules.BiomeModule;
 import de.legendeninsel.modules.CompassModule;
@@ -51,6 +52,7 @@ public class ModuleManager {
         register(new CosmeticsModule());
         register(new NametagModule());
         register(new FriendsModule());
+        register(new AfkModule());
         register(new StyleModule());
     }
 
