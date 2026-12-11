@@ -17,5 +17,5 @@ echo "=== JAVAP"
 while read -r cls; do
   [ -z "$cls" ] && continue
   echo "##### $cls"
-  javap -public -cp "$CP" "$cls" 2>&1 | head -220
+  javap -public -cp "$CP" "$cls" 2>&1 | head -420
 done < tools/probe_classes.txt
