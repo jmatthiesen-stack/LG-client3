@@ -1,0 +1,14 @@
+name: Probe (nur Recherche)
+on: workflow_dispatch
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fabric-Beispielmod und Versionen
+        run: |
+          git clone --depth 1 https://github.com/FabricMC/fabric-example-mod ex
+          cd ex && git branch -a | head; echo ===BUILD; cat build.gradle; echo ===PROPS; cat gradle.properties; echo ===SETTINGS; cat settings.gradle; echo ===WRAP; grep distributionUrl gradle/wrapper/gradle-wrapper.properties
+          echo ===FILES; find src -type f | head -30; echo ===FMJ; cat src/main/resources/fabric.mod.json; cd ..
+          echo ===API; curl -s https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/maven-metadata.xml | grep -E "26\.[0-9]" | tail -8
+          echo ===LOOM; curl -s https://maven.fabricmc.net/net/fabricmc/fabric-loom/maven-metadata.xml | tail -8
+          echo ===LOADER; curl -s https://maven.fabricmc.net/net/fabricmc/fabric-loader/maven-metadata.xml | tail -5
