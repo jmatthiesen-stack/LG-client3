@@ -32,12 +32,12 @@ public class HudEditorScreen extends Screen {
         context.fill(0, 0, this.width, this.height, 0x66000000);
         for (Module m : modules()) {
             if (!m.isEnabled() || !m.isMovable()) continue;
-            m.render(context);
+            m.renderScaled(context);
             int col = m == dragging ? Theme.GOLD : Theme.AQUA;
-            Theme.outline(context, m.getX() - 4, m.getY() - 4, m.getWidth() + 8, m.getHeight() + 8, col);
+            Theme.outline(context, m.getX() - 4, m.getY() - 4, m.getScaledWidth() + 8, m.getScaledHeight() + 8, col);
         }
         context.centeredText(this.font,
-                "HUD-Editor: Elemente ziehen | ESC = speichern & zurueck", this.width / 2, this.height - 20,
+                "HUD-Editor: Ziehen = verschieben | Mausrad = Groesse | ESC = speichern", this.width / 2, this.height - 20,
                 Theme.CREAM);
         super.extractRenderState(context, mouseX, mouseY, delta);
     }
@@ -49,8 +49,8 @@ public class HudEditorScreen extends Screen {
         for (int i = list.size() - 1; i >= 0; i--) {
             Module m = list.get(i);
             if (!m.isEnabled() || !m.isMovable()) continue;
-            if (mouseX >= m.getX() - 4 && mouseX <= m.getX() + m.getWidth() + 4
-                    && mouseY >= m.getY() - 4 && mouseY <= m.getY() + m.getHeight() + 4) {
+            if (mouseX >= m.getX() - 4 && mouseX <= m.getX() + m.getScaledWidth() + 4
+                    && mouseY >= m.getY() - 4 && mouseY <= m.getY() + m.getScaledHeight() + 4) {
                 dragging = m;
                 return true;
             }
@@ -61,12 +61,31 @@ public class HudEditorScreen extends Screen {
     @Override
     public boolean mouseDragged(MouseButtonEvent ev, double dx, double dy) {
         if (dragging != null) {
-            int nx = (int) Math.max(4, Math.min(this.width - dragging.getWidth() - 4, dragging.getX() + dx));
-            int ny = (int) Math.max(4, Math.min(this.height - dragging.getHeight() - 4, dragging.getY() + dy));
+            int nx = (int) Math.max(4, Math.min(this.width - dragging.getScaledWidth() - 4, dragging.getX() + dx));
+            int ny = (int) Math.max(4, Math.min(this.height - dragging.getScaledHeight() - 4, dragging.getY() + dy));
             dragging.setPos(nx, ny);
             return true;
         }
         return super.mouseDragged(ev, dx, dy);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mx, double my, double sx, double sy) {
+        List<Module> list = modules();
+        for (int i = list.size() - 1; i >= 0; i--) {
+            Module m = list.get(i);
+            if (!m.isEnabled() || !m.isMovable() || m.getSettings().isEmpty()) continue;
+            if (mx >= m.getX() - 4 && mx <= m.getX() + m.getScaledWidth() + 4
+                    && my >= m.getY() - 4 && my <= m.getY() + m.getScaledHeight() + 4) {
+                for (de.legendeninsel.core.Setting st : m.getSettings()) {
+                    if (st.id().equals("size")) {
+                        st.set(st.asInt() + (sy > 0 ? 10 : -10));
+                        return true;
+                    }
+                }
+            }
+        }
+        return super.mouseScrolled(mx, my, sx, sy);
     }
 
     @Override

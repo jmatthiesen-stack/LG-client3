@@ -37,6 +37,36 @@ public abstract class Module {
         return mc().gui.screen() instanceof de.legendeninsel.gui.HudEditorScreen;
     }
 
+    /** Groesse in Prozent (nur fuer HUD-Module mit Anzeige). */
+    protected Setting size;
+
+    protected final void addSize() {
+        size = add(Setting.integer("size", "Groesse", 100, 50, 200, 10, "%"));
+    }
+
+    public float getScale() {
+        return size == null ? 1f : size.asInt() / 100f;
+    }
+
+    public int getScaledWidth() { return Math.round(getWidth() * getScale()); }
+
+    public int getScaledHeight() { return Math.round(getHeight() * getScale()); }
+
+    /** Zeichnet das Modul mit seiner eingestellten Groesse. */
+    public final void renderScaled(GuiGraphicsExtractor c) {
+        float s = getScale();
+        if (s == 1f) {
+            render(c);
+            return;
+        }
+        c.pose().pushMatrix();
+        c.pose().translate(x, y);
+        c.pose().scale(s, s);
+        c.pose().translate(-x, -y);
+        render(c);
+        c.pose().popMatrix();
+    }
+
     public void tick() {}
 
     public abstract void render(GuiGraphicsExtractor context);

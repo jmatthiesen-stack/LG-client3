@@ -17,6 +17,7 @@ public class KeystrokesModule extends Module {
     public KeystrokesModule() {
         super("keystrokes", "Keystrokes", "Zeigt gedrueckte Tasten (WASD, Maus) samt CPS.",
                 Category.HUD, true, 6, 110);
+        addSize();
     }
 
     @Override

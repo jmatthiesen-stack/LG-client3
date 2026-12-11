@@ -36,7 +36,7 @@ public class ModuleManager {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return;
         for (Module m : modules) {
-            if (m.isEnabled()) m.render(context);
+            if (m.isEnabled()) m.renderScaled(context);
         }
     }
 

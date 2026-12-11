@@ -4,6 +4,7 @@
   "version": "${version}",
   "name": "Legenden Insel",
   "description": "HUD-Module, Mod-Menue und Hauptmenue des Legenden-Insel-Clients.",
+  "icon": "assets/legendeninsel/icon.png",
   "authors": ["Legenden Insel"],
   "license": "All-Rights-Reserved",
   "environment": "client",

@@ -8,6 +8,7 @@ public abstract class HudModule extends Module {
     protected HudModule(String id, String name, String description, Category category,
                         boolean enabledByDefault, int x, int y) {
         super(id, name, description, category, enabledByDefault, x, y);
+        addSize();
     }
 
     protected abstract String text();
