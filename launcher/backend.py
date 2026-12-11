@@ -745,7 +745,7 @@ def _own_mod_jar() -> Path | None:
     bricht Fabric wegen doppelter Mod-ID ab."""
     root = app_root()
     found: list[Path] = []
-    for folder in (root / "mod" / "build" / "libs", root / "local_mods", root):
+    for folder in (root / "mod" / "build" / "libs", root / "local_mods", root, update_dir()):
         found += [p for p in folder.glob("legendeninsel-*.jar")
                   if not p.name.endswith(("-sources.jar", "-dev.jar"))]
     return max(found, key=lambda p: p.stat().st_mtime) if found else None
@@ -905,3 +905,159 @@ def bedrock_status(host: str | None = None, port: int | None = None, timeout: fl
         except ValueError:
             return 0
     return {"online": True, "motd": part(1), "version": part(3), "players": num(4), "max": num(5)}
+
+
+# --------------------------------------------------------------------------- Absturz-Analyse
+CRASH_RULES = [
+    ("outofmemoryerror", "Minecraft hat nicht genug Arbeitsspeicher",
+     "Erhoehe den Arbeitsspeicher in den Einstellungen (Regler 'RAM') oder schliesse andere Programme."),
+    ("could not reserve enough space", "Zu viel Arbeitsspeicher eingestellt",
+     "Der eingestellte RAM ist groesser als dein PC frei hat. Senke ihn in den Einstellungen."),
+    ("unsupportedclassversionerror", "Falsche Java-Version",
+     "Das Spiel braucht eine neuere Java-Version. Loesche im Launcher-Ordner 'runtime' und starte neu, "
+     "der Launcher laedt das passende Java dann selbst."),
+    ("invalidinjectionexception", "Eine Mod passt nicht zu dieser Minecraft-Version",
+     "Mod-Konflikt: Schalte im Reiter Mods eigene Zusatz-Mods aus und starte erneut."),
+    ("mixin apply failed", "Eine Mod passt nicht zu dieser Minecraft-Version",
+     "Mod-Konflikt: Schalte im Reiter Mods eigene Zusatz-Mods aus und starte erneut."),
+    ("mixintransformererror", "Eine Mod passt nicht zu dieser Minecraft-Version",
+     "Mod-Konflikt: Schalte im Reiter Mods eigene Zusatz-Mods aus und starte erneut."),
+    ("incompatible mod set", "Mods passen nicht zusammen oder es fehlt eine Mod",
+     "Pruefe im Reiter Mods, ob Fabric API aktiv ist, und lass den Launcher die Mods neu synchronisieren."),
+    ("missing or unsupported mandatory dependencies", "Es fehlt eine benoetigte Mod",
+     "Meist fehlt die Fabric API. Starte den Launcher mit Internet, damit er sie laden kann."),
+    ("pixel format not supported", "Grafikproblem (OpenGL)",
+     "Aktualisiere den Grafiktreiber deiner Grafikkarte (NVIDIA, AMD oder Intel)."),
+    ("glfw error", "Grafikproblem (OpenGL)",
+     "Aktualisiere den Grafiktreiber deiner Grafikkarte. Bei Notebooks: Spiel mit der starken Grafikkarte starten."),
+    ("opengl", "Grafikproblem (OpenGL)",
+     "Aktualisiere den Grafiktreiber deiner Grafikkarte (NVIDIA, AMD oder Intel)."),
+    ("failed to download", "Download fehlgeschlagen", "Pruefe deine Internetverbindung und starte erneut."),
+    ("unknownhostexception", "Keine Verbindung zum Server",
+     "Pruefe deine Internetverbindung und die Server-Adresse."),
+    ("bad packet id", "Server und Client passen nicht zusammen",
+     "Du spielst mit einer anderen Minecraft-Version als der Server. Aktualisiere den Launcher."),
+    ("outdated server", "Server ist aelter als dein Client",
+     "Der Server muss auf die gleiche Minecraft-Version aktualisiert werden."),
+    ("outdated client", "Dein Client ist aelter als der Server", "Aktualisiere den Launcher auf die neueste Version."),
+    ("access violation", "Absturz im Treiber oder in Java",
+     "Aktualisiere den Grafiktreiber. Hilft das nicht, setze in den Einstellungen die Stufe 'sparsam'."),
+    ("exception in thread \"main\"", "Minecraft konnte nicht starten",
+     "Sieh dir die letzten Zeilen des Protokolls an oder schick sie dem Team."),
+]
+
+
+def find_crash_report(instance: Path, since: float) -> Path | None:
+    """Neuester Absturzbericht (crash-reports/*.txt oder hs_err_pid*.log), der nach 'since' entstand."""
+    cands = list((instance / "crash-reports").glob("*.txt")) + list(instance.glob("hs_err_pid*.log"))
+    cands = [p for p in cands if p.stat().st_mtime >= since - 5]
+    return max(cands, key=lambda p: p.stat().st_mtime) if cands else None
+
+
+def analyze_crash(text: str, exit_code: int | None = None) -> list[dict]:
+    """Erkennt typische Absturzursachen in Protokoll/Absturzbericht. Liefert [{title, advice}]."""
+    low = text.lower()
+    out: list[dict] = []
+    seen = set()
+    for needle, title, advice in CRASH_RULES:
+        if needle in low and title not in seen:
+            seen.add(title)
+            out.append({"title": title, "advice": advice})
+    if not out:
+        out.append({"title": "Ursache nicht eindeutig erkannt" + (f" (Code {exit_code})" if exit_code else ""),
+                    "advice": "Starte den Launcher neu. Bleibt das Problem, schick das Protokoll dem Team "
+                              "(Einstellungen > Protokoll oeffnen)."})
+    return out[:3]
+
+
+def crash_summary(instance: Path, since: float, exit_code: int | None, log_text: str) -> dict:
+    """Fasst Analyse + Fundort des Berichts zusammen (fuer die Anzeige im Launcher)."""
+    report = None
+    try:
+        report = find_crash_report(instance, since)
+    except OSError:
+        pass
+    text = log_text
+    if report is not None:
+        try:
+            text += "\n" + report.read_text(encoding="utf-8", errors="replace")[:200_000]
+        except OSError:
+            pass
+    return {"findings": analyze_crash(text, exit_code), "report": str(report) if report else ""}
+
+
+# --------------------------------------------------------------------------- Auto-Update
+UPDATE_REPO = "jmatthiesen-stack/LG-client3"
+
+
+def update_dir() -> Path:
+    p = data_dir() / "updates"
+    p.mkdir(parents=True, exist_ok=True)
+    return p
+
+
+def current_build() -> int:
+    try:
+        import buildinfo
+        return int(buildinfo.BUILD)
+    except Exception:  # noqa: BLE001
+        return 0
+
+
+def check_update(timeout: float = 6.0) -> dict | None:
+    """Sucht die neueste Version (GitHub Release 'build-<Nummer>'). None = aktuell oder nicht erreichbar."""
+    try:
+        r = requests.get(f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest", headers=HEADERS,
+                         timeout=timeout)
+        r.raise_for_status()
+        rel = r.json()
+        tag = str(rel.get("tag_name", ""))
+        num = int(tag.rsplit("-", 1)[-1])
+    except (requests.RequestException, ValueError, KeyError):
+        return None
+    if num <= current_build():
+        return None
+    assets = {a["name"]: a["browser_download_url"] for a in rel.get("assets", []) if "browser_download_url" in a}
+    return {"build": num, "tag": tag, "notes": str(rel.get("body") or "")[:400], "assets": assets}
+
+
+def _download(url: str, dest: Path, on_progress: Callable[[float], None] | None = None) -> None:
+    tmp = dest.with_suffix(dest.suffix + ".part")
+    with requests.get(url, stream=True, timeout=30, headers=HEADERS) as r:
+        r.raise_for_status()
+        total = int(r.headers.get("content-length") or 0)
+        done = 0
+        with open(tmp, "wb") as f:
+            for chunk in r.iter_content(65536):
+                f.write(chunk)
+                done += len(chunk)
+                if on_progress and total:
+                    on_progress(done / total)
+    tmp.replace(dest)
+
+
+def apply_update(info: dict, on_progress: Callable[[float], None] | None = None) -> bool:
+    """Laedt die neue Mod (sofort wirksam beim naechsten Spielstart) und - als Windows-Programm - den neuen
+    Launcher. Liefert True, wenn der Launcher sich ersetzen und neu starten soll."""
+    d = update_dir()
+    for name, url in info["assets"].items():
+        if name.startswith("legendeninsel-") and name.endswith(".jar") and not name.endswith(("-sources.jar", "-dev.jar")):
+            for old in d.glob("legendeninsel-*.jar"):
+                old.unlink(missing_ok=True)
+            _download(url, d / name)
+    exe_url = info["assets"].get("LegendenInsel.exe")
+    if exe_url and getattr(sys, "frozen", False) and os.name == "nt":
+        new = d / "LegendenInsel.new.exe"
+        _download(exe_url, new, on_progress)
+        cur = Path(sys.executable)
+        bat = d / "update.bat"
+        bat.write_text(
+            "@echo off\r\n"
+            "ping 127.0.0.1 -n 3 >nul\r\n"
+            f'move /y "{new}" "{cur}" >nul\r\n'
+            f'start "" "{cur}"\r\n'
+            'del "%~f0"\r\n', encoding="utf-8")
+        subprocess.Popen(["cmd", "/c", str(bat)], creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                         close_fds=True)
+        return True
+    return False
