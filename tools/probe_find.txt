@@ -1,8 +1,6 @@
-net/minecraft/client/gui/GuiGraphics.*class$
-net/minecraft/client/gui/screens/Screen\.class
-net/minecraft/client/KeyMapping.*class
-net/minecraft/client/renderer/entity/layers/.*Layer\.class
-net/minecraft/client/renderer/entity/player/.*
-net/fabricmc/fabric/api/client/rendering/v1/.*
-net/fabricmc/fabric/api/client/keymapping/.*
-net/fabricmc/fabric/api/client/networking/v1/.*
+net/fabricmc/fabric/api/client/[a-z]+/v[0-9]+/[A-Za-z]+\.class$
+net/fabricmc/fabric/api/networking/v[0-9]+/[A-Za-z]+\.class$
+net/minecraft/client/renderer/entity/state/[A-Za-z]*Avatar[A-Za-z]*\.class$
+net/minecraft/client/model/player/.*\.class$
+net/minecraft/client/gui/screens/[A-Za-z]*Title[A-Za-z]*\.class$
+net/minecraft/client/renderer/SubmitNodeCollector.*\.class$
