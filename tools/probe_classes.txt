@@ -1,0 +1,3 @@
+net.minecraft.client.gui.GuiGraphics
+net.minecraft.client.KeyMapping
+net.minecraft.client.Minecraft
