@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "legendeninsel",
+  "version": "${version}",
+  "name": "Legenden Insel",
+  "description": "HUD-Module, Mod-Menue und Hauptmenue des Legenden-Insel-Clients.",
+  "authors": ["Legenden Insel"],
+  "license": "All-Rights-Reserved",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["de.legendeninsel.LegendenInselClient"]
+  },
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "~26.3",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}
