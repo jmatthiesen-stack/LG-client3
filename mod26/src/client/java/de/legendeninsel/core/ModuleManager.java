@@ -34,7 +34,7 @@ public class ModuleManager {
 
     public void onRender(GuiGraphicsExtractor context) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.options.hideGui || mc.player == null) return;
+        if (mc.player == null) return;
         for (Module m : modules) {
             if (m.isEnabled()) m.render(context);
         }

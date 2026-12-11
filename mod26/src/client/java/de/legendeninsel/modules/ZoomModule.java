@@ -6,12 +6,11 @@ import de.legendeninsel.core.Category;
 import de.legendeninsel.core.Setting;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.minecraft.client.KeyMapping;
-import org.lwjgl.glfw.GLFW;
 
 /** Taste halten = heranzoomen (Standard: C). */
 public class ZoomModule extends LogicModule {
     private final KeyMapping key = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-            "key.legendeninsel.zoom", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_C, LegendenInselClient.CATEGORY));
+            "key.legendeninsel.zoom", InputConstants.Type.KEYBOARD, InputConstants.KEY_C, LegendenInselClient.CATEGORY));
     private final Setting fov = add(Setting.integer("fov", "Zoom-Sichtfeld", 30, 30, 70, 5, ""));
     private final Setting smooth = add(Setting.bool("smooth", "Sanfte Kamera beim Zoomen", true));
     private boolean zooming;
@@ -24,7 +23,7 @@ public class ZoomModule extends LogicModule {
 
     @Override
     public void tick() {
-        boolean want = key.isDown() && mc().screen == null;
+        boolean want = key.isDown() && mc().gui.screen() == null;
         if (want) {
             if (!zooming) {
                 zooming = true;

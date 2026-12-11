@@ -14,7 +14,7 @@ public class ToggleSprintModule extends HudModule {
     @Override
     public void tick() {
         LocalPlayer p = mc().player;
-        if (p == null || mc().screen != null) return;
+        if (p == null || mc().gui.screen() != null) return;
         if (mc().options.keyUp.isDown() && !p.isShiftKeyDown() && !p.horizontalCollision
                 && !p.isUsingItem() && p.getFoodData().getFoodLevel() > 6) {
             p.setSprinting(true);

@@ -1,6 +1,5 @@
 package de.legendeninsel.core;
 
-import de.legendeninsel.gui.HudEditorScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
@@ -35,7 +34,7 @@ public abstract class Module {
     }
 
     protected boolean inEditor() {
-        return mc().screen instanceof HudEditorScreen;
+        return mc().gui.screen() != null && mc().gui.screen().getClass().getSimpleName().equals("HudEditorScreen");
     }
 
     public void tick() {}
