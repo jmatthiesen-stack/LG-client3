@@ -68,5 +68,7 @@ jobs:
           cp dl/LegendenInsel-Windows/LegendenInsel.exe out/
           cp dl/modjar/legendeninsel-*.jar out/
           cp dl/LegendenInsel-Server-Plugin/*.jar out/
+          python3 tools/build_bedrock.py out/LegendenInsel-Bedrock.mcaddon
+          cp assets/server-icon.png out/
           gh release create "build-${{ github.run_number }}" out/* --repo "${{ github.repository }}" \
             --title "Build ${{ github.run_number }}" --notes "$MSG" --latest
