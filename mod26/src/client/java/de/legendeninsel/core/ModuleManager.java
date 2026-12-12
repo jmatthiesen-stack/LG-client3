@@ -30,6 +30,7 @@ public class ModuleManager {
         register(new CosmeticsModule());
         register(new FriendsModule());
         register(new AfkModule());
+        register(new NametagModule());
         register(new ZoomModule());
         register(new StyleModule());
     }
