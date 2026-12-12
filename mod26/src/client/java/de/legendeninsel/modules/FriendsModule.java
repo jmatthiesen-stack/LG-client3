@@ -13,7 +13,6 @@ import net.minecraft.network.chat.Component;
 
 import de.legendeninsel.core.Module;
 import de.legendeninsel.core.Setting;
-import de.legendeninsel.gui.FriendsScreen;
 import de.legendeninsel.util.Theme;
 
 import java.util.ArrayList;
