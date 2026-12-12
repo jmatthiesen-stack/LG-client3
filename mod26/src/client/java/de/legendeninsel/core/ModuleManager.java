@@ -18,6 +18,15 @@ public class ModuleManager {
         register(new KeystrokesModule());
         register(new ToggleSprintModule());
         register(new MemoryModule());
+        register(new PingModule());
+        register(new SpeedModule());
+        register(new BiomeModule());
+        register(new WorldTimeModule());
+        register(new DurabilityModule());
+        register(new CompassModule());
+        register(new ArmorStatusModule());
+        register(new PotionStatusModule());
+        register(new WaypointModule());
         register(new ZoomModule());
         register(new StyleModule());
     }
