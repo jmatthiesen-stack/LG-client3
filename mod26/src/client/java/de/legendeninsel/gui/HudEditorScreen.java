@@ -101,6 +101,6 @@ public class HudEditorScreen extends Screen {
 
     @Override
     public void onClose() {
-        this.minecraft.gui.setScreen(parent);
+        this.minecraft.setScreenAndShow(parent);
     }
 }

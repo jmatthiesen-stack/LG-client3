@@ -90,12 +90,12 @@ public class LegendenTitleScreen extends Screen {
     protected void init() {
         loadSkin();
         buttons = new Btn[] {
-                new Btn("Einzelspieler", () -> this.minecraft.gui.setScreen(new SelectWorldScreen(this))),
-                new Btn("Mehrspieler", () -> this.minecraft.gui.setScreen(new JoinMultiplayerScreen(this))),
-                new Btn("Mod-Menue", () -> this.minecraft.gui.setScreen(new ModMenuScreen(this))),
-                new Btn("Kosmetik", () -> this.minecraft.gui.setScreen(new ShopScreen(this,
+                new Btn("Einzelspieler", () -> this.minecraft.setScreenAndShow(new SelectWorldScreen(this))),
+                new Btn("Mehrspieler", () -> this.minecraft.setScreenAndShow(new JoinMultiplayerScreen(this))),
+                new Btn("Mod-Menue", () -> this.minecraft.setScreenAndShow(new ModMenuScreen(this))),
+                new Btn("Kosmetik", () -> this.minecraft.setScreenAndShow(new ShopScreen(this,
                         de.legendeninsel.modules.CosmeticsModule.Type.EFFECT))),
-                new Btn("Optionen", () -> this.minecraft.gui.setScreen(new OptionsScreen(this, this.minecraft.options))),
+                new Btn("Optionen", () -> this.minecraft.setScreenAndShow(new OptionsScreen(this, this.minecraft.options))),
                 new Btn("Discord", () -> openUrl(DISCORD_URL)),
                 new Btn("Beenden", () -> this.minecraft.stop())
         };

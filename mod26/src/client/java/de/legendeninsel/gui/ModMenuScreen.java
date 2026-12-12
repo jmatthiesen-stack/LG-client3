@@ -305,17 +305,17 @@ public class ModMenuScreen extends Screen {
         }
         if (inRect(mx, my, px + 10, py + ph - 94, SIDEBAR - 20, 18)) {
             ModConfig.save(LegendenInselClient.getModuleManager());
-            this.minecraft.gui.setScreen(new FriendsScreen(this));
+            this.minecraft.setScreenAndShow(new FriendsScreen(this));
             return true;
         }
         if (inRect(mx, my, px + 10, py + ph - 74, SIDEBAR - 20, 18)) {
             ModConfig.save(LegendenInselClient.getModuleManager());
-            this.minecraft.gui.setScreen(new ShopScreen(this, de.legendeninsel.modules.CosmeticsModule.Type.EFFECT));
+            this.minecraft.setScreenAndShow(new ShopScreen(this, de.legendeninsel.modules.CosmeticsModule.Type.EFFECT));
             return true;
         }
         if (inRect(mx, my, px + 10, py + ph - 52, SIDEBAR - 20, 18)) {
             ModConfig.save(LegendenInselClient.getModuleManager());
-            this.minecraft.gui.setScreen(new HudEditorScreen(this));
+            this.minecraft.setScreenAndShow(new HudEditorScreen(this));
             return true;
         }
         if (inRect(mx, my, px + 10, py + ph - 30, SIDEBAR - 20, 18)) {
@@ -440,6 +440,6 @@ public class ModMenuScreen extends Screen {
 
     @Override
     public void onClose() {
-        this.minecraft.gui.setScreen(parent);
+        this.minecraft.setScreenAndShow(parent);
     }
 }

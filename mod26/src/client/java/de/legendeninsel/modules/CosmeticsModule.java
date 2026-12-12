@@ -156,8 +156,8 @@ public class CosmeticsModule extends LogicModule {
         if (p == null || mc().level == null) return;
         ticks++;
         if (mc().gui.screen() == null) {
-            while (emoteKey.consumeClick()) mc().gui.setScreen(new de.legendeninsel.gui.ShopScreen(null, Type.EMOTE));
-            while (shopKey.consumeClick()) mc().gui.setScreen(new de.legendeninsel.gui.ShopScreen(null, Type.EFFECT));
+            while (emoteKey.consumeClick()) mc().setScreenAndShow(new de.legendeninsel.gui.ShopScreen(null, Type.EMOTE));
+            while (shopKey.consumeClick()) mc().setScreenAndShow(new de.legendeninsel.gui.ShopScreen(null, Type.EFFECT));
         }
         boolean show = firstPerson.asBool() || !mc().options.getCameraType().isFirstPerson();
         if (show) for (String id : equipped) effect(p, id);
