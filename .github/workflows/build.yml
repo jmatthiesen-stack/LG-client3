@@ -30,12 +30,13 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - uses: actions/download-artifact@v4
-        with: { name: modjar26, path: paket }
+        with: { name: modjar26, path: launcher/bundled }
       - run: |
           pip install -r requirements.txt pyinstaller
           python -c "open('launcher/buildinfo.py','w').write('BUILD = ${{ github.run_number }}\n')"
           python launcher/appicon.py
-          pyinstaller --noconfirm --onefile --windowed --name LegendenInsel --icon icon.ico --collect-all customtkinter --collect-all minecraft_launcher_lib --paths launcher launcher/main.py
+          pyinstaller --noconfirm --onefile --windowed --name LegendenInsel --icon icon.ico --collect-all customtkinter --collect-all minecraft_launcher_lib --add-data "launcher/bundled;bundled" --paths launcher launcher/main.py
+          mkdir paket
           copy dist\LegendenInsel.exe paket\
         shell: cmd
       - uses: actions/upload-artifact@v4

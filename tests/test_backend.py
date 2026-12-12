@@ -214,7 +214,7 @@ class Mods(Base):
             be.sync_mods(self._cfg(), lambda t: None, lambda v: None)
 
     def test_only_newest_own_mod_jar(self):
-        libs = self.home / "app" / "mod" / "build" / "libs"
+        libs = self.home / "app" / "mod26" / "build" / "libs"
         libs.mkdir(parents=True)
         old, new = libs / "legendeninsel-0.1.0.jar", libs / "legendeninsel-0.2.0.jar"
         old.write_bytes(b"o")

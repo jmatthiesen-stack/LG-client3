@@ -118,3 +118,28 @@ class DownloadNamesTests(unittest.TestCase):
         # Regression: der Updater hat frueher _download der Mod-Synchronisation ueberschrieben ('str' object is not callable)
         self.assertEqual(list(inspect.signature(be._download).parameters), ["url", "target", "sha1"])
         self.assertEqual(list(inspect.signature(be._download_update).parameters), ["url", "dest", "on_progress"])
+
+
+class ReportTests(unittest.TestCase):
+    def test_sanitize_removes_user_name_and_tokens(self):
+        txt = r"C:\Users\Max Muster\AppData\x --accessToken abc123XYZ456 --uuid 1234 token=abcdefghijklmnop1"
+        out = be.sanitize_report(txt)
+        self.assertNotIn("Max", out)
+        self.assertNotIn("abc123XYZ456", out)
+        self.assertNotIn("abcdefghijklmnop1", out)
+
+    def test_report_url_is_short_enough_and_points_to_issues(self):
+        url = be.report_url("Fehler", "Boom\nTraceback", "x" * 50000)
+        self.assertTrue(url.startswith("https://github.com/jmatthiesen-stack/LG-client3/issues/new"))
+        self.assertLess(len(url), 14000)
+
+    def test_frozen_exe_only_uses_bundled_mod(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            (d / "bundled").mkdir()
+            (d / "bundled" / "legendeninsel-0.8.0.jar").write_bytes(b"x")
+            (d / "legendeninsel-0.7.0.jar").write_bytes(b"old")      # Altlast neben der exe
+            with mock.patch.object(be.sys, "frozen", True, create=True), \
+                    mock.patch.object(be.sys, "_MEIPASS", str(d), create=True), \
+                    mock.patch.object(be, "app_root", lambda: d):
+                self.assertEqual(be._own_mod_jar().name, "legendeninsel-0.8.0.jar")

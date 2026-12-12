@@ -982,6 +982,29 @@ class App(ctk.CTk):
                           command=lambda: be.open_path(summary["report"])).pack(side="left", padx=8)
         ctk.CTkButton(row, text="Schliessen", width=110, fg_color=GOLD, text_color=BG, hover_color=CREAM,
                       command=win.destroy).pack(side="right")
+        ctk.CTkButton(win, text="Fehler an den Entwickler melden", fg_color=AQUA, text_color=BG, hover_color=CREAM,
+                      command=lambda: self._report_error(
+                          "Spiel abgestuerzt (Code %s)" % code,
+                          "\n".join(f["title"] for f in summary.get("findings", [])) or f"Code {code}")
+                      ).pack(padx=22, pady=(0, 16), anchor="w")
+
+    def _offer_report(self, kind: str, detail: str):
+        try:
+            self.report_btn.destroy()
+        except Exception:  # noqa: BLE001
+            pass
+        self.report_btn = ctk.CTkButton(self, text="Fehler melden", width=130, height=28, fg_color=AQUA,
+                                        text_color=BG, hover_color=CREAM,
+                                        command=lambda: self._report_error(kind, detail))
+        self.report_btn.place(relx=0.5, rely=1.0, anchor="s", y=-70)
+
+    def _report_error(self, kind: str, detail: str):
+        try:
+            text = be.log_path().read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            text = ""
+        be.open_report(kind, detail, text)
+        self.set_status("Bericht im Browser geoeffnet - dort nur noch auf 'Submit new issue' klicken.", AQUA)
 
     # ------------------------------------------------------------- Auto-Update
     def _check_update(self):
@@ -1239,9 +1262,11 @@ class App(ctk.CTk):
         except Exception as e:  # noqa: BLE001
             import traceback
             msg = f"Fehler: {be.explain_error(e)}"
+            tb = traceback.format_exc()
             self.ui(lambda: self.set_status(msg, CORAL))
+            self.ui(lambda: self._offer_report("Fehler beim Spielstart", msg + "\n" + tb))
             logf(msg)
-            be.append_log(traceback.format_exc())
+            be.append_log(tb)
         finally:
             if rpc is not None:
                 rpc.clear()
@@ -1265,8 +1290,10 @@ def _install_crash_handler():
             pass
         try:
             from tkinter import messagebox
-            messagebox.showerror("Legenden Insel", f"Unerwarteter Fehler:\n\n{value}\n\n"
-                                 f"Details stehen im Protokoll:\n{be.log_path()}")
+            if messagebox.askyesno("Legenden Insel", f"Unerwarteter Fehler:\n\n{value}\n\n"
+                                   "Soll der Fehler an den Entwickler gemeldet werden?\n"
+                                   "(Es oeffnet sich eine vorbereitete Seite - dort nur auf 'Submit' klicken.)"):
+                be.open_report("Unerwarteter Fehler im Launcher", text)
         except Exception:  # noqa: BLE001
             pass
 

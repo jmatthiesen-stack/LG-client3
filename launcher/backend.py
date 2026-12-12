@@ -740,12 +740,23 @@ def _download(url: str, target: Path, sha1: str | None) -> None:
     tmp.replace(target)
 
 
+def bundled_dir() -> Path:
+    """Ordner mit der in die exe eingebauten Mod (PyInstaller entpackt sie nach _MEIPASS)."""
+    base = getattr(sys, "_MEIPASS", None)
+    return (Path(base) if base else app_root() / "launcher") / "bundled"
+
+
 def _own_mod_jar() -> Path | None:
-    """Neueste gebaute Legenden-Insel-Mod. Es darf nur EINE Version geladen werden, sonst
-    bricht Fabric wegen doppelter Mod-ID ab."""
+    """Die passende Legenden-Insel-Mod. Es darf nur EINE Version geladen werden, sonst bricht Fabric
+    wegen doppelter Mod-ID ab. Als fertige exe zaehlt nur die eingebaute Mod (plus local_mods), damit
+    alte Dateien aus dem Downloads-Ordner nie dazwischenfunken."""
     root = app_root()
+    if getattr(sys, "frozen", False):
+        folders = [bundled_dir(), root / "local_mods"]
+    else:
+        folders = [root / "mod26" / "build" / "libs", root / "local_mods", root, update_dir()]
     found: list[Path] = []
-    for folder in (root / "mod" / "build" / "libs", root / "local_mods", root, update_dir()):
+    for folder in folders:
         found += [p for p in folder.glob("legendeninsel-*.jar")
                   if not p.name.endswith(("-sources.jar", "-dev.jar"))]
     return max(found, key=lambda p: p.stat().st_mtime) if found else None
@@ -1076,7 +1087,8 @@ def apply_update(info: dict, on_progress: Callable[[float], None] | None = None,
     """Laedt die neue Mod (sofort wirksam beim naechsten Spielstart) und - als Windows-Programm - den neuen
     Launcher. Liefert True, wenn der Launcher sich ersetzen und neu starten soll."""
     d = update_dir()
-    for name, url in info["assets"].items():
+    bundled = getattr(sys, "frozen", False) and os.name == "nt"   # die exe bringt ihre Mod selbst mit
+    for name, url in ([] if bundled else info["assets"].items()):
         if name.startswith("legendeninsel-") and name.endswith(".jar") and not name.endswith(("-sources.jar", "-dev.jar")):
             if on_stage:
                 on_stage("Lade Mod ...")
@@ -1101,3 +1113,40 @@ def apply_update(info: dict, on_progress: Callable[[float], None] | None = None,
         subprocess.Popen(["cmd", "/c", str(bat)], creationflags=flags, close_fds=True, env=_clean_env())
         return True
     return False
+
+
+# --------------------------------------------------------------------------- Fehlerbericht
+REPORT_MAX = 6000
+
+
+def sanitize_report(text: str) -> str:
+    """Entfernt persoenliche Angaben (Benutzername im Pfad, Zugangstoken) aus einem Fehlerbericht."""
+    text = re.sub(r"(?i)([A-Z]:[\\/]+Users[\\/]+)[^\\/\s\"']+", r"\1<benutzer>", text)
+    text = re.sub(r"(/home/|/Users/)[^/\s]+", r"\1<benutzer>", text)
+    text = re.sub(r"(?i)(--accessToken|--uuid|--username)\s+\S+", r"\1 <entfernt>", text)
+    text = re.sub(r"(?i)(access_token|token)[\"']?\s*[:=]\s*[\"']?[\w.\-]{12,}", r"\1=<entfernt>", text)
+    return text
+
+
+def report_url(kind: str, detail: str, log_text: str = "") -> str:
+    """Link, der auf GitHub ein fertig ausgefuelltes Fehler-Ticket oeffnet (ein Klick auf 'Submit')."""
+    from urllib.parse import quote
+    head = f"Build {current_build()} | Minecraft {MC_VERSION} | {sys.platform}"
+    body = f"{head}\n\n**{kind}**\n```\n{sanitize_report(detail)[-1500:]}\n```\n"
+    tail = sanitize_report(log_text)[-(REPORT_MAX - len(body) - 200):] if log_text else ""
+    if tail:
+        body += f"\n<details><summary>Protokoll</summary>\n\n```\n{tail}\n```\n</details>\n"
+    title = f"Fehler: {sanitize_report(detail).strip().splitlines()[-1][:80] if detail.strip() else kind}"
+    return (f"https://github.com/{UPDATE_REPO}/issues/new?labels=client-fehler"
+            f"&title={quote(title)}&body={quote(body)}")
+
+
+def open_report(kind: str, detail: str, log_text: str = "") -> str:
+    """Oeffnet den Browser mit dem vorbereiteten Bericht; liefert den Link (falls der Browser nicht aufgeht)."""
+    import webbrowser
+    url = report_url(kind, detail, log_text)
+    try:
+        webbrowser.open(url)
+    except Exception:  # noqa: BLE001
+        pass
+    return url
