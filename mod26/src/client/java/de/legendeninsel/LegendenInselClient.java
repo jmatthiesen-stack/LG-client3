@@ -45,6 +45,16 @@ public class LegendenInselClient implements ClientModInitializer {
         });
 
         de.legendeninsel.net.CosmeticSync.init();
+        net.fabricmc.fabric.api.client.rendering.v1.LivingEntityRenderLayerRegistrationCallback.EVENT.register(
+                (type, renderer, helper, context) -> {
+                    if (renderer instanceof net.minecraft.client.renderer.entity.player.AvatarRenderer<?> ar) {
+                        @SuppressWarnings("unchecked")
+                        var parent = (net.minecraft.client.renderer.entity.RenderLayerParent<
+                                net.minecraft.client.renderer.entity.state.AvatarRenderState,
+                                net.minecraft.client.model.player.PlayerModel>) ar;
+                        helper.register(new de.legendeninsel.render.CosmeticLayer(parent));
+                    }
+                });
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(MOD_ID, "hud"),
                 (graphics, delta) -> moduleManager.onRender(graphics));
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
