@@ -13,7 +13,6 @@ import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.resources.DefaultPlayerSkin;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
-import net.minecraft.util.Util;
 import net.minecraft.world.entity.player.PlayerModelType;
 import net.minecraft.world.entity.player.PlayerSkin;
 
@@ -39,6 +38,17 @@ public class LegendenTitleScreen extends Screen {
             s[1] = r.nextFloat() * 0.62f;
             s[2] = r.nextFloat() * 6.28f;
             s[3] = r.nextInt(5) == 0 ? 2 : 1;
+        }
+    }
+
+    private static void openUrl(String url) {
+        try {
+            String os = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT);
+            if (os.contains("win")) new ProcessBuilder("rundll32", "url.dll,FileProtocolHandler", url).start();
+            else if (os.contains("mac")) new ProcessBuilder("open", url).start();
+            else new ProcessBuilder("xdg-open", url).start();
+        } catch (Exception ignored) {
+            // Link konnte nicht geoeffnet werden
         }
     }
 
@@ -86,7 +96,7 @@ public class LegendenTitleScreen extends Screen {
                 new Btn("Kosmetik", () -> this.minecraft.gui.setScreen(new ShopScreen(this,
                         de.legendeninsel.modules.CosmeticsModule.Type.EFFECT))),
                 new Btn("Optionen", () -> this.minecraft.gui.setScreen(new OptionsScreen(this, this.minecraft.options))),
-                new Btn("Discord", () -> Util.getPlatform().openUri(DISCORD_URL)),
+                new Btn("Discord", () -> openUrl(DISCORD_URL)),
                 new Btn("Beenden", () -> this.minecraft.stop())
         };
     }
