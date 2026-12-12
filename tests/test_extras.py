@@ -64,6 +64,27 @@ class Mascot(unittest.TestCase):
             m.draw()
         self.assertTrue(c.create_oval.called)
 
+    def test_skin_figure_renders_for_all_states(self):
+        from PIL import Image
+        import mascot_skin
+        for h in (64, 32):
+            skin = Image.new("RGBA", (64, h), (200, 150, 120, 255))
+            parts = mascot_skin.build_parts(skin)
+            for st in ("idle", "wave", "binoculars"):
+                img = mascot_skin.render(parts, st, 1.0, 3, blink=True)
+                self.assertEqual(img.size, (72, 102))
+        slim = Image.new("RGBA", (64, 64), (200, 150, 120, 255))
+        slim.putpixel((55, 20), (0, 0, 0, 0))
+        self.assertTrue(mascot_skin.build_parts(slim)["slim"])
+
+    def test_skin_url_from_profile(self):
+        import base64, json
+        import mascot_skin
+        val = base64.b64encode(json.dumps({"textures": {"SKIN": {"url": "https://x/y.png"}}}).encode()).decode()
+        self.assertEqual(mascot_skin.skin_url_from_profile({"properties": [{"name": "textures", "value": val}]}),
+                         "https://x/y.png")
+        self.assertIsNone(mascot_skin.skin_url_from_profile({}))
+
     def test_click_gives_different_tips(self):
         got = []
         m = mascot.Mascot(mock.MagicMock(), on_click=got.append)

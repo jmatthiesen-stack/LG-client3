@@ -32,9 +32,17 @@ class Mascot:
     """Zeichnet die Figur auf ein tk.Canvas (wird von aussen angelegt) und animiert sie."""
 
     W, H = 150, 150
+    SKIN_SCALE = 3
+    SKIN_W, SKIN_H = 24 * 3, 34 * 3 + 14
 
-    def __init__(self, canvas, on_click=None, bg="#0B1A2E", body="#2DE2E6", accent="#F2B84B"):
+    def __init__(self, canvas, on_click=None, bg="#0B1A2E", body="#2DE2E6", accent="#F2B84B",
+                 on_drag=None, on_hide=None, k: float = 1.0):
         self.c = canvas
+        self.on_drag, self.on_hide, self.k = on_drag, on_hide, k
+        self.parts = None          # Skin-Teile (mascot_skin.build_parts) - sonst wird die Notfall-Figur gezeichnet
+        self._photo = None
+        self._press = None
+        self._moved = False
         self.bg, self.body, self.accent = bg, body, accent
         self.on_click = on_click
         self.state = "idle"
@@ -43,9 +51,55 @@ class Mascot:
         self.last_tip = -1
         self.t0 = time.time()
         try:
-            self.c.bind("<Button-1>", self._clicked)
+            self.c.bind("<ButtonPress-1>", self._on_press)
+            self.c.bind("<B1-Motion>", self._on_motion)
+            self.c.bind("<ButtonRelease-1>", self._on_release)
+            self.c.bind("<Button-3>", self._on_hide)
         except Exception:  # noqa: BLE001
             pass
+
+    # ----------------------------------------------------------------- Maus
+    def _on_press(self, e):
+        self._press, self._moved = (e.x_root, e.y_root), False
+
+    def _on_motion(self, e):
+        if not self._press:
+            return
+        dx, dy = e.x_root - self._press[0], e.y_root - self._press[1]
+        if self._moved or abs(dx) + abs(dy) > 5:
+            self._moved = True
+            self._press = (e.x_root, e.y_root)
+            if self.on_drag:
+                self.on_drag(dx, dy)
+
+    def _on_release(self, _e):
+        if self._press and not self._moved:
+            self._clicked()
+        self._press = None
+
+    def _on_hide(self, _e=None):
+        if self.on_hide:
+            self.on_hide()
+
+    def set_skin(self, img) -> bool:
+        """Skin-Bild (PIL) setzen. False, wenn es nicht benutzbar ist."""
+        try:
+            import mascot_skin
+            self.parts = mascot_skin.build_parts(img)
+            return True
+        except Exception:  # noqa: BLE001
+            self.parts = None
+            return False
+
+    def _draw_skin(self, t: float):
+        import mascot_skin
+        from PIL import ImageTk
+        blink = int(t * 10) % 50 == 0
+        img = mascot_skin.render(self.parts, self.state, t, self.SKIN_SCALE, blink)
+        self._photo = ImageTk.PhotoImage(img)
+        self.c.create_image(self.SKIN_W // 2, 0, image=self._photo, anchor="n")
+        self.c.create_text(self.SKIN_W // 2, self.SKIN_H - 6, text=NAME, fill=self.accent,
+                           font=("Segoe UI", 7, "bold"))
 
     # ----------------------------------------------------------------- Verhalten
     def tip(self) -> str:
@@ -75,6 +129,13 @@ class Mascot:
         t = now - self.t0
         c = self.c
         c.delete("all")
+        if self.parts is not None:
+            try:
+                self._draw_skin(t)
+                return
+            except Exception:  # noqa: BLE001
+                self.parts = None
+                c.delete("all")
         cx = self.W / 2
         bob = math.sin(t * 2.0) * 2.0
         base = self.H - 18
@@ -118,6 +179,8 @@ class Mascot:
 
         # Namensschild
         c.create_text(cx, self.H - 4, text=NAME, fill=self.accent, font=("Segoe UI", 8, "bold"))
+        if self.k != 1.0:
+            c.scale("all", 0, 0, self.k, self.k)
 
     def _binoculars(self, cx, ey):
         c = self.c

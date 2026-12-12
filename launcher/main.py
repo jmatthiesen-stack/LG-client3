@@ -898,6 +898,10 @@ class App(ctk.CTk):
         ctk.CTkSwitch(p, text="Status \"Spielt Legenden Insel\" in Discord zeigen", variable=self.dc_sw_var,
                       progress_color=AQUA, text_color=CREAM, command=self._save_cid).pack(
             anchor="w", padx=28, pady=(6, 10))
+        self.mascot_var = ctk.BooleanVar(value=self.cfg.mascot_visible)
+        ctk.CTkSwitch(p, text="Kleinen Buddy anzeigen (Rechtsklick auf ihn blendet ihn aus)",
+                      variable=self.mascot_var, progress_color=AQUA, text_color=CREAM,
+                      command=self._toggle_mascot).pack(anchor="w", padx=28, pady=(0, 10))
         ctk.CTkButton(p, text="Spielordner oeffnen", width=180, fg_color=PANEL_HI, hover_color=HOVER,
                       command=self._open_folder).pack(anchor="w", padx=28)
         ctk.CTkButton(p, text="Protokoll oeffnen", width=180, fg_color=PANEL_HI, hover_color=HOVER,
@@ -1049,13 +1053,66 @@ class App(ctk.CTk):
 
     # ------------------------------------------------------------- Maskottchen
     def _build_mascot(self):
-        self.mascot_canvas = tk.Canvas(self, width=150, height=150, bg=BG, highlightthickness=0, cursor="hand2")
-        self.mascot_canvas.place(relx=1.0, rely=1.0, anchor="se", x=-6, y=-44)
-        self.mascot = mascot.Mascot(self.mascot_canvas, on_click=self._mascot_tip, bg=BG, body=AQUA, accent=GOLD)
+        self.mascot_canvas = tk.Canvas(self, width=72, height=116, bg=BG, highlightthickness=0, cursor="hand2")
+        self._mascot_pos = None  # (x, y) nach dem Verschieben
+        self.mascot = mascot.Mascot(self.mascot_canvas, on_click=self._mascot_tip, bg=BG, body=AQUA, accent=GOLD,
+                                    on_drag=self._mascot_drag, on_hide=self._mascot_hide, k=0.55)
         self.tip_label = ctk.CTkLabel(self, text="", fg_color=PANEL_HI, text_color=CREAM, corner_radius=10,
                                       wraplength=230, justify="left", font=("Segoe UI", 12))
         self._tip_job = None
+        self._mascot_place()
         self.after(200, self._mascot_tick)
+        threading.Thread(target=self._mascot_load_skin, daemon=True).start()
+
+    def _mascot_place(self):
+        c = self.mascot_canvas
+        if not self.cfg.mascot_visible:
+            c.place_forget()
+            return
+        if self._mascot_pos:
+            c.place(x=self._mascot_pos[0], y=self._mascot_pos[1], relx=0, rely=0, anchor="nw")
+        else:
+            c.place(relx=1.0, rely=1.0, anchor="se", x=-4, y=-34)
+
+    def _mascot_load_skin(self):
+        try:
+            import mascot_skin
+            from PIL import Image
+            path = mascot_skin.fetch_skin(mascot.NAME, be.data_dir() / "mascot_skin.png")
+            if not path:
+                return
+            img = Image.open(path)
+            img.load()
+            self.after(0, lambda: self._mascot_use_skin(img))
+        except Exception as e:  # noqa: BLE001
+            be.append_log(f"[Maskottchen] Skin: {e!r}")
+
+    def _mascot_use_skin(self, img):
+        if self.mascot.set_skin(img):
+            self.mascot_canvas.configure(width=mascot.Mascot.SKIN_W, height=mascot.Mascot.SKIN_H)
+            self._mascot_place()
+
+    def _mascot_drag(self, dx, dy):
+        c = self.mascot_canvas
+        x = max(0, min(self.winfo_width() - c.winfo_width(), c.winfo_x() + dx))
+        y = max(0, min(self.winfo_height() - c.winfo_height(), c.winfo_y() + dy))
+        self._mascot_pos = (x, y)
+        c.place(x=x, y=y, relx=0, rely=0, anchor="nw")
+        self.tip_label.place_forget()
+
+    def _mascot_hide(self):
+        self.cfg.mascot_visible = False
+        self.cfg.save()
+        self.tip_label.place_forget()
+        self._mascot_place()
+        if hasattr(self, "mascot_var"):
+            self.mascot_var.set(False)
+        self.set_status("Buddy ausgeblendet - in den Einstellungen kannst du ihn wieder einschalten.", MUTED)
+
+    def _toggle_mascot(self):
+        self.cfg.mascot_visible = bool(self.mascot_var.get())
+        self.cfg.save()
+        self._mascot_place()
 
     def _mascot_tick(self):
         try:
@@ -1068,7 +1125,11 @@ class App(ctk.CTk):
 
     def _mascot_tip(self, text: str):
         self.tip_label.configure(text=f"{mascot.NAME}:\n{text}")
-        self.tip_label.place(relx=1.0, rely=1.0, anchor="se", x=-14, y=-198)
+        c = self.mascot_canvas
+        self.update_idletasks()
+        tx = max(4, min(self.winfo_width() - 240, c.winfo_x() + c.winfo_width() - 236))
+        ty = max(4, c.winfo_y() - 70)
+        self.tip_label.place(x=tx, y=ty, relx=0, rely=0, anchor="nw")
         self.tip_label.lift()
         if self._tip_job is not None:
             try:
