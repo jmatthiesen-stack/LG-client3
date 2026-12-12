@@ -26,6 +26,8 @@ import java.util.Random;
  * Spielers (sein echter Skin) steht, Menue links im Glas-Look.
  */
 public class LegendenTitleScreen extends Screen {
+    /** Mausposition aus dem letzten Zeichnen (GUI-Koordinaten) - zuverlaessiger als die Klick-Koordinaten. */
+    private double lastMx, lastMy;
     public static final String DISCORD_URL = "https://discord.gg/cGymzd9NJ";
     private static final long START = System.currentTimeMillis();
     private final float[][] stars = new float[90][4]; // x, y (0..1), phase, size
@@ -103,9 +105,10 @@ public class LegendenTitleScreen extends Screen {
 
     @Override
     public boolean mouseClicked(MouseButtonEvent ev, boolean dbl) {
+        System.out.println("[Legenden] Klick button=" + ev.button() + " evx=" + ev.x() + " evy=" + ev.y() + " mx=" + lastMx + " my=" + lastMy);
         if (ev.button() == 0 && buttons != null) {
             for (int i = 0; i < buttons.length; i++) {
-                if (ev.x() >= BX && ev.x() < BX + BW && ev.y() >= btnY(i) && ev.y() < btnY(i) + BH) {
+                if (lastMx >= BX && lastMx < BX + BW && lastMy >= btnY(i) && lastMy < btnY(i) + BH) {
                     buttons[i].action().run();
                     return true;
                 }
@@ -166,6 +169,8 @@ public class LegendenTitleScreen extends Screen {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
+        lastMx = mouseX;
+        lastMy = mouseY;
         double t = (System.currentTimeMillis() - START) / 1000.0;
         int seaY = (int) (this.height * 0.72);
         float px = (mouseX / (float) Math.max(1, this.width) - 0.5f); // Parallax -0.5..0.5

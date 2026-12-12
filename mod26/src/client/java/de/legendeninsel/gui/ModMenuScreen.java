@@ -24,6 +24,8 @@ import java.util.Map;
 
 /** Das Legenden-Menue: Kategorien, Suche, Modul-Karten mit Schaltern und Einstellungsseiten. */
 public class ModMenuScreen extends Screen {
+    /** Mausposition aus dem letzten Zeichnen (GUI-Koordinaten) - zuverlaessiger als die Klick-Koordinaten. */
+    private double lastMx, lastMy;
     private static final int ROW_H = 30;
     private static final int SET_H = 24;
     private static final int SIDEBAR = 108;
@@ -104,6 +106,8 @@ public class ModMenuScreen extends Screen {
     // ------------------------------------------------------------------ Zeichnen
     @Override
     public void extractRenderState(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
+        lastMx = mouseX;
+        lastMy = mouseY;
         layout();
         long now = Util.getMillis();
         float k = Mth.clamp((now - openedAt) / 180f, 0f, 1f);
@@ -285,7 +289,7 @@ public class ModMenuScreen extends Screen {
     // ------------------------------------------------------------------ Eingaben
     @Override
     public boolean mouseClicked(MouseButtonEvent ev, boolean dbl) {
-        double mx = ev.x(), my = ev.y();
+        double mx = lastMx, my = lastMy;
         int button = ev.button();
         if (open == null && inRect(mx, my, cx0, py + 10, cx1 - cx0, 20)) {
             return super.mouseClicked(ev, dbl);
@@ -392,7 +396,7 @@ public class ModMenuScreen extends Screen {
     @Override
     public boolean mouseDragged(MouseButtonEvent ev, double dx, double dy) {
         if (dragging != null) {
-            applyDrag(ev.x());
+            applyDrag(lastMx);
             return true;
         }
         return super.mouseDragged(ev, dx, dy);

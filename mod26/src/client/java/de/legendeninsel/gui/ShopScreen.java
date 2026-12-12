@@ -17,6 +17,8 @@ import java.util.List;
 
 /** Kosmetik-Menue: Effekte anlegen, Emotes abspielen, 3D-Teile tragen - alles kostenlos, mit Vorschau-Symbolen. */
 public class ShopScreen extends Screen {
+    /** Mausposition aus dem letzten Zeichnen (GUI-Koordinaten) - zuverlaessiger als die Klick-Koordinaten. */
+    private double lastMx, lastMy;
     private static final int CARD_H = 50;
 
     private final Screen parent;
@@ -89,6 +91,8 @@ public class ShopScreen extends Screen {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor ctx, int mx, int my, float delta) {
+        lastMx = mx;
+        lastMy = my;
         layout();
         CosmeticsModule s = shop();
         float k = Mth.clamp((Util.getMillis() - openedAt) / 180f, 0f, 1f);
@@ -180,7 +184,7 @@ public class ShopScreen extends Screen {
     @Override
     public boolean mouseClicked(MouseButtonEvent ev, boolean dbl) {
         layout();
-        double mx = ev.x(), my = ev.y();
+        double mx = lastMx, my = lastMy;
         if (in(mx, my, px + pw - 74, py + ph - 24, 62, 16)) {
             this.onClose();
             return true;

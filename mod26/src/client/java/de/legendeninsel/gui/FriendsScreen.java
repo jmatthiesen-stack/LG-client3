@@ -19,6 +19,8 @@ import de.legendeninsel.util.Theme;
 
 /** Freundesliste: Namen hinzufuegen, entfernen, sehen wer gerade auf deinem Server ist. */
 public class FriendsScreen extends Screen {
+    /** Mausposition aus dem letzten Zeichnen (GUI-Koordinaten) - zuverlaessiger als die Klick-Koordinaten. */
+    private double lastMx, lastMy;
     private static final int ROW = 20;
 
     private final Screen parent;
@@ -95,6 +97,8 @@ public class FriendsScreen extends Screen {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor ctx, int mx, int my, float delta) {
+        lastMx = mx;
+        lastMy = my;
         layout();
         FriendsModule m = mod();
         float k = Mth.clamp((Util.getMillis() - openedAt) / 180f, 0f, 1f);
@@ -185,7 +189,7 @@ public class FriendsScreen extends Screen {
 
     @Override
     public boolean mouseClicked(MouseButtonEvent ev, boolean dbl) {
-        double mx = ev.x(), my = ev.y();
+        double mx = lastMx, my = lastMy;
         layout();
         FriendsModule m = mod();
         if (in(mx, my, px + pw - 74, py + ph - 24, 62, 16)) { this.onClose(); return true; }

@@ -15,6 +15,8 @@ import java.util.List;
 
 /** HUD-Editor: Module per Maus an die gewuenschte Stelle ziehen. ESC speichert. */
 public class HudEditorScreen extends Screen {
+    /** Mausposition aus dem letzten Zeichnen (GUI-Koordinaten) - zuverlaessiger als die Klick-Koordinaten. */
+    private double lastMx, lastMy;
     private final Screen parent;
     private Module dragging;
 
@@ -29,6 +31,8 @@ public class HudEditorScreen extends Screen {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+        lastMx = mouseX;
+        lastMy = mouseY;
         context.fill(0, 0, this.width, this.height, 0x66000000);
         for (Module m : modules()) {
             if (!m.isEnabled() || !m.isMovable()) continue;
@@ -44,7 +48,7 @@ public class HudEditorScreen extends Screen {
 
     @Override
     public boolean mouseClicked(MouseButtonEvent ev, boolean dbl) {
-        double mouseX = ev.x(), mouseY = ev.y();
+        double mouseX = lastMx, mouseY = lastMy;
         List<Module> list = modules();
         for (int i = list.size() - 1; i >= 0; i--) {
             Module m = list.get(i);
