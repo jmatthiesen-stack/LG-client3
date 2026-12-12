@@ -28,6 +28,8 @@ public class ModuleManager {
         register(new PotionStatusModule());
         register(new WaypointModule());
         register(new CosmeticsModule());
+        register(new FriendsModule());
+        register(new AfkModule());
         register(new ZoomModule());
         register(new StyleModule());
     }
