@@ -95,7 +95,7 @@ public class FriendsModule extends Module {
     @Override
     public void tick() {
         while (key.consumeClick()) {
-            // Freunde-Bildschirm folgt
+            if (mc().gui.screen() == null) mc().gui.setScreen(new de.legendeninsel.gui.FriendsScreen(null));
         }
         Object handler = mc().getConnection();
         if (handler != lastHandler) {   // neuer Server: erst kurz warten, dann Zustand merken

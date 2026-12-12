@@ -68,15 +68,24 @@ public class CosmeticsModule extends LogicModule {
             new Item("snow", "Schneewolke", "Schneeflocken rieseln ueber dir.", Type.EFFECT, 0xFFDDEBFF),
             new Item("galaxy", "Galaxie-Aura", "Portal-Partikel kreisen wie Sterne um dich.", Type.EFFECT,
                     0xFF7A4DFF),
-            new Item("crown", "Krone", "Eine funkelnde Krone ueber deinem Kopf.", Type.EFFECT, 0xFFF2B84B),
+            new Item("royal", "Funkelkrone", "Eine funkelnde Krone ueber deinem Kopf.", Type.EFFECT, 0xFFF2B84B),
             new Item("lightning", "Blitzaura", "Funken zucken ueber deinen Koerper.", Type.EFFECT, 0xFF2DE2E6),
             new Item("sakura", "Kirschbluete", "Rosa Blaetter fallen sanft herab.", Type.EFFECT, 0xFFFFB3D1),
+            new Item("soul", "Seelenwirbel", "Blaue Seelenflammen steigen um dich auf.", Type.EFFECT, 0xFF2DE2E6),
+            new Item("bubbles", "Seifenblasen", "Bunte Blasen schweben um dich.", Type.EFFECT, 0xFF4FA3FF),
+            new Item("glow", "Gluehwuermchen", "Goldene Lichtpunkte tanzen um dich.", Type.EFFECT, 0xFFF2E6A0),
+            new Item("ash", "Aschewolke", "Dunkle Asche wirbelt um deine Fuesse.", Type.EFFECT, 0xFF4A4F5C),
+            new Item("magic", "Zauberfunken", "Magische Runen umkreisen dich.", Type.EFFECT, 0xFFA78BFA),
+            new Item("lava", "Lavaregen", "Gluehende Tropfen fallen von oben.", Type.EFFECT, 0xFFFF6A2E),
             new Item("wave", "Winken", "Du winkst freundlich in die Runde.", Type.EMOTE, 0xFF4ADE80),
             new Item("applause", "Applaus", "Funken und Beifall fuer alle.", Type.EMOTE, 0xFFF2B84B),
             new Item("party", "Feier", "Ein kleines Feuerwerk ueber dir.", Type.EMOTE, 0xFFFF5A5F),
             new Item("love", "Liebe", "Ein Herzregen rund um dich.", Type.EMOTE, 0xFFFF6B9A),
             new Item("dance", "Tanz", "Noten wirbeln in einer Spirale hoch.", Type.EMOTE, 0xFFA78BFA),
-            new Item("spark", "Funkenschlag", "Ein Blitz aus Funken umgibt dich.", Type.EMOTE, 0xFF2DE2E6));
+            new Item("spark", "Funkenschlag", "Ein Blitz aus Funken umgibt dich.", Type.EMOTE, 0xFF2DE2E6),
+            new Item("gg", "GG", "Ein goldenes GG fuer deine Mitspieler.", Type.EMOTE, 0xFFF2B84B),
+            new Item("cheer", "Jubel", "Ein kleiner Funkenregen vor Freude.", Type.EMOTE, 0xFFF4F1E8),
+            new Item("sleep", "Schlafen", "Zzz - du machst ein Nickerchen.", Type.EMOTE, 0xFF8FA3BF));
 
     private final KeyMapping emoteKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
             "key.legendeninsel.emotes", InputConstants.Type.KEYBOARD, InputConstants.KEY_V, LegendenInselClient.CATEGORY));
@@ -147,8 +156,8 @@ public class CosmeticsModule extends LogicModule {
         if (p == null || mc().level == null) return;
         ticks++;
         if (mc().gui.screen() == null) {
-            while (emoteKey.consumeClick()) { }
-            while (shopKey.consumeClick()) { }
+            while (emoteKey.consumeClick()) mc().gui.setScreen(new de.legendeninsel.gui.ShopScreen(null, Type.EMOTE));
+            while (shopKey.consumeClick()) mc().gui.setScreen(new de.legendeninsel.gui.ShopScreen(null, Type.EFFECT));
         }
         boolean show = firstPerson.asBool() || !mc().options.getCameraType().isFirstPerson();
         if (show) for (String id : equipped) effect(p, id);
@@ -240,7 +249,7 @@ public class CosmeticsModule extends LogicModule {
                             z + Math.sin(a) * r, 0, 0, 0);
                 }
                 break;
-            case "crown":
+            case "royal":
                 for (int k = 0; k < 5; k++) {
                     double a = k * Math.PI * 2 / 5 + ticks * 0.02;
                     if (ticks % 3 == 0) {
@@ -265,6 +274,44 @@ public class CosmeticsModule extends LogicModule {
                 for (int k = 0; k < n; k++) {
                     spawn(ParticleTypes.CHERRY_LEAVES, x + (rnd.nextDouble() - 0.5) * 1.6, y + h + 0.8,
                             z + (rnd.nextDouble() - 0.5) * 1.6, 0, -0.02, 0);
+                }
+                break;
+            case "soul":
+                for (int k = 0; k < n; k++) {
+                    double a = ticks * 0.18 + k * 2.1;
+                    spawn(ParticleTypes.SOUL, x + Math.cos(a) * 0.6, y + 0.1 + (ticks % 40) / 40.0 * h,
+                            z + Math.sin(a) * 0.6, 0, 0.02, 0);
+                }
+                break;
+            case "bubbles":
+                if (ticks % Math.max(2, 7 - n * 2) == 0) {
+                    spawn(ParticleTypes.BUBBLE, x + (rnd.nextDouble() - 0.5) * 1.2, y + rnd.nextDouble() * h,
+                            z + (rnd.nextDouble() - 0.5) * 1.2, 0, 0.03, 0);
+                }
+                break;
+            case "glow":
+                for (int k = 0; k < n; k++) {
+                    spawn(ParticleTypes.GLOW, x + (rnd.nextDouble() - 0.5) * 1.4, y + rnd.nextDouble() * (h + 0.4),
+                            z + (rnd.nextDouble() - 0.5) * 1.4, 0, 0.005, 0);
+                }
+                break;
+            case "ash":
+                for (int k = 0; k < n; k++) {
+                    spawn(ParticleTypes.ASH, x + (rnd.nextDouble() - 0.5) * 1.0, y + 0.1 + rnd.nextDouble() * 0.5,
+                            z + (rnd.nextDouble() - 0.5) * 1.0, 0, 0.01, 0);
+                }
+                break;
+            case "magic":
+                for (int k = 0; k < n * 2; k++) {
+                    double a = ticks * 0.12 + k * Math.PI / n;
+                    spawn(ParticleTypes.ENCHANT, x + Math.cos(a) * 0.5, y + 0.4 + (k * 0.35) % (h),
+                            z + Math.sin(a) * 0.5, Math.cos(a) * 0.05, 0.05, Math.sin(a) * 0.05);
+                }
+                break;
+            case "lava":
+                if (ticks % Math.max(2, 6 - n) == 0) {
+                    spawn(ParticleTypes.FALLING_LAVA, x + (rnd.nextDouble() - 0.5) * 0.9, y + h + 0.6,
+                            z + (rnd.nextDouble() - 0.5) * 0.9, 0, 0, 0);
                 }
                 break;
             case "notes":
@@ -341,6 +388,29 @@ public class CosmeticsModule extends LogicModule {
                             z + Math.sin(a) * 0.9, rnd.nextDouble(), 0, 0);
                 }
                 if (t > 70) emote = "";
+                break;
+            case "gg":
+                spawn(ParticleTypes.END_ROD, x, y + h + 0.3 + (t % 20) / 20.0, z, 0, 0.02, 0);
+                if (t % 3 == 0) {
+                    spawn(ParticleTypes.CRIT, x + (rnd.nextDouble() - 0.5) * 0.6, y + h + 0.3,
+                            z + (rnd.nextDouble() - 0.5) * 0.6, 0, 0.1, 0);
+                }
+                if (t > 30) emote = "";
+                break;
+            case "cheer":
+                if (t < 12) {
+                    for (int k = 0; k < 5; k++) {
+                        spawn(ParticleTypes.FIREWORK, x, y + h + 0.5, z, (rnd.nextDouble() - 0.5) * 0.2,
+                                0.1 + rnd.nextDouble() * 0.1, (rnd.nextDouble() - 0.5) * 0.2);
+                    }
+                }
+                if (t > 24) emote = "";
+                break;
+            case "sleep":
+                if (t % 8 == 0) {
+                    spawn(ParticleTypes.CLOUD, x + 0.3, y + h + 0.2, z + 0.3, 0.0, 0.05, 0.0);
+                }
+                if (t > 60) emote = "";
                 break;
             default:
                 if (t < 10) {
