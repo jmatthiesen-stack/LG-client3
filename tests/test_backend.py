@@ -85,21 +85,21 @@ class ErrorTexts(unittest.TestCase):
 
 class FabricId(Base):
     def test_picks_newest_loader(self):
-        ids = ["1.20.1", "fabric-loader-0.15.11-1.20.1", "fabric-loader-0.16.2-1.20.1",
-               "fabric-loader-0.9.0-1.20.1", "fabric-loader-0.17.0-1.21"]
+        ids = ["26.3", "fabric-loader-0.15.11-26.3", "fabric-loader-0.16.2-26.3",
+               "fabric-loader-0.9.0-26.3", "fabric-loader-0.17.0-1.21"]
         with mock.patch.object(fake.utils, "get_installed_versions", lambda mc: [{"id": i} for i in ids]):
-            self.assertEqual(be.find_fabric_id(), "fabric-loader-0.16.2-1.20.1")
+            self.assertEqual(be.find_fabric_id(), "fabric-loader-0.16.2-26.3")
 
     def test_none(self):
         self.assertIsNone(be.find_fabric_id())
 
     def test_offline_with_install_ok(self):
-        ids = [{"id": "fabric-loader-0.15.11-1.20.1"}]
+        ids = [{"id": "fabric-loader-0.15.11-26.3"}]
         boom = mock.Mock(side_effect=be.requests.ConnectionError("down"))
         with mock.patch.object(fake.utils, "get_installed_versions", lambda mc: ids), \
                 mock.patch.object(fake.install, "install_minecraft_version", boom):
             logs = []
-            self.assertEqual(be.ensure_installed({}, logs.append), "fabric-loader-0.15.11-1.20.1")
+            self.assertEqual(be.ensure_installed({}, logs.append), "fabric-loader-0.15.11-26.3")
             self.assertTrue(any("Offline" in x for x in logs))
 
     def test_fabric_installer_gets_mojang_java(self):
@@ -108,7 +108,7 @@ class FabricId(Base):
         def fake_install(version, mc, loader_version=None, callback=None, java=None):
             seen["java"] = java
 
-        states = iter([[], [{"id": "fabric-loader-0.15.11-1.20.1"}]])
+        states = iter([[], [{"id": "fabric-loader-0.15.11-26.3"}]])
         with mock.patch.object(fake.utils, "get_installed_versions", lambda mc: next(states)), \
                 mock.patch.object(fake.install, "install_minecraft_version", mock.Mock()), \
                 mock.patch.object(be, "java_executable", return_value="C:/mc/runtime/javaw.exe"), \

@@ -1,7 +1,7 @@
 # Legenden Insel – dein persönlicher Minecraft-Client
 
 Desktop-Launcher mit Microsoft-Login, Design im Insel-Look, automatischem Mod-Sync (Modrinth)
-und einer eigenen Fabric-Mod (HUD, Mod-Menü, Hauptmenü). Minecraft **Java Edition 1.20.1**, Fabric.
+und einer eigenen Fabric-Mod (HUD, Mod-Menü, Hauptmenü). Minecraft **Java Edition 26.3**, Fabric.
 
 Nur für den persönlichen Gebrauch. Du brauchst ein gekauftes Minecraft-Java-Konto.
 

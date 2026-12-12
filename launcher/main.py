@@ -242,7 +242,7 @@ class App(ctk.CTk):
         self.acc_btn = ctk.CTkButton(box, text="", height=32, fg_color=PANEL_HI, hover_color=HOVER,
                                      command=self.on_account)
         self.acc_btn.pack(fill="x", padx=14, pady=(12, 6))
-        ctk.CTkLabel(box, text="Legenden Insel 0.2  |  Minecraft 1.20.1", font=("Segoe UI", 10),
+        ctk.CTkLabel(box, text="Legenden Insel  |  Minecraft 26.3", font=("Segoe UI", 10),
                      text_color=MUTED).pack(pady=(0, 10))
 
     def _page(self, key: str) -> ctk.CTkFrame:

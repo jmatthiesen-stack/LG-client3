@@ -25,7 +25,7 @@ import minecraft_launcher_lib as mll
 import requests
 
 APP_NAME = "LegendenInsel"
-MC_VERSION = "1.20.1"
+MC_VERSION = "26.3"
 REDIRECT_PORT = 8765
 REDIRECT_URI = f"http://localhost:{REDIRECT_PORT}"
 MODRINTH = "https://api.modrinth.com/v2"

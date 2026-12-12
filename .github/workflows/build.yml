@@ -4,15 +4,6 @@ on:
   push:
     paths-ignore: ['tools/**', '.github/workflows/probe.yml', '*.md', 'tests/**']
 jobs:
-  mod:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: 17 }
-      - run: cd mod && chmod +x gradlew && ./gradlew build
-      - uses: actions/upload-artifact@v4
-        with: { name: modjar, path: "mod/build/libs/legendeninsel-*[0-9].jar" }
   mod26:
     runs-on: ubuntu-latest
     steps:
@@ -32,14 +23,14 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: LegendenInsel-Server-Plugin, path: "plugin/build/libs/*.jar" }
   paket:
-    needs: mod
+    needs: mod26
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - uses: actions/download-artifact@v4
-        with: { name: modjar, path: paket }
+        with: { name: modjar26, path: paket }
       - run: |
           pip install -r requirements.txt pyinstaller
           python -c "open('launcher/buildinfo.py','w').write('BUILD = ${{ github.run_number }}\n')"
@@ -50,7 +41,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: LegendenInsel-Windows, path: paket }
   release:
-    needs: [mod, plugin, paket]
+    needs: [mod26, plugin, paket]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -67,7 +58,7 @@ jobs:
           find dl -type f
           mkdir out
           cp dl/LegendenInsel-Windows/LegendenInsel.exe out/
-          cp dl/modjar/legendeninsel-*.jar out/
+          cp dl/modjar26/legendeninsel-*.jar out/
           cp dl/LegendenInsel-Server-Plugin/*.jar out/
           python3 tools/build_bedrock.py out/LegendenInsel-Bedrock.mcaddon
           cp assets/server-icon.png out/
