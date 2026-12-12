@@ -21,7 +21,7 @@ public class WorldTimeModule extends HudModule {
     @Override
     protected String text() {
         if (mc().level == null) return "Tag - | --:--";
-        long t = mc().level.getDayTime();
+        long t = mc().level.getGameTime();
         long day = t / 24000L + 1;
         long ticks = t % 24000L;
         long hour = (ticks / 1000L + 6L) % 24L;
