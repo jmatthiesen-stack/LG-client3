@@ -20,6 +20,8 @@ from PIL import Image, ImageTk
 
 import appicon
 import mascot
+import modbrowser
+import modbrowser_ui
 import backend as be
 import skin3d
 import skins
@@ -370,6 +372,10 @@ class App(ctk.CTk):
         for m in be.CATALOG:
             if m.slug in self.mod_vars:
                 self.mod_vars[m.slug].set(pr["mods"].get(m.slug, m.default))
+        if hasattr(self, "mods_mine_list"):
+            self._render_mine()
+            for slug in list(self.mods_browse.buttons):
+                self.mods_browse._style(slug)
         for w in self.pf_list.winfo_children():
             w.destroy()
         for x in self.cfg.profiles:
@@ -435,11 +441,50 @@ class App(ctk.CTk):
         p = self._page("mods")
         ctk.CTkLabel(p, text="Mods", font=("Georgia", 26, "bold"), text_color=GOLD).pack(
             anchor="w", padx=28, pady=(24, 0))
-        ctk.CTkLabel(p, text="Werden beim Start automatisch von Modrinth geladen und aktuell gehalten. "
+        ctk.CTkLabel(p, text="Mods werden beim Start automatisch von Modrinth geladen und aktuell gehalten. "
                              "Fabric API und die Legenden-Insel-HUD-Mod sind immer dabei.",
-                     text_color=MUTED, wraplength=720, justify="left").pack(anchor="w", padx=28, pady=(2, 10))
-        sc = ctk.CTkScrollableFrame(p, fg_color=BG)
-        sc.pack(fill="both", expand=True, padx=18, pady=(0, 14))
+                     text_color=MUTED, wraplength=720, justify="left").pack(anchor="w", padx=28, pady=(2, 8))
+        self.mods_tab = ctk.CTkSegmentedButton(p, values=["Meine Mods", "Entdecken"], selected_color=AQUA,
+                                               selected_hover_color=AQUA, unselected_color=PANEL,
+                                               text_color=BG, command=self._mods_tab)
+        self.mods_tab.pack(anchor="w", padx=28, pady=(0, 8))
+        self.mods_mine = ctk.CTkFrame(p, fg_color=BG)
+        self.mods_browse = modbrowser_ui.ModBrowser(p, self.cfg, self.ui, on_change=self._render_mine)
+        self.mods_mine_list = ctk.CTkScrollableFrame(self.mods_mine, fg_color=BG)
+        self.mods_mine_list.pack(fill="both", expand=True)
+        self._render_mine()
+        self.mods_tab.set("Meine Mods")
+        self._mods_tab("Meine Mods")
+
+    def _mods_tab(self, which):
+        if which == "Entdecken":
+            self.mods_mine.pack_forget()
+            self.mods_browse.pack(fill="both", expand=True, padx=18, pady=(0, 14))
+            self.mods_browse.start()
+        else:
+            self.mods_browse.pack_forget()
+            self.mods_mine.pack(fill="both", expand=True, padx=18, pady=(0, 14))
+
+    def _render_mine(self):
+        sc = self.mods_mine_list
+        for w in sc.winfo_children():
+            w.destroy()
+        self.mod_vars = {}
+        extra = self.cfg.profile.get("extra_mods", [])
+        if extra:
+            ctk.CTkLabel(sc, text="VON DIR HINZUGEFUEGT", text_color=GOLD, font=("Segoe UI", 12, "bold")).pack(
+                anchor="w", padx=10, pady=(8, 4))
+            for m in extra:
+                row = ctk.CTkFrame(sc, fg_color=PANEL, corner_radius=10, border_width=1, border_color=PANEL_HI)
+                row.pack(fill="x", padx=6, pady=3)
+                lab = ctk.CTkLabel(row, text="", width=40, height=40)
+                lab.pack(side="left", padx=(10, 6), pady=6)
+                threading.Thread(target=self._mine_icon, args=(lab, m.get("icon_url", "")), daemon=True).start()
+                ctk.CTkLabel(row, text=m.get("title", m["slug"]), font=("Segoe UI", 14, "bold"),
+                             text_color=CREAM).pack(side="left", padx=6)
+                ctk.CTkLabel(row, text=(m.get("desc") or "")[:70], text_color=MUTED).pack(side="left", padx=6)
+                ctk.CTkButton(row, text="Entfernen", width=100, fg_color=PANEL_HI, hover_color=CORAL,
+                              command=lambda s=m["slug"]: self._remove_extra(s)).pack(side="right", padx=12)
         for cat in be.CATEGORIES:
             ctk.CTkLabel(sc, text=cat.upper(), text_color=AQUA, font=("Segoe UI", 12, "bold")).pack(
                 anchor="w", padx=10, pady=(14, 4))
@@ -453,6 +498,29 @@ class App(ctk.CTk):
                               command=lambda s=m.slug, v=var: self._set_mod(s, v)).pack(
                     side="left", padx=14, pady=10)
                 ctk.CTkLabel(row, text=m.desc, text_color=MUTED).pack(side="left", padx=6)
+
+    def _mine_icon(self, label, url):
+        path = modbrowser.icon_file(url) if url else None
+        if not path:
+            return
+
+        def apply():
+            try:
+                im = Image.open(path)
+                im.load()
+                ci = ctk.CTkImage(light_image=im, dark_image=im, size=(40, 40))
+                label._li = ci
+                label.configure(image=ci)
+            except Exception:  # noqa: BLE001
+                pass
+
+        self.ui(apply)
+
+    def _remove_extra(self, slug):
+        modbrowser.remove_extra(self.cfg, slug)
+        self._render_mine()
+        if self.mods_browse.buttons:
+            self.mods_browse._style(slug)
 
     def _build_friends(self):
         p = self._page("friends")

@@ -164,3 +164,45 @@ class ReportTests(unittest.TestCase):
                     mock.patch.object(be.sys, "_MEIPASS", str(d), create=True), \
                     mock.patch.object(be, "app_root", lambda: d):
                 self.assertEqual(be._own_mod_jar().name, "legendeninsel-0.8.0.jar")
+
+
+class ModBrowserTests(unittest.TestCase):
+    def test_facets_include_version_fabric_and_category(self):
+        import modbrowser as mb
+        f = mb.build_facets("magic", "26.3")
+        self.assertIn(["versions:26.3"], f)
+        self.assertIn(["categories:fabric"], f)
+        self.assertIn(["categories:magic"], f)
+        self.assertNotIn(["categories:None"], mb.build_facets(None, "26.3"))
+
+    def test_search_parses_hits(self):
+        import modbrowser as mb
+        resp = mock.MagicMock()
+        resp.json.return_value = {"total_hits": 1, "hits": [
+            {"slug": "sodium", "title": "Sodium", "description": "Schnell", "icon_url": "https://cdn.modrinth.com/a.png",
+             "downloads": 123456, "author": "jelly"}]}
+        with mock.patch("modbrowser.requests.get", return_value=resp) as g:
+            hits, total = mb.search("sod", "optimization", "downloads", 20)
+        self.assertEqual(total, 1)
+        self.assertEqual(hits[0]["slug"], "sodium")
+        self.assertEqual(g.call_args.kwargs["params"]["offset"], 20)
+
+    def test_human_count(self):
+        import modbrowser as mb
+        self.assertEqual(mb.human_count(950), "950")
+        self.assertEqual(mb.human_count(12000), "12 Tsd.")
+        self.assertEqual(mb.human_count(2500000), "2,5 Mio.")
+
+    def test_icons_only_from_modrinth_cdn(self):
+        import modbrowser as mb
+        self.assertIsNone(mb.icon_file("https://evil.example/x.png"))
+
+    def test_extras_add_remove_and_sync_wanted(self):
+        import modbrowser as mb
+        cfg = mock.MagicMock()
+        cfg.profile = {"id": "default", "mods": {}}
+        mb.add_extra(cfg, {"slug": "xaeros-minimap", "title": "Xaero", "desc": "", "icon_url": ""})
+        mb.add_extra(cfg, {"slug": "xaeros-minimap", "title": "Xaero", "desc": "", "icon_url": ""})
+        self.assertEqual(mb.extra_slugs(cfg), ["xaeros-minimap"])
+        mb.remove_extra(cfg, "xaeros-minimap")
+        self.assertEqual(mb.extra_slugs(cfg), [])

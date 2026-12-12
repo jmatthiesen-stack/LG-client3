@@ -798,6 +798,9 @@ def sync_mods(cfg: Config, log: Log, progress: Progress) -> None:
         state = {}
 
     wanted = ["fabric-api"] + [m.slug for m in CATALOG if cfg.mods.get(m.slug, m.default)]
+    for slug in [m.get("slug") for m in pr.get("extra_mods", [])]:   # im Mod-Browser hinzugefuegt
+        if slug and slug not in wanted:
+            wanted.append(slug)
     hours = int(cfg.mod_check_hours)
     installed = [fn for k, fn in state.items() if not k.startswith("_")]
     if (hours > 0 and installed and state.get("_wanted") == wanted
