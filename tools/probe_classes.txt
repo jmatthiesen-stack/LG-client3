@@ -42,7 +42,6 @@ net.minecraft.client.KeyMapping
 net.minecraft.client.KeyMapping$Category
 net.minecraft.client.DeltaTracker
 net.minecraft.client.CameraType
-net.minecraft.client.renderer.entity.state.EntityRenderState
 net.minecraft.client.renderer.entity.state.LivingEntityRenderState
 net.minecraft.client.renderer.entity.state.HumanoidRenderState
 com.mojang.blaze3d.vertex.PoseStack
@@ -61,3 +60,14 @@ net.minecraft.client.model.geom.EntityModelSet
 net.minecraft.client.renderer.entity.layers.CapeLayer
 net.fabricmc.fabric.api.client.rendering.v1.LivingEntityRenderLayerRegistrationCallback$RegistrationHelper
 net.minecraft.client.renderer.SubmitNodeCollector
+net.minecraft.client.resources.SkinManager
+net.minecraft.world.entity.player.PlayerSkin
+net.minecraft.world.entity.player.PlayerSkin$Model
+net.minecraft.client.resources.DefaultPlayerSkin
+net.minecraft.client.gui.screens.TitleScreen
+net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen
+net.minecraft.client.gui.screens.worldselection.SelectWorldScreen
+net.minecraft.client.gui.screens.options.OptionsScreen
+net.minecraft.util.Util
+net.minecraft.client.gui.screens.Screen
+net.minecraft.world.entity.player.PlayerSkin$Texture
