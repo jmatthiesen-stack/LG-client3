@@ -1276,6 +1276,10 @@ def _install_crash_handler():
 
 if __name__ == "__main__":
     _install_crash_handler()
+    if getattr(sys, "frozen", False) and not os.environ.get("LEGENDENINSEL_NO_UPDATE"):
+        import updater_ui
+        if updater_ui.run_startup_update():
+            sys.exit(0)
     try:
         App().mainloop()
     except Exception:  # noqa: BLE001

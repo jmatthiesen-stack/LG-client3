@@ -1,0 +1,187 @@
+"""Update-Bildschirm beim Start (wie bei Discord): Logo, Fortschrittsbalken, dann geht es automatisch weiter.
+
+run_startup_update() liefert True, wenn ein neuer Launcher installiert wird und das Programm sich beenden muss.
+Fehler blockieren nie den Start: man kann es erneut versuchen oder ohne Update weitermachen.
+"""
+from __future__ import annotations
+
+import math
+import threading
+import time
+import tkinter as tk
+
+import customtkinter as ctk
+
+import backend as be
+import logo as logo_mod
+
+BG = "#0B1A2E"
+PANEL = "#12263F"
+GOLD = "#F2B84B"
+AQUA = "#2DE2E6"
+CREAM = "#F4F1E8"
+MUTED = "#8FA3BF"
+CORAL = "#FF5A5F"
+
+W, H = 420, 300
+
+
+class UpdateSplash(ctk.CTk):
+    def __init__(self):
+        super().__init__()
+        self.title("Legenden Insel")
+        self.configure(fg_color=BG)
+        self.overrideredirect(True)
+        sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
+        self.geometry(f"{W}x{H}+{(sw - W) // 2}+{(sh - H) // 2}")
+        self.attributes("-topmost", True)
+        self.restart = False          # True: Launcher wird ersetzt, Programm muss enden
+        self.proceed = False          # True: normal weiter zum Launcher
+        self._phase = 0.0
+        self._info = None
+
+        self.canvas = tk.Canvas(self, width=W, height=150, bg=BG, highlightthickness=0)
+        self.canvas.pack(pady=(14, 0))
+        self._logo = ctk.CTkImage(light_image=logo_mod.logo(96), dark_image=logo_mod.logo(96), size=(96, 96))
+        self.logo_label = ctk.CTkLabel(self, image=self._logo, text="", fg_color="transparent")
+        self.logo_label.place(x=W // 2, y=70, anchor="center")
+        ctk.CTkLabel(self, text="LEGENDEN INSEL", font=("Segoe UI", 20, "bold"), text_color=GOLD).pack(pady=(0, 2))
+        self.status = ctk.CTkLabel(self, text="Suche nach Updates ...", font=("Segoe UI", 13), text_color=CREAM)
+        self.status.pack()
+        self.bar = ctk.CTkProgressBar(self, width=300, height=8, progress_color=AQUA, fg_color=PANEL)
+        self.bar.pack(pady=(12, 4))
+        self.bar.configure(mode="indeterminate")
+        self.bar.start()
+        self.detail = ctk.CTkLabel(self, text=f"Build {be.current_build()}", font=("Segoe UI", 11),
+                                   text_color=MUTED, wraplength=360)
+        self.detail.pack()
+        self.buttons = ctk.CTkFrame(self, fg_color="transparent")
+        self.buttons.pack(pady=(8, 0))
+        self.after(30, self._animate)
+        self.after(250, self._start_check)
+
+    # ------------------------------------------------------------------ Animation
+    def _animate(self):
+        self._phase += 0.07
+        self.canvas.delete("glow")
+        for i in range(4):
+            r = 52 + i * 9 + math.sin(self._phase + i * 0.6) * 4
+            alpha = max(0, 70 - i * 18)
+            col = f"#{(0x2D * alpha) // 255 + 0x0B * (255 - alpha) // 255:02x}" \
+                  f"{(0xE2 * alpha) // 255 + 0x1A * (255 - alpha) // 255:02x}" \
+                  f"{(0xE6 * alpha) // 255 + 0x2E * (255 - alpha) // 255:02x}"
+            self.canvas.create_oval(W // 2 - r, 70 - r, W // 2 + r, 70 + r, outline=col, width=2, tags="glow")
+        self.after(40, self._animate)
+
+    def ui(self, fn):
+        try:
+            self.after(0, fn)
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _say(self, text, color=CREAM, detail=None):
+        self.status.configure(text=text, text_color=color)
+        if detail is not None:
+            self.detail.configure(text=detail)
+
+    # ------------------------------------------------------------------ Ablauf
+    def _clear_buttons(self):
+        for w in self.buttons.winfo_children():
+            w.destroy()
+
+    def _start_check(self):
+        self._clear_buttons()
+        self.bar.configure(mode="indeterminate")
+        self.bar.start()
+        self._say("Suche nach Updates ...", CREAM, f"Build {be.current_build()}")
+
+        def work():
+            try:
+                info = be.check_update()
+            except Exception as e:  # noqa: BLE001
+                self.ui(lambda: self._fail(e))
+                return
+            if info is None:
+                self.ui(self._up_to_date)
+            else:
+                self.ui(lambda: self._download(info))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _up_to_date(self):
+        self.bar.stop()
+        self.bar.configure(mode="determinate")
+        self.bar.set(1)
+        self._say("Alles aktuell - los geht's!", AQUA)
+        self.after(500, self._finish_ok)
+
+    def _finish_ok(self):
+        self.proceed = True
+        self.destroy()
+
+    def _download(self, info):
+        self._info = info
+        self.bar.stop()
+        self.bar.configure(mode="determinate")
+        self.bar.set(0)
+        self._say(f"Update gefunden (Build {info['build']})", GOLD, "Wird heruntergeladen ...")
+        t0 = time.time()
+
+        def on_progress(v):
+            self.ui(lambda: self._progress(v, t0))
+
+        def on_stage(text):
+            self.ui(lambda: self.detail.configure(text=text))
+
+        def work():
+            try:
+                restart = be.apply_update(info, on_progress, on_stage)
+            except Exception as e:  # noqa: BLE001
+                self.ui(lambda: self._fail(e))
+                return
+            self.ui(lambda: self._done(restart))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _progress(self, v, t0):
+        self.bar.set(v)
+        self._say(f"Lade Update ... {int(v * 100)} %", GOLD)
+
+    def _done(self, restart):
+        self.bar.set(1)
+        if restart:
+            self.restart = True
+            self._say("Update installiert - starte neu ...", AQUA, "Einen Moment bitte")
+            self.after(900, self.destroy)
+        else:
+            self._say("Neue Mod geladen - weiter geht's!", AQUA, "Sie gilt ab dem naechsten Spielstart.")
+            self.after(900, self._finish_ok)
+
+    def _fail(self, error):
+        self.bar.stop()
+        self.bar.configure(mode="determinate")
+        self.bar.set(0)
+        try:
+            msg = be.explain_error(error)
+        except Exception:  # noqa: BLE001
+            msg = str(error)
+        be.append_log(f"Update fehlgeschlagen: {msg}")
+        self._say("Update nicht moeglich", CORAL, msg)
+        self._clear_buttons()
+        ctk.CTkButton(self.buttons, text="Nochmal versuchen", width=150, fg_color=GOLD, text_color=BG,
+                      hover_color=CREAM, command=self._start_check).pack(side="left", padx=4)
+        ctk.CTkButton(self.buttons, text="Ohne Update starten", width=150, fg_color=PANEL, text_color=CREAM,
+                      hover_color="#1B3A5C", command=self._finish_ok).pack(side="left", padx=4)
+
+
+def run_startup_update() -> bool:
+    """Zeigt den Update-Bildschirm. True = Launcher wird ersetzt und muss sofort beenden."""
+    try:
+        splash = UpdateSplash()
+    except Exception as e:  # noqa: BLE001 - kein Bildschirm o. ae.: einfach normal starten
+        be.append_log(f"Update-Bildschirm nicht moeglich: {e}")
+        return False
+    try:
+        splash.mainloop()
+    except Exception as e:  # noqa: BLE001
+        be.append_log(f"Update-Bildschirm Fehler: {e}")
+        return False
+    return splash.restart

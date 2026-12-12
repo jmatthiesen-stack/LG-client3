@@ -1036,28 +1036,68 @@ def _download(url: str, dest: Path, on_progress: Callable[[float], None] | None 
     tmp.replace(dest)
 
 
-def apply_update(info: dict, on_progress: Callable[[float], None] | None = None) -> bool:
+def _clean_env() -> dict:
+    """Umgebung fuer den Neustart: ohne PyInstaller-Reste, sonst sucht die neue exe den alten Temp-Ordner
+    ('Failed to load Python DLL') und der Neustart bricht mit einer Fehlermeldung ab."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("_PYI") and k != "_MEIPASS2"}
+    env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    return env
+
+
+def update_script(new: Path, cur: Path) -> str:
+    """Windows-Skript: wartet, bis der alte Launcher beendet ist, ersetzt die exe und startet sie neu."""
+    return (
+        "@echo off\r\n"
+        "set PYINSTALLER_RESET_ENVIRONMENT=1\r\n"
+        "set _MEIPASS2=\r\n"
+        "set /a n=0\r\n"
+        ":wait\r\n"
+        "ping 127.0.0.1 -n 2 >nul\r\n"
+        f'move /y "{new}" "{cur}" >nul 2>&1\r\n'
+        "if not errorlevel 1 goto done\r\n"
+        "set /a n+=1\r\n"
+        "if %n% lss 60 goto wait\r\n"
+        "exit /b 1\r\n"
+        ":done\r\n"
+        f'start "" "{cur}"\r\n'
+        'del "%~f0"\r\n')
+
+
+def _looks_like_exe(path: Path) -> bool:
+    try:
+        with open(path, "rb") as f:
+            return path.stat().st_size > 1_000_000 and f.read(2) == b"MZ"
+    except OSError:
+        return False
+
+
+def apply_update(info: dict, on_progress: Callable[[float], None] | None = None,
+                 on_stage: Callable[[str], None] | None = None) -> bool:
     """Laedt die neue Mod (sofort wirksam beim naechsten Spielstart) und - als Windows-Programm - den neuen
     Launcher. Liefert True, wenn der Launcher sich ersetzen und neu starten soll."""
     d = update_dir()
     for name, url in info["assets"].items():
         if name.startswith("legendeninsel-") and name.endswith(".jar") and not name.endswith(("-sources.jar", "-dev.jar")):
+            if on_stage:
+                on_stage("Lade Mod ...")
             for old in d.glob("legendeninsel-*.jar"):
                 old.unlink(missing_ok=True)
             _download(url, d / name)
     exe_url = info["assets"].get("LegendenInsel.exe")
     if exe_url and getattr(sys, "frozen", False) and os.name == "nt":
+        if on_stage:
+            on_stage("Lade Launcher ...")
         new = d / "LegendenInsel.new.exe"
         _download(exe_url, new, on_progress)
+        if not _looks_like_exe(new):
+            new.unlink(missing_ok=True)
+            raise RuntimeError("Die heruntergeladene Datei ist unvollstaendig - bitte spaeter erneut versuchen.")
+        if on_stage:
+            on_stage("Installiere ...")
         cur = Path(sys.executable)
         bat = d / "update.bat"
-        bat.write_text(
-            "@echo off\r\n"
-            "ping 127.0.0.1 -n 3 >nul\r\n"
-            f'move /y "{new}" "{cur}" >nul\r\n'
-            f'start "" "{cur}"\r\n'
-            'del "%~f0"\r\n', encoding="utf-8")
-        subprocess.Popen(["cmd", "/c", str(bat)], creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-                         close_fds=True)
+        bat.write_text(update_script(new, cur), encoding="utf-8")
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "DETACHED_PROCESS", 0)
+        subprocess.Popen(["cmd", "/c", str(bat)], creationflags=flags, close_fds=True, env=_clean_env())
         return True
     return False

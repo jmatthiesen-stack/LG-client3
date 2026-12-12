@@ -75,3 +75,38 @@ class Mascot(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class UpdateScriptTests(unittest.TestCase):
+    def test_script_retries_and_resets_pyinstaller_env(self):
+        from pathlib import Path
+        txt = be.update_script(Path("C:/x/new.exe"), Path("C:/x/Legenden.exe"))
+        self.assertIn("PYINSTALLER_RESET_ENVIRONMENT=1", txt)
+        self.assertIn("goto wait", txt)          # wartet, bis die alte exe frei ist
+
+    def test_clean_env_drops_pyinstaller_vars(self):
+        import os
+        os.environ["_PYI_APPLICATION_HOME_DIR"] = "x"
+        os.environ["_MEIPASS2"] = "y"
+        try:
+            env = be._clean_env()
+        finally:
+            os.environ.pop("_PYI_APPLICATION_HOME_DIR", None)
+            os.environ.pop("_MEIPASS2", None)
+        self.assertNotIn("_PYI_APPLICATION_HOME_DIR", env)
+        self.assertNotIn("_MEIPASS2", env)
+        self.assertEqual(env["PYINSTALLER_RESET_ENVIRONMENT"], "1")
+
+    def test_exe_check_rejects_small_or_wrong_files(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as d:
+            small = Path(d) / "a.exe"
+            small.write_bytes(b"MZ" + b"0" * 100)
+            big_bad = Path(d) / "b.exe"
+            big_bad.write_bytes(b"<html>" + b"0" * 2_000_000)
+            ok = Path(d) / "c.exe"
+            ok.write_bytes(b"MZ" + b"0" * 2_000_000)
+            self.assertFalse(be._looks_like_exe(small))
+            self.assertFalse(be._looks_like_exe(big_bad))
+            self.assertTrue(be._looks_like_exe(ok))
