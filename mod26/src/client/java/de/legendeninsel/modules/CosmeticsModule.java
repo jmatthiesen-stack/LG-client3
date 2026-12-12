@@ -125,7 +125,7 @@ public class CosmeticsModule extends LogicModule {
         emote = id;
         emoteTick = 0;
         Item it = find(id);
-        if (it != null) mc().gui.sendOverlayMessage(Component.literal("Emote: " + it.name));
+        if (it != null) mc().player.sendOverlayMessage(Component.literal("Emote: " + it.name));
         sound(SoundEvents.AMETHYST_BLOCK_CHIME, 1.2f);
     }
 
@@ -156,7 +156,7 @@ public class CosmeticsModule extends LogicModule {
             syncTimer = 0;
             de.legendeninsel.net.CosmeticSync.sendMine();
         }
-        for (net.minecraft.client.network.AbstractLocalPlayer o : mc().level.getPlayers()) {
+        for (AbstractClientPlayer o : mc().level.players()) {
             if (o == p || o.distanceToSqr(p) > 48 * 48) continue;
             for (String id : de.legendeninsel.net.CosmeticSync.idsFor(o)) effect(o, id);
         }
@@ -223,7 +223,7 @@ public class CosmeticsModule extends LogicModule {
             case "dragon":
                 for (int k = 0; k < n; k++) {
                     double a = ticks * 0.2 + k * 2.1;
-                    spawn(ParticleTypes.DRAGON_BREATH, x + Math.cos(a) * 0.7, y + 0.2 + rnd.nextDouble() * h,
+                    spawn(net.minecraft.core.particles.PowerParticleOption.create(ParticleTypes.DRAGON_BREATH, 1.0f), x + Math.cos(a) * 0.7, y + 0.2 + rnd.nextDouble() * h,
                             z + Math.sin(a) * 0.7, 0, 0.01, 0);
                 }
                 break;
