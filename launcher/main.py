@@ -906,6 +906,11 @@ class App(ctk.CTk):
                       command=self._open_folder).pack(anchor="w", padx=28)
         ctk.CTkButton(p, text="Protokoll oeffnen", width=180, fg_color=PANEL_HI, hover_color=HOVER,
                       command=self._open_log).pack(anchor="w", padx=28, pady=(10, 0))
+        ctk.CTkButton(p, text="Fehler melden (mit Protokoll)", width=220, fg_color=AQUA, text_color=BG,
+                      hover_color=CREAM,
+                      command=lambda: self._report_error("Fehler gemeldet (Spiel/Launcher)",
+                                                         "Vom Nutzer manuell gemeldet")).pack(
+            anchor="w", padx=28, pady=(10, 0))
 
     # ------------------------------------------------------------- Aktionen
     def show(self, key: str):
