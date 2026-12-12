@@ -20,6 +20,7 @@ from PIL import Image, ImageTk
 
 import appicon
 import mascot
+import kits
 import modbrowser
 import modbrowser_ui
 import backend as be
@@ -301,6 +302,11 @@ class App(ctk.CTk):
         self.pf_new = ctk.CTkEntry(left, width=230, placeholder_text="Name fuer neues Profil", fg_color=PANEL,
                                    border_color=PANEL_HI)
         self.pf_new.pack(fill="x", pady=(0, 6))
+        self.kit_names = {"Leeres Profil": None, **{v["name"]: k for k, v in kits.KITS.items()}}
+        self.pf_kit_new = ctk.CTkOptionMenu(left, values=list(self.kit_names), width=230, fg_color=PANEL_HI,
+                                            button_color=HOVER)
+        self.pf_kit_new.set("Leeres Profil")
+        self.pf_kit_new.pack(fill="x", pady=(0, 6))
         row = ctk.CTkFrame(left, fg_color="transparent")
         row.pack(fill="x")
         ctk.CTkButton(row, text="Neu", width=70, fg_color=AQUA, hover_color="#7FF0F2", text_color="#04202A",
@@ -308,7 +314,8 @@ class App(ctk.CTk):
         ctk.CTkButton(row, text="Kopie des aktiven", width=140, fg_color=PANEL_HI, hover_color=HOVER,
                       command=lambda: self._pf_create(True)).pack(side="left")
 
-        right = ctk.CTkFrame(body, fg_color=PANEL, corner_radius=14, border_width=1, border_color=PANEL_HI)
+        right = ctk.CTkScrollableFrame(body, fg_color=PANEL, corner_radius=14, border_width=1,
+                                       border_color=PANEL_HI)
         right.grid(row=0, column=1, sticky="nsew")
         self.pf_title = ctk.CTkLabel(right, text="", font=("Georgia", 20, "bold"), text_color=CREAM)
         self.pf_title.pack(anchor="w", padx=20, pady=(16, 8))
@@ -336,6 +343,51 @@ class App(ctk.CTk):
                                  "rechenintensive Zusatz-Mods aus. Alles bleibt einzeln aenderbar (Mods-Tab, "
                                  "Optionen im Spiel).", text_color=MUTED, wraplength=460, justify="left").pack(
             anchor="w", padx=20, pady=(0, 10))
+        self.pf_kit_info = ctk.CTkLabel(right, text="", text_color=MUTED, wraplength=460, justify="left",
+                                        anchor="w")
+        ctk.CTkLabel(right, text="Vorlage (Kit)", text_color=CREAM, font=("Segoe UI", 14, "bold")).pack(
+            anchor="w", padx=20, pady=(8, 0))
+        krow = ctk.CTkFrame(right, fg_color="transparent")
+        krow.pack(fill="x", padx=20, pady=(4, 2))
+        self.pf_kit_menu = ctk.CTkOptionMenu(krow, values=[v["name"] for v in kits.KITS.values()], width=200,
+                                             fg_color=PANEL_HI, button_color=HOVER)
+        self.pf_kit_menu.pack(side="left", padx=(0, 8))
+        ctk.CTkButton(krow, text="Kit anwenden", width=120, fg_color=AQUA, text_color=BG, hover_color=CREAM,
+                      command=self._pf_apply_kit).pack(side="left")
+        self.pf_kit_info.pack(fill="x", padx=20, pady=(2, 8))
+        ctk.CTkLabel(right, text="Anzeigen im Spiel (HUD)", text_color=CREAM, font=("Segoe UI", 14, "bold")).pack(
+            anchor="w", padx=20, pady=(6, 0))
+        self.hud_box = ctk.CTkFrame(right, fg_color="transparent")
+        self.hud_box.pack(fill="x", padx=20, pady=(2, 8))
+        self.hud_vars = {}
+        for i, (hid, label) in enumerate(kits.HUD_LABELS):
+            var = ctk.BooleanVar(value=False)
+            self.hud_vars[hid] = var
+            ctk.CTkSwitch(self.hud_box, text=label, variable=var, progress_color=AQUA, text_color=CREAM,
+                          command=lambda h=hid: self._pf_hud(h)).grid(row=i // 3, column=i % 3, sticky="w",
+                                                                      padx=(0, 18), pady=3)
+        ctk.CTkLabel(right, text="Tastenbelegung (Hotkeys)", text_color=CREAM, font=("Segoe UI", 14, "bold")).pack(
+            anchor="w", padx=20, pady=(6, 0))
+        ctk.CTkLabel(right, text="Eine Taste pro Feld (z. B. H, F5, Shift, Space). Gilt fuer dieses Profil und wird "
+                                 "bei jedem Start gesetzt.", text_color=MUTED, wraplength=460, justify="left",
+                     anchor="w").pack(fill="x", padx=20)
+        self.hk_box = ctk.CTkFrame(right, fg_color="transparent")
+        self.hk_box.pack(fill="x", padx=20, pady=(4, 4))
+        self.hk_entries = {}
+        for i, (key, label) in enumerate(kits.HOTKEY_ACTIONS):
+            ctk.CTkLabel(self.hk_box, text=label, text_color=CREAM, anchor="w", width=230).grid(
+                row=i, column=0, sticky="w", pady=2)
+            e = ctk.CTkEntry(self.hk_box, width=110, fg_color=BG, border_color=PANEL_HI)
+            e.grid(row=i, column=1, sticky="w", padx=8, pady=2)
+            self.hk_entries[key] = e
+        hrow = ctk.CTkFrame(right, fg_color="transparent")
+        hrow.pack(fill="x", padx=20, pady=(4, 6))
+        ctk.CTkButton(hrow, text="Tasten speichern", width=140, fg_color=AQUA, text_color=BG, hover_color=CREAM,
+                      command=self._pf_save_hotkeys).pack(side="left", padx=(0, 8))
+        ctk.CTkButton(hrow, text="Aus dem Spiel uebernehmen", width=190, fg_color=PANEL_HI, hover_color=HOVER,
+                      command=self._pf_read_hotkeys).pack(side="left", padx=(0, 8))
+        ctk.CTkButton(hrow, text="Standard", width=90, fg_color=PANEL_HI, hover_color=HOVER,
+                      command=self._pf_default_hotkeys).pack(side="left")
         row2 = ctk.CTkFrame(right, fg_color="transparent")
         row2.pack(fill="x", padx=20, pady=(4, 4))
         ctk.CTkButton(row2, text="Ordner oeffnen", width=140, fg_color=PANEL_HI, hover_color=HOVER,
@@ -380,10 +432,90 @@ class App(ctk.CTk):
             w.destroy()
         for x in self.cfg.profiles:
             active = x["id"] == pr["id"]
-            ctk.CTkButton(self.pf_list, text=("\u25cf " if active else "   ") + x["name"], anchor="w", height=36,
-                          corner_radius=8, fg_color=PANEL_HI if active else "transparent",
-                          hover_color=HOVER, text_color=GOLD if active else CREAM,
-                          command=lambda i=x["id"]: self._select_profile(i)).pack(fill="x", padx=4, pady=2)
+            kit = kits.KITS.get(x.get("kit", ""))
+            card = ctk.CTkFrame(self.pf_list, fg_color=PANEL_HI if active else PANEL, corner_radius=10,
+                                border_width=2 if active else 0, border_color=x.get("color") or GOLD)
+            card.pack(fill="x", padx=4, pady=3)
+            badge = ctk.CTkLabel(card, text=x.get("icon") or "\u25cf", width=38, height=38, corner_radius=19,
+                                 fg_color=x.get("color") or HOVER, text_color=BG, font=("Segoe UI", 18, "bold"))
+            badge.pack(side="left", padx=(8, 8), pady=8)
+            col = ctk.CTkFrame(card, fg_color="transparent")
+            col.pack(side="left", fill="x", expand=True)
+            ctk.CTkLabel(col, text=x["name"], anchor="w", text_color=GOLD if active else CREAM,
+                         font=("Segoe UI", 14, "bold")).pack(fill="x")
+            ctk.CTkLabel(col, text=(kit["name"] if kit else "Eigenes Profil") + f" \u00b7 {x['ram_gb']} GB",
+                         anchor="w", text_color=MUTED, font=("Segoe UI", 11)).pack(fill="x")
+            for w in (card, badge, col, *col.winfo_children()):
+                try:
+                    w.bind("<Button-1>", lambda _e, i=x["id"]: self._select_profile(i))
+                except Exception:  # noqa: BLE001
+                    pass
+        self._fill_profile_details()
+
+    def _fill_profile_details(self):
+        pr = self.cfg.profile
+        kit = kits.KITS.get(pr.get("kit", ""))
+        if kit:
+            self.pf_kit_menu.set(kit["name"])
+            self.pf_kit_info.configure(text=kit["desc"])
+        else:
+            self.pf_kit_info.configure(text="Waehle ein Kit und klicke auf 'Kit anwenden': Es setzt Mods, "
+                                            "Anzeigen, RAM und Tastenbelegung auf einmal.")
+        hud = pr.get("hud", {})
+        for hid, var in self.hud_vars.items():
+            var.set(bool(hud.get(hid, False)))
+        have = pr.get("hotkeys", {})
+        for key, e in self.hk_entries.items():
+            e.delete(0, "end")
+            e.insert(0, have.get(key, kits.DEFAULT_HOTKEYS.get(key, "")))
+
+    def _pf_apply_kit(self):
+        key = next((k for k, v in kits.KITS.items() if v["name"] == self.pf_kit_menu.get()), None)
+        if not key:
+            return
+        kits.apply_kit(self.cfg, key)
+        self._refresh_profile_widgets()
+        self._pf_say(f"Kit '{kits.KITS[key]['name']}' angewendet: Mods, Anzeigen, RAM und Tasten sind gesetzt.", AQUA)
+
+    def _pf_hud(self, hid):
+        self.cfg.profile.setdefault("hud", {})[hid] = bool(self.hud_vars[hid].get())
+        self.cfg.profile["hud_applied"] = ""
+        self.cfg.save()
+
+    def _pf_save_hotkeys(self):
+        keys, bad = {}, []
+        for key, e in self.hk_entries.items():
+            txt = e.get().strip()
+            if not txt:
+                continue
+            if kits.key_to_option(txt) is None:
+                bad.append(txt)
+            elif txt.lower() != kits.DEFAULT_HOTKEYS.get(key, "").lower():
+                keys[key] = txt
+        if bad:
+            self._pf_say("Unbekannte Taste: " + ", ".join(bad) + " - erlaubt sind Buchstaben, Zahlen, F1-F12, "
+                         "Shift, Ctrl, Alt, Space, Tab.", CORAL)
+            return
+        self.cfg.profile["hotkeys"] = keys
+        self.cfg.save()
+        self._pf_say("Tastenbelegung fuer dieses Profil gespeichert (gilt ab dem naechsten Start).", AQUA)
+
+    def _pf_read_hotkeys(self):
+        read = kits.read_hotkeys(be.profile_dir(self.cfg.profile))
+        if not read:
+            self._pf_say("Noch keine Belegung gefunden - starte Minecraft einmal mit diesem Profil.", CORAL)
+            return
+        for key, e in self.hk_entries.items():
+            if key in read:
+                e.delete(0, "end")
+                e.insert(0, read[key])
+        self._pf_say("Belegung aus dem Spiel eingetragen - mit 'Tasten speichern' fuer das Profil sichern.", AQUA)
+
+    def _pf_default_hotkeys(self):
+        for key, e in self.hk_entries.items():
+            e.delete(0, "end")
+            e.insert(0, kits.DEFAULT_HOTKEYS.get(key, ""))
+        self._pf_say("Standardtasten eingetragen - mit 'Tasten speichern' uebernehmen.", MUTED)
 
     def _select_profile(self, pid):
         if self.busy:
@@ -401,7 +533,11 @@ class App(ctk.CTk):
 
     def _pf_create(self, copy):
         try:
-            be.create_profile(self.cfg, self.pf_new.get(), self.cfg.profile if copy else None)
+            kit = self.kit_names.get(self.pf_kit_new.get())
+            name = self.pf_new.get().strip() or (self.pf_kit_new.get() if kit and not copy else "")
+            be.create_profile(self.cfg, name, self.cfg.profile if copy else None)
+            if kit and not copy:
+                kits.apply_kit(self.cfg, kit)
         except ValueError as e:
             self._pf_say(str(e), CORAL)
             return
@@ -1362,6 +1498,10 @@ class App(ctk.CTk):
             java = be.java_executable(cb, logf)
             status("Mods werden synchronisiert ...")
             be.sync_mods(self.cfg, logf, prog)
+            try:
+                kits.apply_profile_files(self.cfg)
+            except Exception as e:  # noqa: BLE001
+                be.append_log(f"[Profil] Tasten/HUD konnten nicht gesetzt werden: {e!r}")
             if be.apply_pending_preset(self.cfg):
                 logf("  Voreinstellung: Grafik-Optionen gesetzt.")
             if be.pin_official_server(be.profile_dir(self.cfg.profile)):

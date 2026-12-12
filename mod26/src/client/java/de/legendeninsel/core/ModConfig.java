@@ -19,9 +19,9 @@ public final class ModConfig {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
     private static final class Entry {
-        boolean enabled;
-        int x;
-        int y;
+        Boolean enabled;
+        Integer x;
+        Integer y;
         Map<String, Integer> s;
         String data;
     }
@@ -41,8 +41,8 @@ public final class ModConfig {
             for (Module m : manager.getModules()) {
                 Entry e = map.get(m.getId());
                 if (e != null) {
-                    m.setEnabled(e.enabled);
-                    m.setPos(e.x, e.y);
+                    if (e.enabled != null) m.setEnabled(e.enabled);
+                    if (e.x != null && e.y != null) m.setPos(e.x, e.y);
                     if (e.s != null) {
                         for (Setting st : m.getSettings()) {
                             Integer v = e.s.get(st.id());

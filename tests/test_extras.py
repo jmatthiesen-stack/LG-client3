@@ -206,3 +206,52 @@ class ModBrowserTests(unittest.TestCase):
         self.assertEqual(mb.extra_slugs(cfg), ["xaeros-minimap"])
         mb.remove_extra(cfg, "xaeros-minimap")
         self.assertEqual(mb.extra_slugs(cfg), [])
+
+
+class KitTests(unittest.TestCase):
+    def _cfg(self, tmp):
+        cfg = be.Config()
+        cfg.profiles = [be.new_profile("crystal", "Crystal")]
+        cfg.active_profile = "crystal"
+        cfg.save = lambda: None
+        return cfg
+
+    def test_key_conversion(self):
+        import kits
+        self.assertEqual(kits.key_to_option("H"), "key.keyboard.h")
+        self.assertEqual(kits.key_to_option("F5"), "key.keyboard.f5")
+        self.assertEqual(kits.key_to_option("Shift"), "key.keyboard.left.shift")
+        self.assertIsNone(kits.key_to_option("???"))
+        self.assertEqual(kits.option_to_key("key.keyboard.h"), "H")
+        self.assertEqual(kits.option_to_key("key.keyboard.left.shift"), "Shift")
+
+    def test_apply_kit_sets_hotkeys_hud_and_files(self):
+        import json
+        import kits
+        with tempfile.TemporaryDirectory() as td, mock.patch.object(be, "game_dir", return_value=Path(td)):
+            cfg = self._cfg(td)
+            kits.apply_kit(cfg, "crystal")
+            pr = cfg.profile
+            self.assertEqual(pr["hotkeys"]["key_key.hotbar.1"], "h")
+            self.assertTrue(pr["hud"]["cps"])
+            kits.apply_profile_files(cfg)
+            d = be.profile_dir(pr)
+            opts = (d / "options.txt").read_text()
+            self.assertIn("key_key.hotbar.1:key.keyboard.h", opts)
+            conf = json.loads((d / "config" / "legendeninsel.json").read_text())
+            self.assertTrue(conf["cps"]["enabled"])
+            self.assertFalse(conf["coords"]["enabled"])
+            self.assertEqual(kits.read_hotkeys(d)["key_key.hotbar.1"], "H")
+
+    def test_every_kit_is_valid(self):
+        import kits
+        slugs = {m.slug for m in be.CATALOG}
+        hud_ids = {h for h, _ in kits.HUD_LABELS}
+        opt_keys = {k for k, _ in kits.HOTKEY_ACTIONS}
+        for key, kit in kits.KITS.items():
+            self.assertIn(kit["preset"], be.PRESETS, key)
+            self.assertTrue(set(kit["mods_off"]) <= slugs, key)
+            self.assertTrue(set(kit["hud"]) <= hud_ids, key)
+            self.assertTrue(set(kit["hotkeys"]) <= opt_keys, key)
+            for v in kit["hotkeys"].values():
+                self.assertIsNotNone(kits.key_to_option(v), key)
