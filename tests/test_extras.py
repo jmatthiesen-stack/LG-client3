@@ -110,3 +110,11 @@ class UpdateScriptTests(unittest.TestCase):
             self.assertFalse(be._looks_like_exe(small))
             self.assertFalse(be._looks_like_exe(big_bad))
             self.assertTrue(be._looks_like_exe(ok))
+
+
+class DownloadNamesTests(unittest.TestCase):
+    def test_mod_download_and_update_download_are_different_functions(self):
+        import inspect
+        # Regression: der Updater hat frueher _download der Mod-Synchronisation ueberschrieben ('str' object is not callable)
+        self.assertEqual(list(inspect.signature(be._download).parameters), ["url", "target", "sha1"])
+        self.assertEqual(list(inspect.signature(be._download_update).parameters), ["url", "dest", "on_progress"])

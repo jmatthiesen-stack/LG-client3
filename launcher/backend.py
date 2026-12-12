@@ -1021,7 +1021,7 @@ def check_update(timeout: float = 6.0) -> dict | None:
     return {"build": num, "tag": tag, "notes": str(rel.get("body") or "")[:400], "assets": assets}
 
 
-def _download(url: str, dest: Path, on_progress: Callable[[float], None] | None = None) -> None:
+def _download_update(url: str, dest: Path, on_progress: Callable[[float], None] | None = None) -> None:
     tmp = dest.with_suffix(dest.suffix + ".part")
     with requests.get(url, stream=True, timeout=30, headers=HEADERS) as r:
         r.raise_for_status()
@@ -1082,13 +1082,13 @@ def apply_update(info: dict, on_progress: Callable[[float], None] | None = None,
                 on_stage("Lade Mod ...")
             for old in d.glob("legendeninsel-*.jar"):
                 old.unlink(missing_ok=True)
-            _download(url, d / name)
+            _download_update(url, d / name)
     exe_url = info["assets"].get("LegendenInsel.exe")
     if exe_url and getattr(sys, "frozen", False) and os.name == "nt":
         if on_stage:
             on_stage("Lade Launcher ...")
         new = d / "LegendenInsel.new.exe"
-        _download(exe_url, new, on_progress)
+        _download_update(exe_url, new, on_progress)
         if not _looks_like_exe(new):
             new.unlink(missing_ok=True)
             raise RuntimeError("Die heruntergeladene Datei ist unvollstaendig - bitte spaeter erneut versuchen.")
