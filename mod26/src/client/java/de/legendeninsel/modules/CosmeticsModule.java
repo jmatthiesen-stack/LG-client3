@@ -1,0 +1,374 @@
+package de.legendeninsel.modules;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import de.legendeninsel.LegendenInselClient;
+import de.legendeninsel.core.Category;
+import de.legendeninsel.core.Setting;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.particles.ParticleOptions;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.player.Player;
+
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Random;
+import java.util.Set;
+
+/**
+ * Kosmetik-Effekte und Emotes (nur auf deinem Bildschirm sichtbar). Alles ist kostenlos.
+ */
+public class CosmeticsModule extends LogicModule {
+    public enum Type { EFFECT, EMOTE, MODEL }
+
+    public static final class Item {
+        public final String id, name, desc;
+        public final Type type;
+        public final int color;
+        public String slot = "";
+
+        Item(String id, String name, String desc, Type type, int color) {
+            this.id = id;
+            this.name = name;
+            this.desc = desc;
+            this.type = type;
+            this.color = color;
+        }
+    }
+
+    private static Item model(String id, String name, String desc, int color, String slot) {
+        Item it = new Item(id, name, desc, Type.MODEL, color);
+        it.slot = slot;
+        return it;
+    }
+
+    public static final List<Item> CATALOG = List.of(
+            model("wings_angel", "Engelsfluegel (3D)", "Weisse Federfluegel, die sanft schlagen.", 0xFFF4F1E8, "back"),
+            model("wings_dragon", "Drachenfluegel (3D)", "Grosse dunkelrote Drachenfluegel.", 0xFFB02A5A, "back"),
+            model("cape", "Insel-Cape (3D)", "Ein Cape mit der Legenden Insel darauf.", 0xFF0B2A4E, "back"),
+            model("crown", "Goldkrone (3D)", "Eine Krone mit Edelsteinen.", 0xFFF2B84B, "head"),
+            model("ears", "Katzenohren (3D)", "Schwarze Katzenohren.", 0xFF303040, "head"),
+            model("glasses", "Sonnenbrille (3D)", "Cool bleiben.", 0xFF101018, "face"),
+            new Item("flame_ring", "Flammenring", "Ein Ring aus Flammen um deine Fuesse.", Type.EFFECT, 0xFFFF8A3D),
+            new Item("halo", "Heiligenschein", "Ein leuchtender Ring ueber dem Kopf.", Type.EFFECT, 0xFFF2E6A0),
+            new Item("hearts", "Herzchen", "Kleine Herzen schweben um dich.", Type.EFFECT, 0xFFFF6B9A),
+            new Item("helix", "Doppelhelix", "Zwei Seelenfeuer-Spiralen steigen auf.", Type.EFFECT, 0xFF4FD6E8),
+            new Item("wings", "Engelsfluegel", "Leuchtende Fluegel auf deinem Ruecken.", Type.EFFECT, 0xFFF4F1E8),
+            new Item("rain", "Regenwolke", "Eine kleine Wolke ueber dir, es regnet.", Type.EFFECT, 0xFF8FA3BF),
+            new Item("firework", "Feuerwerk-Spur", "Beim Laufen funkelt eine Spur hinter dir.", Type.EFFECT, 0xFFFF5A5F),
+            new Item("notes", "Notenwolke", "Bunte Noten tanzen um deinen Kopf.", Type.EFFECT, 0xFF9AE66E),
+            new Item("dragon", "Drachenatem", "Violetter Drachenatem wirbelt um dich.", Type.EFFECT, 0xFFA78BFA),
+            new Item("snow", "Schneewolke", "Schneeflocken rieseln ueber dir.", Type.EFFECT, 0xFFDDEBFF),
+            new Item("galaxy", "Galaxie-Aura", "Portal-Partikel kreisen wie Sterne um dich.", Type.EFFECT,
+                    0xFF7A4DFF),
+            new Item("crown", "Krone", "Eine funkelnde Krone ueber deinem Kopf.", Type.EFFECT, 0xFFF2B84B),
+            new Item("lightning", "Blitzaura", "Funken zucken ueber deinen Koerper.", Type.EFFECT, 0xFF2DE2E6),
+            new Item("sakura", "Kirschbluete", "Rosa Blaetter fallen sanft herab.", Type.EFFECT, 0xFFFFB3D1),
+            new Item("wave", "Winken", "Du winkst freundlich in die Runde.", Type.EMOTE, 0xFF4ADE80),
+            new Item("applause", "Applaus", "Funken und Beifall fuer alle.", Type.EMOTE, 0xFFF2B84B),
+            new Item("party", "Feier", "Ein kleines Feuerwerk ueber dir.", Type.EMOTE, 0xFFFF5A5F),
+            new Item("love", "Liebe", "Ein Herzregen rund um dich.", Type.EMOTE, 0xFFFF6B9A),
+            new Item("dance", "Tanz", "Noten wirbeln in einer Spirale hoch.", Type.EMOTE, 0xFFA78BFA),
+            new Item("spark", "Funkenschlag", "Ein Blitz aus Funken umgibt dich.", Type.EMOTE, 0xFF2DE2E6));
+
+    private final KeyMapping emoteKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+            "key.legendeninsel.emotes", InputConstants.Type.KEYBOARD, InputConstants.KEY_V, LegendenInselClient.CATEGORY));
+    private final KeyMapping shopKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+            "key.legendeninsel.shop", InputConstants.Type.KEYBOARD, InputConstants.KEY_J, LegendenInselClient.CATEGORY));
+    private final Setting intensity = add(Setting.integer("intensity", "Effekt-Staerke", 2, 1, 3, 1, ""));
+    private final Setting firstPerson = add(Setting.bool("firstperson", "Effekte in Ego-Sicht", true));
+
+    private static CosmeticsModule instance;
+    private final Random rnd = new Random();
+    private final Set<String> equipped = new LinkedHashSet<>();
+    private int ticks;
+    private int syncTimer;
+    private String emote = "";
+    private int emoteTick;
+
+    public CosmeticsModule() {
+        super("cosmetics", "Kosmetik", "Effekte & Emotes - alles kostenlos (nur fuer dich sichtbar).",
+                Category.VISUAL, true);
+        instance = this;
+    }
+
+    public static CosmeticsModule get() { return instance; }
+
+    // ----------------------------------------------------------------- Shop-Zugriff
+    public boolean isEquipped(String id) { return equipped.contains(id); }
+
+    public Set<String> equippedIds() { return equipped; }
+
+    public void equip(String id) {
+        if (!equipped.remove(id)) {
+            Item it = find(id);
+            if (it != null && it.type == Type.MODEL) {   // pro Platz (Ruecken/Kopf/Gesicht) nur ein Teil
+                equipped.removeIf(o -> {
+                    Item x = find(o);
+                    return x != null && x.type == Type.MODEL && x.slot.equals(it.slot);
+                });
+            }
+            equipped.add(id);
+        }
+        de.legendeninsel.net.CosmeticSync.sendMine();
+    }
+
+    public void playEmote(String id) {
+        if (find(id) == null || mc().player == null || mc().level == null) return;
+        emote = id;
+        emoteTick = 0;
+        Item it = find(id);
+        if (it != null) mc().gui.sendOverlayMessage(Component.literal("Emote: " + it.name));
+        sound(SoundEvents.AMETHYST_BLOCK_CHIME, 1.2f);
+    }
+
+    public static Item find(String id) {
+        for (Item i : CATALOG) if (i.id.equals(id)) return i;
+        return null;
+    }
+
+    public static List<Item> of(Type t) {
+        List<Item> out = new ArrayList<>();
+        for (Item i : CATALOG) if (i.type == t) out.add(i);
+        return out;
+    }
+
+    // ----------------------------------------------------------------- Takt
+    @Override
+    public void tick() {
+        LocalPlayer p = mc().player;
+        if (p == null || mc().level == null) return;
+        ticks++;
+        if (mc().gui.screen() == null) {
+            while (emoteKey.consumeClick()) { }
+            while (shopKey.consumeClick()) { }
+        }
+        boolean show = firstPerson.asBool() || !mc().options.getCameraType().isFirstPerson();
+        if (show) for (String id : equipped) effect(p, id);
+        if (++syncTimer >= 200) {   // regelmaessig melden (z.B. kurz nach dem Beitritt)
+            syncTimer = 0;
+            de.legendeninsel.net.CosmeticSync.sendMine();
+        }
+        for (net.minecraft.client.network.AbstractLocalPlayer o : mc().level.getPlayers()) {
+            if (o == p || o.distanceToSqr(p) > 48 * 48) continue;
+            for (String id : de.legendeninsel.net.CosmeticSync.idsFor(o)) effect(o, id);
+        }
+        if (!emote.isEmpty()) emoteStep(p);
+    }
+
+    private void spawn(ParticleOptions type, double x, double y, double z, double vx, double vy, double vz) {
+        mc().level.addParticle(type, x, y, z, vx, vy, vz);
+    }
+
+    private void sound(SoundEvent ev, float pitch) {
+        LocalPlayer p = mc().player;
+        mc().level.playLocalSound(p.getX(), p.getY(), p.getZ(), ev, SoundSource.PLAYERS, 0.8f, pitch, false);
+    }
+
+    private void effect(Player p, String id) {
+        int n = intensity.asInt();
+        double x = p.getX(), y = p.getY(), z = p.getZ(), h = p.getBbHeight();
+        switch (id) {
+            case "flame_ring":
+                for (int k = 0; k < n * 2; k++) {
+                    double a = ticks * 0.25 + k * Math.PI * 2 / (n * 2);
+                    spawn(ParticleTypes.FLAME, x + Math.cos(a) * 0.8, y + 0.1, z + Math.sin(a) * 0.8, 0, 0.005, 0);
+                }
+                break;
+            case "halo":
+                for (int k = 0; k < n * 2; k++) {
+                    double a = ticks * 0.15 + k * Math.PI * 2 / (n * 2);
+                    spawn(ParticleTypes.END_ROD, x + Math.cos(a) * 0.35, y + h + 0.3, z + Math.sin(a) * 0.35,
+                            0, 0, 0);
+                }
+                break;
+            case "hearts":
+                if (ticks % Math.max(2, 10 - n * 2) == 0) {
+                    spawn(ParticleTypes.HEART, x + (rnd.nextDouble() - 0.5) * 1.2, y + h * rnd.nextDouble() + 0.3,
+                            z + (rnd.nextDouble() - 0.5) * 1.2, 0, 0.02, 0);
+                }
+                break;
+            case "helix":
+                for (int s = 0; s < 2; s++) {
+                    double a = ticks * 0.3 + s * Math.PI;
+                    double yy = y + ((ticks % 30) / 30.0) * (h + 0.4);
+                    spawn(ParticleTypes.SOUL_FIRE_FLAME, x + Math.cos(a) * 0.6, yy, z + Math.sin(a) * 0.6, 0, 0, 0);
+                }
+                break;
+            case "wings":
+                wings(p, n);
+                break;
+            case "rain":
+                for (int k = 0; k < n; k++) {
+                    double ox = (rnd.nextDouble() - 0.5) * 0.9, oz = (rnd.nextDouble() - 0.5) * 0.9;
+                    spawn(ParticleTypes.CLOUD, x + ox, y + h + 0.8, z + oz, 0, 0, 0);
+                    spawn(ParticleTypes.FALLING_WATER, x + ox, y + h + 0.7, z + oz, 0, 0, 0);
+                }
+                break;
+            case "firework":
+                if (p.getDeltaMovement().horizontalDistanceSqr() > 0.002) {
+                    for (int k = 0; k < n; k++) {
+                        spawn(ParticleTypes.FIREWORK, x, y + 0.1, z, (rnd.nextDouble() - 0.5) * 0.05,
+                                0.02, (rnd.nextDouble() - 0.5) * 0.05);
+                    }
+                }
+                break;
+            case "dragon":
+                for (int k = 0; k < n; k++) {
+                    double a = ticks * 0.2 + k * 2.1;
+                    spawn(ParticleTypes.DRAGON_BREATH, x + Math.cos(a) * 0.7, y + 0.2 + rnd.nextDouble() * h,
+                            z + Math.sin(a) * 0.7, 0, 0.01, 0);
+                }
+                break;
+            case "snow":
+                for (int k = 0; k < n; k++) {
+                    spawn(ParticleTypes.SNOWFLAKE, x + (rnd.nextDouble() - 0.5) * 1.2, y + h + 0.6,
+                            z + (rnd.nextDouble() - 0.5) * 1.2, 0, -0.03, 0);
+                }
+                break;
+            case "galaxy":
+                for (int k = 0; k < n; k++) {
+                    double a = ticks * 0.1 + k * 2.4, r = 0.8 + 0.3 * Math.sin(ticks * 0.07 + k);
+                    spawn(ParticleTypes.REVERSE_PORTAL, x + Math.cos(a) * r, y + 0.3 + (a * 0.3 % 1.6),
+                            z + Math.sin(a) * r, 0, 0, 0);
+                }
+                break;
+            case "crown":
+                for (int k = 0; k < 5; k++) {
+                    double a = k * Math.PI * 2 / 5 + ticks * 0.02;
+                    if (ticks % 3 == 0) {
+                        spawn(ParticleTypes.END_ROD, x + Math.cos(a) * 0.3, y + h + 0.45, z + Math.sin(a) * 0.3,
+                                0, 0, 0);
+                    }
+                    if (ticks % 6 == 0) {
+                        spawn(ParticleTypes.END_ROD, x + Math.cos(a) * 0.3, y + h + 0.3, z + Math.sin(a) * 0.3,
+                                0, 0, 0);
+                    }
+                }
+                break;
+            case "lightning":
+                if (ticks % Math.max(1, 5 - n) == 0) {
+                    spawn(ParticleTypes.ELECTRIC_SPARK, x + (rnd.nextDouble() - 0.5) * 0.8,
+                            y + rnd.nextDouble() * h, z + (rnd.nextDouble() - 0.5) * 0.8,
+                            (rnd.nextDouble() - 0.5) * 0.3, (rnd.nextDouble() - 0.5) * 0.3,
+                            (rnd.nextDouble() - 0.5) * 0.3);
+                }
+                break;
+            case "sakura":
+                for (int k = 0; k < n; k++) {
+                    spawn(ParticleTypes.CHERRY_LEAVES, x + (rnd.nextDouble() - 0.5) * 1.6, y + h + 0.8,
+                            z + (rnd.nextDouble() - 0.5) * 1.6, 0, -0.02, 0);
+                }
+                break;
+            case "notes":
+                if (ticks % Math.max(2, 8 - n * 2) == 0) {
+                    spawn(ParticleTypes.NOTE, x + (rnd.nextDouble() - 0.5), y + h + 0.5,
+                            z + (rnd.nextDouble() - 0.5), rnd.nextDouble(), 0, 0);
+                }
+                break;
+            default:
+                break;
+        }
+    }
+
+    private void wings(Player p, int n) {
+        double yaw = Math.toRadians(p.yBodyRot);
+        double backX = Math.sin(yaw), backZ = -Math.cos(yaw);
+        double rightX = -Math.cos(yaw), rightZ = -Math.sin(yaw);
+        double flap = 0.85 + 0.15 * Math.sin(ticks * 0.2);
+        for (int side = -1; side <= 1; side += 2) {
+            for (int k = 0; k < n * 2; k++) {
+                double u = rnd.nextDouble();
+                double lateral = side * (0.2 + u * 0.9) * flap;
+                double up = 1.0 + 0.55 * Math.sin(u * Math.PI) - u * u * 0.3;
+                spawn(ParticleTypes.END_ROD, p.getX() + backX * 0.3 + rightX * lateral,
+                        p.getY() + up, p.getZ() + backZ * 0.3 + rightZ * lateral, 0, 0, 0);
+            }
+        }
+    }
+
+    private void emoteStep(LocalPlayer p) {
+        double x = p.getX(), y = p.getY(), z = p.getZ(), h = p.getBbHeight();
+        int t = emoteTick++;
+        switch (emote) {
+            case "wave": {
+                double yaw = Math.toRadians(p.yBodyRot);
+                double rx = -Math.cos(yaw), rz = -Math.sin(yaw);
+                double off = 0.6 + Math.sin(t * 0.6) * 0.25;
+                spawn(ParticleTypes.HAPPY_VILLAGER, x + rx * off, y + h + 0.2, z + rz * off, 0, 0, 0);
+                if (t > 40) emote = "";
+                break;
+            }
+            case "applause":
+                if (t % 4 == 0) {
+                    for (int k = 0; k < 6; k++) {
+                        spawn(ParticleTypes.CRIT, x + (rnd.nextDouble() - 0.5) * 0.6, y + 1.2,
+                                z + (rnd.nextDouble() - 0.5) * 0.6, (rnd.nextDouble() - 0.5) * 0.3,
+                                rnd.nextDouble() * 0.2, (rnd.nextDouble() - 0.5) * 0.3);
+                    }
+                    if (t % 8 == 0) sound(SoundEvents.AMETHYST_BLOCK_CHIME, 1.5f);
+                }
+                if (t > 40) emote = "";
+                break;
+            case "party":
+                if (t < 6) {
+                    for (int k = 0; k < 12; k++) {
+                        double a = rnd.nextDouble() * Math.PI * 2;
+                        spawn(ParticleTypes.FIREWORK, x, y + h + 1.0, z, Math.cos(a) * 0.15,
+                                (rnd.nextDouble() - 0.3) * 0.2, Math.sin(a) * 0.15);
+                    }
+                }
+                if (t > 20) emote = "";
+                break;
+            case "love":
+                for (int k = 0; k < 2; k++) {
+                    spawn(ParticleTypes.HEART, x + (rnd.nextDouble() - 0.5) * 1.6, y + h * rnd.nextDouble() + 0.4,
+                            z + (rnd.nextDouble() - 0.5) * 1.6, 0, 0.03, 0);
+                }
+                if (t > 50) emote = "";
+                break;
+            case "dance":
+                for (int s = 0; s < 2; s++) {
+                    double a = t * 0.35 + s * Math.PI;
+                    spawn(ParticleTypes.NOTE, x + Math.cos(a) * 0.9, y + (t % 30) / 30.0 * (h + 0.6),
+                            z + Math.sin(a) * 0.9, rnd.nextDouble(), 0, 0);
+                }
+                if (t > 70) emote = "";
+                break;
+            default:
+                if (t < 10) {
+                    for (int k = 0; k < 6; k++) {
+                        spawn(ParticleTypes.ELECTRIC_SPARK, x + (rnd.nextDouble() - 0.5), y + rnd.nextDouble() * h,
+                                z + (rnd.nextDouble() - 0.5), (rnd.nextDouble() - 0.5) * 0.4,
+                                (rnd.nextDouble() - 0.5) * 0.4, (rnd.nextDouble() - 0.5) * 0.4);
+                    }
+                }
+                if (t > 20) emote = "";
+                break;
+        }
+    }
+
+    // ----------------------------------------------------------------- Speichern
+    @Override
+    public String saveData() {
+        return String.join(",", equipped);
+    }
+
+    @Override
+    public void loadData(String data) {
+        equipped.clear();
+        // Altes Format ("Muenzen|Effekt|Besitz") wird mitgelesen
+        String list = data.contains("|") ? data.split("\\|", -1)[1] : data;
+        for (String id : list.split(",")) {
+            Item it = find(id.trim());
+            if (it != null && it.type != Type.EMOTE) equipped.add(it.id);
+        }
+    }
+}

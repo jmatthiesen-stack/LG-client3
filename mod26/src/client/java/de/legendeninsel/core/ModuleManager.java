@@ -27,6 +27,7 @@ public class ModuleManager {
         register(new ArmorStatusModule());
         register(new PotionStatusModule());
         register(new WaypointModule());
+        register(new CosmeticsModule());
         register(new ZoomModule());
         register(new StyleModule());
     }

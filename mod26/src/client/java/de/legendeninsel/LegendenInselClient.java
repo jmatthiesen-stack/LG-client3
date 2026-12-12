@@ -44,6 +44,7 @@ public class LegendenInselClient implements ClientModInitializer {
             }
         });
 
+        de.legendeninsel.net.CosmeticSync.init();
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(MOD_ID, "hud"),
                 (graphics, delta) -> moduleManager.onRender(graphics));
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
