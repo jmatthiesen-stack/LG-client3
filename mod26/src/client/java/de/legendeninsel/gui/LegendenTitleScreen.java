@@ -86,7 +86,7 @@ public class LegendenTitleScreen extends Screen {
                 new Btn("Kosmetik", () -> this.minecraft.gui.setScreen(new ShopScreen(this,
                         de.legendeninsel.modules.CosmeticsModule.Type.EFFECT))),
                 new Btn("Optionen", () -> this.minecraft.gui.setScreen(new OptionsScreen(this, this.minecraft.options))),
-                new Btn("Discord", () -> Util.getPlatform().openUri(URI.create(DISCORD_URL))),
+                new Btn("Discord", () -> Util.getPlatform().openUri(DISCORD_URL)),
                 new Btn("Beenden", () -> this.minecraft.stop())
         };
     }
@@ -210,7 +210,7 @@ public class LegendenTitleScreen extends Screen {
 
     /** Spielerfigur auf der Insel: Schatten, Glow, Schwebe-Bewegung, Namensschild. */
     private void drawFigure(GuiGraphicsExtractor ctx, double t, int cx, int top) {
-        if (!skinTexture != null) {
+        if (skinTexture == null) {
             return;
         }
         int k = Math.max(2, Math.min(8, (int) (this.height * 0.30 / 32)));
