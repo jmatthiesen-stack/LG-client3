@@ -327,32 +327,26 @@ class App(ctk.CTk):
             anchor="w", padx=28, pady=(2, 8))
         body = ctk.CTkFrame(p, fg_color="transparent")
         body.pack(fill="both", expand=True, padx=28, pady=(0, 14))
-        body.grid_columnconfigure(1, weight=1)
-        body.grid_rowconfigure(0, weight=1)
-
-        left = ctk.CTkFrame(body, fg_color="transparent")
-        left.grid(row=0, column=0, sticky="ns", padx=(0, 18))
-        ctk.CTkLabel(left, text="MEINE PROFILE", text_color=AQUA, font=("Segoe UI", 12, "bold")).pack(anchor="w")
-        self.pf_list = ctk.CTkScrollableFrame(left, fg_color=BG, width=230, height=250)
-        self.pf_list.pack(fill="x", pady=(4, 8))
-        self.pf_new = ctk.CTkEntry(left, width=230, placeholder_text="Name fuer neues Profil", fg_color=PANEL,
+        bar = ctk.CTkFrame(body, fg_color=PANEL, corner_radius=14)
+        bar.pack(fill="x", pady=(0, 10))
+        self.pf_new = ctk.CTkEntry(bar, width=220, placeholder_text="Name fuer neues Profil", fg_color=BG,
                                    border_color=PANEL_HI)
-        self.pf_new.pack(fill="x", pady=(0, 6))
+        self.pf_new.pack(side="left", padx=(14, 8), pady=12)
         self.kit_names = {"Leeres Profil": None, **{v["name"]: k for k, v in kits.KITS.items()}}
-        self.pf_kit_new = ctk.CTkOptionMenu(left, values=list(self.kit_names), width=230, fg_color=PANEL_HI,
-                                            button_color=HOVER)
+        self.pf_kit_new = ctk.CTkOptionMenu(bar, values=list(self.kit_names), width=170, fg_color=PANEL_HI,
+                                            button_color=HOVER, corner_radius=10)
         self.pf_kit_new.set("Leeres Profil")
-        self.pf_kit_new.pack(fill="x", pady=(0, 6))
-        row = ctk.CTkFrame(left, fg_color="transparent")
-        row.pack(fill="x")
-        ctk.CTkButton(row, text="Neu", width=70, fg_color=AQUA, hover_color="#7FF0F2", text_color="#04202A",
-                      command=lambda: self._pf_create(False)).pack(side="left", padx=(0, 6))
-        ctk.CTkButton(row, text="Kopie des aktiven", width=140, fg_color=PANEL_HI, hover_color=HOVER,
-                      command=lambda: self._pf_create(True)).pack(side="left")
+        self.pf_kit_new.pack(side="left", padx=(0, 8))
+        ctk.CTkButton(bar, text="+ Neues Profil", width=130, corner_radius=10, fg_color=AQUA, text_color="#FFFFFF",
+                      hover_color=HOVER, command=lambda: self._pf_create(False)).pack(side="left", padx=(0, 8))
+        ctk.CTkButton(bar, text="Kopie des aktiven", width=140, corner_radius=10, fg_color=PANEL_HI,
+                      hover_color=HOVER, command=lambda: self._pf_create(True)).pack(side="left")
+        self.pf_list = ctk.CTkScrollableFrame(body, fg_color="transparent", height=196, orientation="horizontal")
+        self.pf_list.pack(fill="x", pady=(0, 10))
 
         right = ctk.CTkScrollableFrame(body, fg_color=PANEL, corner_radius=14, border_width=1,
                                        border_color=PANEL_HI)
-        right.grid(row=0, column=1, sticky="nsew")
+        right.pack(fill="both", expand=True)
         self.pf_title = ctk.CTkLabel(right, text="", font=("Georgia", 20, "bold"), text_color=CREAM)
         self.pf_title.pack(anchor="w", padx=20, pady=(16, 8))
         nm = ctk.CTkFrame(right, fg_color="transparent")
@@ -478,23 +472,31 @@ class App(ctk.CTk):
         for x in self.cfg.profiles:
             active = x["id"] == pr["id"]
             kit = kits.KITS.get(x.get("kit", ""))
-            card = ctk.CTkFrame(self.pf_list, fg_color=PANEL_HI if active else PANEL, corner_radius=10,
-                                border_width=2 if active else 0, border_color=x.get("color") or GOLD)
-            card.pack(fill="x", padx=4, pady=3)
-            badge = ctk.CTkLabel(card, text=x.get("icon") or "\u25cf", width=38, height=38, corner_radius=19,
-                                 fg_color=x.get("color") or HOVER, text_color=BG, font=("Segoe UI", 18, "bold"))
-            badge.pack(side="left", padx=(8, 8), pady=8)
-            col = ctk.CTkFrame(card, fg_color="transparent")
-            col.pack(side="left", fill="x", expand=True)
-            ctk.CTkLabel(col, text=x["name"], anchor="w", text_color=GOLD if active else CREAM,
-                         font=("Segoe UI", 14, "bold")).pack(fill="x")
-            ctk.CTkLabel(col, text=(kit["name"] if kit else "Eigenes Profil") + f" \u00b7 {x['ram_gb']} GB",
-                         anchor="w", text_color=MUTED, font=("Segoe UI", 11)).pack(fill="x")
-            for w in (card, badge, col, *col.winfo_children()):
-                try:
-                    w.bind("<Button-1>", lambda _e, i=x["id"]: self._select_profile(i))
-                except Exception:  # noqa: BLE001
-                    pass
+            color = x.get("color") or HOVER
+            card = ctk.CTkFrame(self.pf_list, width=214, height=186, fg_color=PANEL, corner_radius=16,
+                                border_width=2, border_color=color if active else PANEL_HI)
+            card.pack(side="left", padx=6, pady=4)
+            card.pack_propagate(False)
+            banner = ctk.CTkFrame(card, height=66, corner_radius=12, fg_color=color)
+            banner.pack(fill="x", padx=6, pady=(6, 0))
+            banner.pack_propagate(False)
+            ctk.CTkLabel(banner, text=x.get("icon") or "\u25cf", font=("Segoe UI", 30, "bold"),
+                         text_color="#FFFFFF").pack(expand=True)
+            ctk.CTkLabel(card, text=x["name"], anchor="w", text_color=GOLD if active else CREAM,
+                         font=("Segoe UI", 15, "bold")).pack(fill="x", padx=12, pady=(6, 0))
+            n_mods = sum(1 for mod in be.CATALOG if x["mods"].get(mod.slug, mod.default)) \
+                + len(x.get("extra_mods", [])) + 2
+            ctk.CTkLabel(card, text=f"{kit['name'] if kit else 'Eigenes Profil'}  \u00b7  {x['ram_gb']} GB  \u00b7  "
+                                    f"{n_mods} Mods", anchor="w", text_color=MUTED,
+                         font=("Segoe UI", 11)).pack(fill="x", padx=12)
+            btns = ctk.CTkFrame(card, fg_color="transparent")
+            btns.pack(fill="x", padx=10, pady=(8, 0))
+            ctk.CTkButton(btns, text="Spielen", width=92, height=28, corner_radius=8, fg_color=GOLD,
+                          text_color="#1A1204", hover_color="#FFD27A",
+                          command=lambda i=x["id"]: self._pf_play(i)).pack(side="left")
+            ctk.CTkButton(btns, text="Bearbeiten" if not active else "\u2714 Aktiv", width=92, height=28,
+                          corner_radius=8, fg_color=PANEL_HI, hover_color=HOVER,
+                          command=lambda i=x["id"]: self._select_profile(i)).pack(side="right")
         self._fill_profile_details()
 
     def _fill_profile_details(self):
@@ -532,6 +534,12 @@ class App(ctk.CTk):
         self.pf_code.delete(0, "end")
         self._refresh_profile_widgets()
         self._pf_say("Profil importiert und ausgewaehlt.", AQUA)
+
+    def _pf_play(self, pid):
+        """Profil waehlen und sofort starten."""
+        self._select_profile(pid)
+        self.show("play")
+        self.on_play()
 
     def _pf_apply_kit(self):
         key = next((k for k, v in kits.KITS.items() if v["name"] == self.pf_kit_menu.get()), None)
