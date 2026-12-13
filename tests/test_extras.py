@@ -276,3 +276,59 @@ class LookTests(unittest.TestCase):
     def test_head_file_rejects_bad_names(self):
         self.assertIsNone(be.head_file("../evil"))
         self.assertIsNone(be.head_file(""))
+
+
+class DiagnoseBedrockTests(unittest.TestCase):
+    def test_scan_log_splits_harmless_and_real(self):
+        import diagnose
+        log = ("[21:16:13] [Download-2/ERROR]: Failed to fetch user properties\n"
+               "[21:16:14] [Render thread/ERROR]: Something broke in legendeninsel\n"
+               "\tat knot//x.y(Z.java:1)\n"
+               "[21:16:15] [Download-2/ERROR]: Couldn't connect to realms\n")
+        r = diagnose.scan_log(log)
+        self.assertEqual(len(r["problems"]), 1)
+        self.assertTrue(any("Offline" in k or "Mojang" in k for k in r["harmless"]))
+
+    def test_hotkey_conflicts(self):
+        import diagnose
+        self.assertEqual(diagnose.hotkey_conflicts({"hotkeys": {}}), [])
+        c = diagnose.hotkey_conflicts({"hotkeys": {"key_key.hotbar.1": "e"}})
+        self.assertTrue(c and "E" in c[0])
+
+    def test_report_and_feedback_text_are_sanitized(self):
+        import diagnose
+        res = {"info": ["Pfad C:\\Users\\jonte\\x"], "findings": [("fehler", "T", "boom")]}
+        txt = diagnose.report_text(res, "Notiz")
+        self.assertIn("[FEHLER] T: boom", txt)
+        self.assertNotIn("jonte", txt)
+        fb = diagnose.feedback_text("Idee / Wunsch", "mehr Capes", txt)
+        self.assertIn("[IDEE]", fb)
+        self.assertIn("mehr Capes", fb)
+
+    def test_install_and_activate_addon(self):
+        import json
+        import subprocess
+        import bedrock_local as bl
+        with tempfile.TemporaryDirectory() as td:
+            td = Path(td)
+            zpath = td / "a.mcaddon"
+            subprocess.run([sys.executable, str(Path(__file__).resolve().parent.parent / "tools/build_bedrock.py"),
+                            str(zpath)], check=True, capture_output=True)
+            com = td / "com.mojang"
+            w = com / "minecraftWorlds" / "w1"
+            w.mkdir(parents=True)
+            (w / "world_behavior_packs.json").write_text("[]")
+            (com / "minecraftWorlds" / "w2").mkdir()
+            with mock.patch.object(bl, "addon_zip", return_value=zpath):
+                uuid, ver = bl.install_addon(com)
+            self.assertTrue((com / "behavior_packs" / "LegendenInsel_BP" / "manifest.json").exists())
+            self.assertEqual(bl.activate_in_worlds(com, uuid, ver), 2)
+            data = json.loads((w / "world_behavior_packs.json").read_text())
+            self.assertEqual(data[0]["pack_id"], uuid)
+            bl.activate_in_worlds(com, uuid, ver)  # zweimal: kein Duplikat
+            self.assertEqual(len(json.loads((w / "world_behavior_packs.json").read_text())), 1)
+
+    def test_start_url(self):
+        import bedrock_local as bl
+        self.assertEqual(bl.start_url(False), "minecraft:")
+        self.assertIn("serverUrl=legendeninsel.net", bl.start_url(True))

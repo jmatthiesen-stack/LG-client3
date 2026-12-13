@@ -20,6 +20,8 @@ from PIL import Image, ImageTk
 
 import appicon
 import mascot
+import bedrock_local
+import diagnose
 import kits
 import modbrowser
 import modbrowser_ui
@@ -1041,6 +1043,18 @@ class App(ctk.CTk):
                       hover_color=CREAM, command=self._bd_copy).pack(side="left")
         ctk.CTkButton(btns, text="Status pruefen", width=140, fg_color=PANEL_HI, hover_color=HOVER,
                       command=self._bd_check).pack(side="left", padx=8)
+        sb = ctk.CTkFrame(p, fg_color="transparent")
+        sb.pack(fill="x", padx=28, pady=(4, 2))
+        ctk.CTkButton(sb, text="Bedrock starten (mit Add-on)", width=220, height=38, fg_color=AQUA, text_color=BG,
+                      hover_color=CREAM, font=("Segoe UI", 14, "bold"),
+                      command=lambda: self._bd_start(False)).pack(side="left", padx=(0, 8))
+        ctk.CTkButton(sb, text="Direkt auf Legenden Insel", width=200, height=38, fg_color=PANEL_HI,
+                      hover_color=HOVER, command=lambda: self._bd_start(True)).pack(side="left")
+        self.bd_msg = ctk.CTkLabel(p, text="Installiert das Add-on, schaltet es in deinen Welten ein und startet "
+                                           "Minecraft Bedrock (Windows). Das Add-on wirkt in eigenen Welten; auf "
+                                           "dem Server laeuft es nicht.", text_color=MUTED, wraplength=640,
+                                   justify="left", anchor="w")
+        self.bd_msg.pack(fill="x", padx=30, pady=(4, 0))
         steps = ("So verbindest du dich mit Bedrock:\n"
                  "1.  Minecraft Bedrock starten  >  Spielen  >  Server\n"
                  "2.  Ganz unten \"Server hinzufuegen\" waehlen\n"
@@ -1052,6 +1066,19 @@ class App(ctk.CTk):
                              "Der Status oben zeigt, ob der Server fuer Bedrock gerade erreichbar ist.",
                      text_color=MUTED, wraplength=640, justify="left").pack(anchor="w", padx=34, pady=(14, 0))
         self.after(600, self._bd_check)
+
+    def _bd_start(self, join):
+        self.bd_msg.configure(text="Bedrock wird vorbereitet ...", text_color=MUTED)
+
+        def work():
+            try:
+                res = bedrock_local.prepare_and_start(join)
+            except Exception as e:  # noqa: BLE001
+                res = {"started": False, "message": f"Das hat nicht geklappt: {e}"}
+                be.append_log(f"[Bedrock] {e!r}")
+            self.ui(lambda: self.bd_msg.configure(text=res["message"],
+                                                  text_color=AQUA if res.get("started") else CORAL))
+        threading.Thread(target=work, daemon=True).start()
 
     def _bd_copy(self):
         srv = be.BEDROCK_SERVER
@@ -1186,6 +1213,16 @@ class App(ctk.CTk):
         ctk.CTkButton(s, text="Speichern", width=140, fg_color=PANEL_HI, hover_color=HOVER,
                       command=self._save_cid).pack(anchor="w", pady=(2, 0))
 
+        # ---- Analyse & Feedback
+        s = self._section(p, "Analyse & Feedback", "Der Client prueft sich selbst und schreibt dir einen Text, "
+                                                   "den du Claude schicken kannst. Persoenliche Daten werden entfernt.")
+        ar = ctk.CTkFrame(s, fg_color="transparent")
+        ar.pack(anchor="w")
+        ctk.CTkButton(ar, text="Client analysieren", width=180, fg_color=AQUA, text_color=BG, hover_color=CREAM,
+                      command=self._analyze).pack(side="left", padx=(0, 8))
+        ctk.CTkButton(ar, text="Feedback geben", width=170, fg_color=GOLD, text_color=BG, hover_color=CREAM,
+                      command=self._feedback).pack(side="left")
+
         # ---- Hilfe
         s = self._section(p, "Hilfe & Dateien")
         hr = ctk.CTkFrame(s, fg_color="transparent")
@@ -1198,6 +1235,106 @@ class App(ctk.CTk):
                       hover_color=CREAM,
                       command=lambda: self._report_error("Fehler gemeldet (Spiel/Launcher)",
                                                          "Vom Nutzer manuell gemeldet")).pack(side="left")
+
+    # ------------------------------------------------------------- Analyse & Feedback
+    def _text_window(self, title, text, extra=None):
+        """Fenster mit kopierbarem Text und Knopf 'In Zwischenablage'."""
+        win = ctk.CTkToplevel(self)
+        win.title(title)
+        win.geometry("720x560")
+        win.configure(fg_color=BG)
+        try:
+            win.attributes("-topmost", True)
+        except Exception:  # noqa: BLE001
+            pass
+        box = ctk.CTkTextbox(win, fg_color=PANEL, text_color=CREAM, font=("Consolas", 12), wrap="word")
+        box.pack(fill="both", expand=True, padx=16, pady=(16, 8))
+        box.insert("1.0", text)
+        row = ctk.CTkFrame(win, fg_color="transparent")
+        row.pack(fill="x", padx=16, pady=(0, 14))
+        msg = ctk.CTkLabel(row, text="", text_color=AQUA)
+
+        def copy():
+            try:
+                self.clipboard_clear()
+                self.clipboard_append(box.get("1.0", "end").strip())
+                msg.configure(text="Kopiert - jetzt im Chat einfuegen.")
+            except Exception:  # noqa: BLE001
+                msg.configure(text="Kopieren nicht moeglich - Text bitte markieren und Strg+C.", text_color=CORAL)
+        ctk.CTkButton(row, text="In Zwischenablage kopieren", width=210, fg_color=AQUA, text_color=BG,
+                      hover_color=CREAM, command=copy).pack(side="left")
+        if extra:
+            ctk.CTkButton(row, text=extra[0], width=190, fg_color=PANEL_HI, hover_color=HOVER,
+                          command=lambda: extra[1](box.get("1.0", "end").strip())).pack(side="left", padx=8)
+        msg.pack(side="left", padx=8)
+        ctk.CTkButton(row, text="Schliessen", width=100, fg_color=PANEL_HI, hover_color=HOVER,
+                      command=win.destroy).pack(side="right")
+        return win
+
+    def _analyze(self):
+        self.set_status("Client wird analysiert ...", MUTED)
+
+        def work():
+            try:
+                text = diagnose.report_text(diagnose.analyze(self.cfg))
+            except Exception as e:  # noqa: BLE001
+                text = f"Die Analyse selbst ist fehlgeschlagen: {e!r}"
+                be.append_log(f"[Analyse] {e!r}")
+
+            def show():
+                self.set_status("Analyse fertig.", AQUA)
+                self._text_window("Client-Analyse", text,
+                                  ("Als GitHub-Meldung", lambda t: be.open_report("Analyse", t[:2000], "")))
+            self.ui(show)
+        threading.Thread(target=work, daemon=True).start()
+
+    def _feedback(self):
+        win = ctk.CTkToplevel(self)
+        win.title("Feedback")
+        win.geometry("560x440")
+        win.configure(fg_color=BG)
+        ctk.CTkLabel(win, text="Was sollen wir wissen?", font=("Georgia", 20, "bold"), text_color=GOLD).pack(
+            anchor="w", padx=20, pady=(18, 6))
+        kind = ctk.CTkOptionMenu(win, values=list(diagnose.FEEDBACK_KINDS), width=260, fg_color=PANEL_HI,
+                                 button_color=HOVER)
+        kind.pack(anchor="w", padx=20)
+        box = ctk.CTkTextbox(win, fg_color=PANEL, text_color=CREAM, height=190, wrap="word")
+        box.pack(fill="x", padx=20, pady=10)
+        attach = ctk.BooleanVar(value=True)
+        ctk.CTkSwitch(win, text="Analyse des Clients anhaengen", variable=attach, progress_color=AQUA,
+                      text_color=CREAM).pack(anchor="w", padx=20)
+        msg = ctk.CTkLabel(win, text="", text_color=AQUA)
+
+        def make():
+            analysis = ""
+            if attach.get():
+                try:
+                    analysis = diagnose.report_text(diagnose.analyze(self.cfg))
+                except Exception:  # noqa: BLE001
+                    analysis = ""
+            return diagnose.feedback_text(kind.get(), box.get("1.0", "end"), analysis)
+
+        def copy():
+            try:
+                self.clipboard_clear()
+                self.clipboard_append(make())
+                msg.configure(text="Kopiert - jetzt im Chat einfuegen.", text_color=AQUA)
+            except Exception:  # noqa: BLE001
+                msg.configure(text="Kopieren nicht moeglich.", text_color=CORAL)
+
+        def issue():
+            be.open_report("Feedback", make()[:3000], "")
+            msg.configure(text="Browser geoeffnet - dort auf 'Submit new issue' klicken.", text_color=AQUA)
+
+        row = ctk.CTkFrame(win, fg_color="transparent")
+        row.pack(fill="x", padx=20, pady=12)
+        ctk.CTkButton(row, text="Kopieren (fuer Claude)", width=190, fg_color=AQUA, text_color=BG,
+                      hover_color=CREAM, command=copy).pack(side="left")
+        ctk.CTkButton(row, text="Als GitHub-Meldung", width=170, fg_color=PANEL_HI, hover_color=HOVER,
+                      command=issue).pack(side="left", padx=8)
+        ctk.CTkButton(row, text="Schliessen", width=90, fg_color=PANEL_HI, hover_color=HOVER,
+                      command=win.destroy).pack(side="right")
+        msg.pack(anchor="w", padx=20)
 
     def _pick_color(self, entry):
         try:
