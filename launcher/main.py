@@ -24,6 +24,7 @@ import avatar
 import cosmetics3d
 import mascot
 import news
+import scene
 import bedrock_local
 import diagnose
 import kits
@@ -83,97 +84,23 @@ class Hero(tk.Canvas):
         if w < 80 or h < 80:
             return
         self.delete("all")
-        horizon = h * 0.7
-        bands = 22
-        for i in range(bands):
-            self.create_rectangle(0, i * horizon / bands, w, (i + 1) * horizon / bands + 1,
-                                  fill=lerp(SKY_TOP, SKY_BOTTOM, i / (bands - 1)), outline="")
-        for i in range(8):
-            y0 = horizon + i * (h - horizon) / 8
-            self.create_rectangle(0, y0, w, y0 + (h - horizon) / 8 + 1,
-                                  fill=lerp(SEA_TOP, SEA_BOTTOM, i / 7), outline="")
-        for sx, sy, ph, sz in self.stars:
-            a = 0.5 + 0.5 * math.sin(self.t * 1.5 + ph)
-            x, y = sx * w, sy * h
-            self.create_oval(x, y, x + sz, y + sz, fill=lerp(SKY_TOP, CREAM, 0.25 + 0.75 * a), outline="")
-        for band, col in enumerate((AQUA, "#7C5CFF", "#35D68A")):  # Nordlicht
-            pts = []
-            for x in range(-20, int(w) + 40, 30):
-                pts += [x, h * (0.20 + band * 0.06) + math.sin(x * 0.011 + self.t * 0.5 + band * 1.7) * 16
-                        + math.sin(x * 0.027 - self.t * 0.35) * 7]
-            for width, mix in ((22, 0.10), (12, 0.16), (5, 0.26)):
-                self.create_line(*pts, fill=lerp(SKY_BOTTOM if band else SKY_TOP, col, mix), width=width,
-                                 smooth=True)
-        mx, my = w * 0.82, h * 0.08
-        self.create_oval(mx, my, mx + 46, my + 46, fill="#E9F1F7", outline="")
-        self.create_oval(mx + 12, my - 6, mx + 58, my + 40,
-                         fill=lerp(SKY_TOP, SKY_BOTTOM, my / horizon), outline="")
-
+        skin = self.skin if self.skin is not None else skin3d.default_skin()
+        try:
+            img = scene.render_scene(int(w), int(h), self.t, skin, self.skin_slim)
+            self._photo = ImageTk.PhotoImage(img)  # Referenz halten
+            self.create_image(0, 0, image=self._photo, anchor="nw")
+        except ValueError:
+            self.skin = None
         cx = w / 2
-        top = h * 0.42 + math.sin(self.t) * 7
-        iw = min(w * 0.30, 280)
-        self.create_polygon(cx - iw, top, cx + iw, top, cx + iw * 0.55, top + h * 0.11,
-                            cx + iw * 0.2, top + h * 0.24, cx, top + h * 0.31,
-                            cx - iw * 0.25, top + h * 0.2, cx - iw * 0.6, top + h * 0.1,
-                            fill=ROCK, outline="")
-        self.create_polygon(cx - iw, top, cx - iw * 0.6, top - 12, cx - iw * 0.2, top - 18,
-                            cx + iw * 0.3, top - 14, cx + iw * 0.7, top - 10, cx + iw, top,
-                            cx, top + 10, fill=GRASS, outline="")
-        for k, off in enumerate((-0.55, -0.2, 0.25)):  # kleine Baeume
-            tx, ty = cx + iw * off, top - 14 - k % 2 * 3
-            self.create_rectangle(tx - 2, ty - 6, tx + 2, ty + 4, fill="#5B3A29", outline="")
-            self.create_polygon(tx, ty - 28, tx - 11, ty - 4, tx + 11, ty - 4, fill=TREE, outline="")
-        if self.skin is not None:
-            fig_h = max(80, int(h * 0.30))
-            s = fig_h / 32
-            yaw = 18 + 28 * math.sin(self.t * 0.7)
-            pitch, hop = 6.0, 0.0
-            ph = (self.t % 14.0)  # alle 14 Sekunden eine kleine Einlage
-            if 3.0 < ph < 4.2:      # Verbeugung
-                pitch = 6 + 24 * math.sin((ph - 3.0) / 1.2 * math.pi)
-            elif 6.0 < ph < 7.0:    # Huepfer
-                hop = abs(math.sin((ph - 6.0) * math.pi * 2)) * fig_h * 0.18
-            elif 9.0 < ph < 11.0:   # Drehung
-                yaw += (ph - 9.0) / 2.0 * 360
-            elif 12.0 < ph < 13.2:  # Kopfnicken
-                pitch = 6 + 10 * math.sin((ph - 12.0) * math.pi * 5)
-            try:
-                img = skin3d.render(self.skin, yaw, pitch, slim=self.skin_slim,
-                                    size=(int(22 * s), int(36 * s)))
-                self._photo = ImageTk.PhotoImage(img)  # Referenz halten
-                self.create_oval(cx - fig_h * 0.32, top - 10, cx + fig_h * 0.32, top + 2,
-                                 fill=lerp(GRASS, AQUA, 0.35), outline="")
-                self.create_image(cx, top - 3 - hop, image=self._photo, anchor="s")
-            except ValueError:
-                self.skin = None
-        wx = cx + iw * 0.68
-        self.create_line(wx, top + 2, wx, horizon + 6, fill="#7FE9F0", width=4,
-                         dash=(7, 4), dashoffset=-int(self.t * 60))
-        for k in range(3):
-            pts = []
-            for x in range(0, int(w) + 20, 20):
-                pts += [x, horizon + 14 + k * 26 + math.sin(self.t * 1.3 + x * 0.03 + k) * 3]
-            self.create_line(*pts, fill=lerp(SEA_TOP, AQUA, 0.25 + k * 0.1), width=2, smooth=True)
-        for fx, fy, ph in self.flies:
-            a = 0.5 + 0.5 * math.sin(self.t * 2 + ph)
-            x = cx + (fx - 0.5) * iw * 2.2 + math.sin(self.t + ph) * 12
-            y = top - 10 - fy * h * 0.22 + math.cos(self.t * 0.8 + ph) * 8
-            col = lerp(SKY_BOTTOM, GOLD if int(ph * 10) % 2 else AQUA, 0.3 + 0.7 * a)
-            self.create_oval(x, y, x + 3, y + 3, fill=col, outline="")
-
-        for sx, sy, sp, sz, ph in self.snow:  # Schnee
-            y = ((sy + self.t * sp) % 1.0) * h
-            x = (sx * w + math.sin(self.t * 0.8 + ph) * 18) % w
-            self.create_oval(x, y, x + sz, y + sz, fill=lerp(SKY_BOTTOM, "#FFFFFF", 0.55 + 0.1 * sz), outline="")
 
         size = max(26, int(w / 20))
-        self.create_text(w / 2 + 2, h * 0.13 + 2, text="LEGENDEN INSEL", fill="#05101E",
+        self.create_text(w / 2 + 2, h * 0.09 + 2, text="LEGENDEN INSEL", fill="#05101E",
                          font=("Georgia", size, "bold"))
-        self.create_text(w / 2, h * 0.13, text="LEGENDEN INSEL", fill=GOLD, font=("Georgia", size, "bold"))
+        self.create_text(w / 2, h * 0.09, text="LEGENDEN INSEL", fill="#FFFFFF", font=("Georgia", size, "bold"))
         sub = (f"Willkommen zurueck, {self.player_name}" if self.player_name
                else "Dein Weg zur Legende beginnt auf der Insel")
-        self.create_text(w / 2, h * 0.13 + size * 1.3, text=sub,
-                         fill=AQUA, font=("Georgia", 12, "italic"))
+        self.create_text(w / 2 + 1, h * 0.09 + size * 1.3 + 1, text=sub, fill="#05101E", font=("Georgia", 12, "italic"))
+        self.create_text(w / 2, h * 0.09 + size * 1.3, text=sub, fill="#FFFFFF", font=("Georgia", 12, "italic"))
 
 
 class App(ctk.CTk):

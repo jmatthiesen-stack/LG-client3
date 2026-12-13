@@ -83,6 +83,7 @@ public class CosmeticsModule extends LogicModule {
             model("hat_straw", "Strohhut", "Bereit fuer das Abenteuer.", 0xFFE8C878, "head"),
             model("hat_viking", "Wikingerhelm", "Mit zwei maechtigen Hoernern.", 0xFF969AA0, "head"),
             model("hat_cowboy", "Cowboyhut", "Yeehaw!", 0xFF8C5A32, "head"),
+            model("hat_pirate", "Piratenhut", "Arrr! Mit Totenkopf.", 0xFF1C1C24, "head"),
             model("horns_devil", "Teufelshoerner", "Kleine rote Hoerner.", 0xFFC81E28, "head"),
             model("bunny_ears", "Hasenohren", "Lange, flauschige Ohren.", 0xFFFAF5F5, "head"),
             model("antlers", "Geweih", "Wie ein stolzer Hirsch.", 0xFF966432, "head"),

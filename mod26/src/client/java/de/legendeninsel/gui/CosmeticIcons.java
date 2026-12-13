@@ -67,7 +67,7 @@ public final class CosmeticIcons {
                 "cape_rainbow", "cape_lava", "cape_sakura", "cape_ice", "cape_royal"}) put(id, cape);
         for (String id : new String[] {"band_red", "band_blue", "band_gold", "band_pink", "band_ninja",
                 "band_rainbow", "band_flame"}) put(id, band);
-        for (String id : new String[] {"hat_top", "hat_straw", "hat_viking", "hat_cowboy", "bunny_ears",
+        for (String id : new String[] {"hat_top", "hat_straw", "hat_viking", "hat_cowboy", "hat_pirate", "bunny_ears",
                 "antlers"}) put(id, hat);
         put("hat_wizard", wizard);
         put("hat_santa", wizard);

@@ -164,6 +164,10 @@ public final class CosmeticModels {
         MODELS.put("hat_cowboy", headModel("hat_cowboy", 1, cubes(new float[][] {
                 {-7f, -8.4f, -5.5f, 14f, 0.8f, 11f}, {-4f, -11.4f, -4f, 8f, 3.2f, 8f},
                 {-7.6f, -9.2f, -5.5f, 1f, 1f, 11f}, {6.6f, -9.2f, -5.5f, 1f, 1f, 11f}})));
+        MODELS.put("hat_pirate", headModel("hat_pirate", 1, cubes(new float[][] {
+                {-4.6f, -9.4f, -4.6f, 9.2f, 1.6f, 9.2f}, {-3.8f, -11.6f, -3.8f, 7.6f, 2.4f, 7.6f},
+                {-7f, -10.4f, -2f, 14f, 2f, 4f}, {-2f, -10.4f, -6.8f, 4f, 1.8f, 2.4f},
+                {-1.2f, -11.4f, -4.9f, 2.4f, 2f, 0.6f}})));
         MODELS.put("horns_devil", headModel("horns_devil", 1, cubes(new float[][] {
                 {-4.2f, -9f, -1.5f, 1.6f, 1.6f, 1.6f}, {-4.6f, -10.6f, -1.3f, 1.2f, 1.8f, 1.2f}, {-4.2f, -12f, -1.1f, 0.9f, 1.6f, 0.9f},
                 {2.6f, -9f, -1.5f, 1.6f, 1.6f, 1.6f}, {3.4f, -10.6f, -1.3f, 1.2f, 1.8f, 1.2f}, {3.3f, -12f, -1.1f, 0.9f, 1.6f, 0.9f}})));

@@ -250,6 +250,7 @@ def main():
     write("hat_straw", solid((232, 200, 120, 255), (200, 60, 50, 255), "stripe", seed=34))
     write("hat_viking", solid((150, 150, 160, 255), (240, 230, 200, 255), "dots", seed=35))
     write("hat_cowboy", solid((140, 90, 50, 255), (90, 55, 30, 255), "stripe", seed=36))
+    write("hat_pirate", solid((28, 28, 36, 255), (235, 235, 225, 255), "dots", seed=43))
     write("horns_devil", solid((200, 30, 40, 255), (255, 90, 90, 255), "stripe", seed=37))
     write("bunny_ears", solid((250, 245, 245, 255), (255, 170, 190, 255), "dots", seed=38))
     write("antlers", solid((150, 100, 60, 255), (110, 70, 40, 255), "stripe", seed=39))
