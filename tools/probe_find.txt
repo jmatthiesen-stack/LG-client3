@@ -1,2 +1,0 @@
-texture/[A-Za-z]*Texture[A-Za-z]*\.class$
-NativeImage\.class

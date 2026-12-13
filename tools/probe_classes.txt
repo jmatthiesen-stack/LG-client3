@@ -1,4 +1,2 @@
-net.minecraft.client.renderer.texture.DynamicTexture
-net.minecraft.client.renderer.texture.TextureManager
-com.mojang.blaze3d.platform.NativeImage
-net.minecraft.client.renderer.texture.AbstractTexture
+net.minecraft.client.MouseHandler
+net.minecraft.client.model.HumanoidModel
