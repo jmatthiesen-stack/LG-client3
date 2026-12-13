@@ -1,6 +1,6 @@
-net/fabricmc/fabric/api/client/rendering/v1/hud/[A-Za-z]+\.class$
-net/fabricmc/fabric/api/client/event/lifecycle/v1/[A-Za-z]+\.class$
-net/minecraft/client/model/geom/[A-Za-z]+\.class$
-net/minecraft/client/model/geom/builders/[A-Za-z]+\.class$
-net/minecraft/client/renderer/rendertype/[A-Za-z]*\.class$
-net/minecraft/client/renderer/entity/state/[A-Za-z]*Living[A-Za-z]*\.class$
+DynamicTexture
+TextureManager
+NativeImage\.class
+AbstractTexture
+ObjectSelectionList
+AbstractSelectionList
