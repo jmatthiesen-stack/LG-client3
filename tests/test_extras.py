@@ -255,3 +255,24 @@ class KitTests(unittest.TestCase):
             self.assertTrue(set(kit["hotkeys"]) <= opt_keys, key)
             for v in kit["hotkeys"].values():
                 self.assertIsNotNone(kits.key_to_option(v), key)
+
+
+class LookTests(unittest.TestCase):
+    def test_badge_is_rounded_with_transparent_corners(self):
+        import logo
+        b = logo.badge(112)
+        self.assertEqual(b.mode, "RGBA")
+        self.assertEqual(b.getpixel((0, 0))[3], 0)
+        self.assertGreater(b.getpixel((b.width // 2, b.height // 2))[3], 200)
+
+    def test_hex_validation_and_themes(self):
+        import theme
+        self.assertTrue(theme._valid_hex("#12aBef"))
+        self.assertFalse(theme._valid_hex("red"))
+        for key, t in theme.THEMES.items():
+            for need in ("BG", "PANEL", "AQUA", "GOLD", "SKY_TOP", "TREE"):
+                self.assertIn(need, t, key)
+
+    def test_head_file_rejects_bad_names(self):
+        self.assertIsNone(be.head_file("../evil"))
+        self.assertIsNone(be.head_file(""))

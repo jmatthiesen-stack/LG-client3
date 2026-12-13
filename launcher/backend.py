@@ -267,6 +267,8 @@ class Config:
     profiles: list = field(default_factory=list)  # siehe new_profile()
     active_profile: str = "default"
     animations: bool = True                       # animierte Startszene / Skin-Drehung (aus = spart CPU)
+    accent: str = ""                              # eigene Hauptfarbe (#RRGGBB) - leer = Farbschema
+    accent2: str = ""                             # eigene Zweitfarbe (Titel, Hervorhebung)
     mascot_visible: bool = True                   # kleiner Buddy im Launcher
     mod_check_hours: int = 24                     # Mod-Updates nur alle N Stunden pruefen (0 = immer) - spart Daten
     minimize_on_launch: bool = False              # Launcher beim Spielstart verkleinern
@@ -320,7 +322,7 @@ class Config:
 
     _KEYS = ("client_id", "account", "friends", "discord_app_id", "discord_invite", "discord_presence",
              "skins", "theme", "profiles", "active_profile", "animations", "mod_check_hours",
-             "minimize_on_launch", "java_args", "mascot_visible")
+             "minimize_on_launch", "java_args", "mascot_visible", "accent", "accent2")
 
     @classmethod
     def load(cls) -> "Config":
@@ -1154,3 +1156,34 @@ def open_report(kind: str, detail: str, log_text: str = "") -> str:
     except Exception:  # noqa: BLE001
         pass
     return url
+
+
+# --------------------------------------------------------------------------- Kopfbilder / Neustart
+def head_file(name: str, size: int = 40) -> Path | None:
+    """Minecraft-Kopf eines Spielers (zwischengespeichert). None, wenn nicht ladbar."""
+    if not re.fullmatch(r"[A-Za-z0-9_]{1,16}", name or ""):
+        return None
+    folder = data_dir() / "heads"
+    folder.mkdir(exist_ok=True)
+    target = folder / f"{name.lower()}.png"
+    if target.exists() and time.time() - target.stat().st_mtime < 7 * 86400:
+        return target
+    try:
+        r = requests.get(f"https://mc-heads.net/avatar/{name}/{size}", headers=HEADERS, timeout=10)
+        r.raise_for_status()
+        if r.content.startswith(b"\x89PNG"):
+            target.write_bytes(r.content)
+    except requests.RequestException:
+        pass
+    return target if target.exists() else None
+
+
+def restart_launcher() -> None:
+    """Startet den Launcher neu (fuer Farbaenderungen). Der Aufrufer beendet danach das alte Fenster."""
+    env = _clean_env()
+    if getattr(sys, "frozen", False):
+        cmd = [sys.executable]
+    else:
+        cmd = [sys.executable, str(Path(__file__).resolve().parent / "main.py")]
+    subprocess.Popen(cmd, env=env, close_fds=True,
+                     creationflags=getattr(subprocess, "DETACHED_PROCESS", 0))

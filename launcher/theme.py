@@ -13,7 +13,34 @@ THEMES = {
              "AQUA": "#7DF0A8", "GOLD": "#E8C15A", "CREAM": "#F1F4E8", "CORAL": "#FF6B5A", "MUTED": "#8FB3A0",
              "SKY_TOP": "#06140E", "SKY_BOTTOM": "#14452F", "SEA_TOP": "#13573E", "SEA_BOTTOM": "#06201A",
              "ROCK": "#4A4A3A", "GRASS": "#3FAF5A", "TREE": "#1F7A3A"},
+    "lava": {"name": "Lava", "BG": "#1A0B0B", "PANEL": "#2A1212", "PANEL_HI": "#431B1B", "HOVER": "#612727",
+             "AQUA": "#FF7A3D", "GOLD": "#FFD166", "CREAM": "#FFF1E8", "CORAL": "#FF4D5E", "MUTED": "#C79A90",
+             "SKY_TOP": "#140505", "SKY_BOTTOM": "#6B1F12", "SEA_TOP": "#7A2A12", "SEA_BOTTOM": "#240A06",
+             "ROCK": "#5A3A32", "GRASS": "#B5472A", "TREE": "#7A2A18"},
+    "eis": {"name": "Eis", "BG": "#0B1822", "PANEL": "#132A3A", "PANEL_HI": "#1D4259", "HOVER": "#2A5E7E",
+            "AQUA": "#8FE3FF", "GOLD": "#E6F4FF", "CREAM": "#F2FAFF", "CORAL": "#FF6B8A", "MUTED": "#8FB0C4",
+            "SKY_TOP": "#08131C", "SKY_BOTTOM": "#1F5F80", "SEA_TOP": "#2A7DA0", "SEA_BOTTOM": "#0A2433",
+            "ROCK": "#4A6375", "GRASS": "#6BB8D6", "TREE": "#3C8DB0"},
+    "mitternacht": {"name": "Mitternacht (dunkel)", "BG": "#05070B", "PANEL": "#0D1117", "PANEL_HI": "#161C26",
+                    "HOVER": "#222B3A", "AQUA": "#58A6FF", "GOLD": "#F2CC60", "CREAM": "#E6EDF3",
+                    "CORAL": "#FF7B72", "MUTED": "#7D8590", "SKY_TOP": "#020305", "SKY_BOTTOM": "#0D1B2E",
+                    "SEA_TOP": "#0F2A44", "SEA_BOTTOM": "#03070C", "ROCK": "#30363D", "GRASS": "#2EA043",
+                    "TREE": "#196C2E"},
 }
+
+
+def _valid_hex(v) -> bool:
+    import re
+    return isinstance(v, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", v) is not None
+
+
+def _config() -> dict:
+    try:
+        import json
+        from backend import data_dir
+        return json.loads((data_dir() / "config.json").read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        return {}
 
 
 def _selected() -> str:
@@ -27,7 +54,12 @@ def _selected() -> str:
         return "insel"
 
 
-_T = THEMES[_selected()]
+_T = dict(THEMES[_selected()])
+_cfg = _config()
+if _valid_hex(_cfg.get("accent")):       # eigene Akzentfarben ueberschreiben das Farbschema
+    _T["AQUA"] = _cfg["accent"]
+if _valid_hex(_cfg.get("accent2")):
+    _T["GOLD"] = _cfg["accent2"]
 BG, PANEL, PANEL_HI, HOVER = _T["BG"], _T["PANEL"], _T["PANEL_HI"], _T["HOVER"]
 AQUA, GOLD, CREAM, CORAL, MUTED = _T["AQUA"], _T["GOLD"], _T["CREAM"], _T["CORAL"], _T["MUTED"]
 SKY_TOP, SKY_BOTTOM, SEA_TOP, SEA_BOTTOM = _T["SKY_TOP"], _T["SKY_BOTTOM"], _T["SEA_TOP"], _T["SEA_BOTTOM"]

@@ -42,7 +42,8 @@ class UpdateSplash(ctk.CTk):
 
         self.canvas = tk.Canvas(self, width=W, height=150, bg=BG, highlightthickness=0)
         self.canvas.pack(pady=(14, 0))
-        self._logo = ctk.CTkImage(light_image=logo_mod.logo(96), dark_image=logo_mod.logo(96), size=(96, 96))
+        _b = logo_mod.badge(112)
+        self._logo = ctk.CTkImage(light_image=_b, dark_image=_b, size=(126, 126))
         self.logo_label = ctk.CTkLabel(self, image=self._logo, text="", fg_color="transparent")
         self.logo_label.place(x=W // 2, y=70, anchor="center")
         ctk.CTkLabel(self, text="LEGENDEN INSEL", font=("Segoe UI", 20, "bold"), text_color=GOLD).pack(pady=(0, 2))

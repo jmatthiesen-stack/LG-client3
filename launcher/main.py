@@ -707,21 +707,52 @@ class App(ctk.CTk):
                          text_color=MUTED, justify="left").pack(anchor="w", padx=10, pady=14)
             return
         for f in self.cfg.friends:
-            row = ctk.CTkFrame(self.fr_list, fg_color=PANEL, corner_radius=10, border_width=1,
+            row = ctk.CTkFrame(self.fr_list, fg_color=PANEL, corner_radius=12, border_width=1,
                                border_color=PANEL_HI)
-            row.pack(fill="x", padx=6, pady=3)
-            ctk.CTkLabel(row, text=f["mc"], font=("Segoe UI", 14, "bold"), text_color=CREAM,
-                         width=150, anchor="w").pack(side="left", padx=(14, 6), pady=10)
-            ctk.CTkLabel(row, text=f.get("note", ""), text_color=MUTED, anchor="w").pack(
-                side="left", padx=6, fill="x", expand=True)
-            ctk.CTkButton(row, text="X", width=34, fg_color=PANEL_HI, hover_color=CORAL,
-                          command=lambda n=f["mc"]: self._del_friend(n)).pack(side="right", padx=(4, 10))
-            ctk.CTkButton(row, text="Name kopieren", width=110, fg_color=PANEL_HI, hover_color=HOVER,
+            row.pack(fill="x", padx=6, pady=4)
+            head = ctk.CTkLabel(row, text="\u263a", width=44, height=44, corner_radius=8, fg_color=PANEL_HI,
+                                text_color=CREAM, font=("Segoe UI", 20))
+            head.pack(side="left", padx=(12, 10), pady=10)
+            threading.Thread(target=self._friend_head, args=(head, f["mc"]), daemon=True).start()
+            col = ctk.CTkFrame(row, fg_color="transparent")
+            col.pack(side="left", fill="x", expand=True)
+            ctk.CTkLabel(col, text=f["mc"], font=("Segoe UI", 15, "bold"), text_color=CREAM, anchor="w").pack(
+                fill="x")
+            ctk.CTkLabel(col, text=f.get("note") or ("Discord verknuepft" if f.get("discord_id")
+                                                    else "Keine Discord-ID - Chat/Anruf nicht moeglich"),
+                         text_color=MUTED, anchor="w", font=("Segoe UI", 11)).pack(fill="x")
+            ctk.CTkButton(row, text="\u2715", width=34, fg_color=PANEL_HI, hover_color=CORAL,
+                          command=lambda n=f["mc"]: self._del_friend(n)).pack(side="right", padx=(4, 12))
+            ctk.CTkButton(row, text="Name", width=60, fg_color=PANEL_HI, hover_color=HOVER,
                           command=lambda n=f["mc"]: self._copy(n)).pack(side="right", padx=4)
             if f.get("discord_id"):
-                ctk.CTkButton(row, text="In Discord oeffnen", width=140, fg_color="#5865F2",
-                              hover_color="#7983F5", command=lambda i=f["discord_id"]: self._open_dc(i)).pack(
-                    side="right", padx=4)
+                ctk.CTkButton(row, text="Anrufen", width=90, fg_color="#3BA55D", hover_color="#57C77A",
+                              command=lambda i=f["discord_id"]: self._call_friend(i)).pack(side="right", padx=4)
+                ctk.CTkButton(row, text="Chat", width=80, fg_color="#5865F2", hover_color="#7983F5",
+                              command=lambda i=f["discord_id"]: self._open_dc(i)).pack(side="right", padx=4)
+
+    def _friend_head(self, label, name):
+        path = be.head_file(name)
+        if not path:
+            return
+
+        def apply():
+            try:
+                im = Image.open(path)
+                im.load()
+                ci = ctk.CTkImage(light_image=im, dark_image=im, size=(44, 44))
+                label._ci = ci
+                label.configure(image=ci, text="")
+            except Exception:  # noqa: BLE001
+                pass
+
+        self.ui(apply)
+
+    def _call_friend(self, discord_id):
+        """Discord hat keinen Direkt-Anruf per Link: wir oeffnen das Profil, dort ist der Anruf-Knopf."""
+        self._open_dc(discord_id)
+        self.fr_msg.configure(text="Discord geoeffnet: oben rechts auf das Telefon-Symbol klicken, um anzurufen.",
+                              text_color=AQUA)
 
     def _add_friend(self):
         try:
@@ -1052,69 +1083,162 @@ class App(ctk.CTk):
             self.ui(show)
         threading.Thread(target=work, daemon=True).start()
 
+    def _section(self, parent, title, hint=""):
+        """Karte mit Titel fuer eine Gruppe von Einstellungen."""
+        card = ctk.CTkFrame(parent, fg_color=PANEL, corner_radius=14, border_width=1, border_color=PANEL_HI)
+        card.pack(fill="x", padx=24, pady=8)
+        ctk.CTkLabel(card, text=title, text_color=GOLD, font=("Georgia", 18, "bold")).pack(
+            anchor="w", padx=20, pady=(14, 0))
+        if hint:
+            ctk.CTkLabel(card, text=hint, text_color=MUTED, wraplength=640, justify="left", anchor="w").pack(
+                anchor="w", padx=20, pady=(0, 4))
+        inner = ctk.CTkFrame(card, fg_color="transparent")
+        inner.pack(fill="x", padx=20, pady=(6, 14))
+        return inner
+
+    def _label(self, parent, text):
+        ctk.CTkLabel(parent, text=text, text_color=CREAM, font=("Segoe UI", 14, "bold")).pack(
+            anchor="w", pady=(8, 0))
+
     def _build_settings(self):
         outer = self._page("settings")
         p = ctk.CTkScrollableFrame(outer, fg_color=BG)
         p.pack(fill="both", expand=True)
         ctk.CTkLabel(p, text="Einstellungen", font=("Georgia", 26, "bold"), text_color=GOLD).pack(
-            anchor="w", padx=28, pady=(24, 14))
-        ctk.CTkLabel(p, text="STARTER & LEISTUNG", text_color=AQUA, font=("Segoe UI", 12, "bold")).pack(
-            anchor="w", padx=28, pady=(0, 6))
+            anchor="w", padx=28, pady=(24, 6))
+
+        # ---- Aussehen
+        s = self._section(p, "Aussehen", "Farbschema und eigene Farben. Aenderungen gelten nach einem Neustart "
+                                         "des Launchers (Knopf unten).")
+        self._label(s, "Farbschema")
+        names = {v["name"]: k for k, v in THEMES.items()}
+        self.theme_menu = ctk.CTkOptionMenu(s, values=list(names), width=260, fg_color=PANEL_HI,
+                                            button_color=HOVER, command=lambda n: self._set_theme(names[n]))
+        self.theme_menu.set(THEMES.get(self.cfg.theme, THEMES["insel"])["name"])
+        self.theme_menu.pack(anchor="w", pady=(4, 6))
+        self._label(s, "Eigene Farben (optional)")
+        crow = ctk.CTkFrame(s, fg_color="transparent")
+        crow.pack(anchor="w", pady=(4, 2))
+        self.accent_entry = ctk.CTkEntry(crow, width=110, placeholder_text="#2DE2E6", fg_color=BG,
+                                         border_color=PANEL_HI)
+        self.accent_entry.insert(0, self.cfg.accent)
+        self.accent_entry.pack(side="left", padx=(0, 6))
+        ctk.CTkButton(crow, text="Hauptfarbe waehlen", width=150, fg_color=PANEL_HI, hover_color=HOVER,
+                      command=lambda: self._pick_color(self.accent_entry)).pack(side="left", padx=(0, 18))
+        self.accent2_entry = ctk.CTkEntry(crow, width=110, placeholder_text="#F2B84B", fg_color=BG,
+                                          border_color=PANEL_HI)
+        self.accent2_entry.insert(0, self.cfg.accent2)
+        self.accent2_entry.pack(side="left", padx=(0, 6))
+        ctk.CTkButton(crow, text="Zweitfarbe waehlen", width=150, fg_color=PANEL_HI, hover_color=HOVER,
+                      command=lambda: self._pick_color(self.accent2_entry)).pack(side="left")
+        brow = ctk.CTkFrame(s, fg_color="transparent")
+        brow.pack(anchor="w", pady=(8, 0))
+        ctk.CTkButton(brow, text="Farben speichern", width=150, fg_color=AQUA, text_color=BG, hover_color=CREAM,
+                      command=self._save_colors).pack(side="left", padx=(0, 8))
+        ctk.CTkButton(brow, text="Farben zuruecksetzen", width=160, fg_color=PANEL_HI, hover_color=HOVER,
+                      command=self._reset_colors).pack(side="left", padx=(0, 8))
+        ctk.CTkButton(brow, text="Launcher neu starten", width=170, fg_color=GOLD, text_color=BG,
+                      hover_color=CREAM, command=self._restart).pack(side="left")
         self.var_anim = ctk.BooleanVar(value=self.cfg.animations)
+        ctk.CTkSwitch(s, text="Animationen im Launcher (aus = spart Prozessorleistung)", variable=self.var_anim,
+                      progress_color=AQUA, text_color=CREAM, command=self._save_cid).pack(anchor="w", pady=(12, 4))
+        self.mascot_var = ctk.BooleanVar(value=self.cfg.mascot_visible)
+        ctk.CTkSwitch(s, text="Kleinen Buddy anzeigen (Rechtsklick auf ihn blendet ihn aus)",
+                      variable=self.mascot_var, progress_color=AQUA, text_color=CREAM,
+                      command=self._toggle_mascot).pack(anchor="w", pady=4)
+
+        # ---- Spiel & Leistung
+        s = self._section(p, "Spiel & Leistung")
         self.var_check = ctk.BooleanVar(value=self.cfg.mod_check_hours > 0)
         self.var_min = ctk.BooleanVar(value=self.cfg.minimize_on_launch)
-        for text, var in (("Animationen im Launcher (aus = spart Prozessorleistung, gilt nach Neustart)", self.var_anim),
-                          ("Mod-Updates nur alle 24 Stunden pruefen (spart Daten und Startzeit)", self.var_check),
+        for text, var in (("Mod-Updates nur alle 24 Stunden pruefen (spart Daten und Startzeit)", self.var_check),
                           ("Launcher beim Spielstart verkleinern", self.var_min)):
-            ctk.CTkSwitch(p, text=text, variable=var, progress_color=AQUA, text_color=CREAM,
-                          command=self._save_cid).pack(anchor="w", padx=28, pady=4)
-        ctk.CTkLabel(p, text="Zusaetzliche Java-Argumente (nur Fortgeschrittene)", text_color=CREAM,
-                     font=("Segoe UI", 14, "bold")).pack(anchor="w", padx=28, pady=(14, 0))
-        self.java_entry = ctk.CTkEntry(p, width=460, fg_color=PANEL, border_color=PANEL_HI,
+            ctk.CTkSwitch(s, text=text, variable=var, progress_color=AQUA, text_color=CREAM,
+                          command=self._save_cid).pack(anchor="w", pady=4)
+        self._label(s, "Zusaetzliche Java-Argumente (nur Fortgeschrittene)")
+        self.java_entry = ctk.CTkEntry(s, width=460, fg_color=BG, border_color=PANEL_HI,
                                        placeholder_text="z. B. -XX:+UseZGC")
         self.java_entry.insert(0, self.cfg.java_args)
-        self.java_entry.pack(anchor="w", padx=28, pady=(4, 22))
-        ctk.CTkLabel(p, text="Farbschema (nach Neustart)", text_color=CREAM, font=("Segoe UI", 14, "bold")).pack(
-            anchor="w", padx=28)
-        names = {v["name"]: k for k, v in THEMES.items()}
-        self.theme_menu = ctk.CTkOptionMenu(p, values=list(names), fg_color=PANEL_HI, button_color=HOVER,
-                                            command=lambda n: self._set_theme(names[n]))
-        self.theme_menu.set(THEMES.get(self.cfg.theme, THEMES["insel"])["name"])
-        self.theme_menu.pack(anchor="w", padx=28, pady=(4, 22))
-        ctk.CTkLabel(p, text="Eigene Azure Client-ID (optional, nur Entwickler)",
-                     text_color=CREAM, font=("Segoe UI", 14, "bold")).pack(anchor="w", padx=28)
-        self.cid = ctk.CTkEntry(p, width=460, fg_color=PANEL, border_color=PANEL_HI)
-        self.cid.insert(0, self.cfg.client_id)
-        self.cid.pack(anchor="w", padx=28, pady=(4, 6))
-        ctk.CTkButton(p, text="Speichern", width=180, fg_color=PANEL_HI, hover_color=HOVER,
-                      command=self._save_cid).pack(anchor="w", padx=28, pady=(0, 22))
-        ctk.CTkLabel(p, text="Eigene Discord Anwendungs-ID (optional, nur Entwickler)", text_color=CREAM,
-                     font=("Segoe UI", 14, "bold")).pack(anchor="w", padx=28)
-        self.dc_id = ctk.CTkEntry(p, width=460, fg_color=PANEL, border_color=PANEL_HI)
-        self.dc_id.insert(0, self.cfg.discord_app_id)
-        self.dc_id.pack(anchor="w", padx=28, pady=(4, 6))
-        ctk.CTkLabel(p, text="Eigener Discord-Einladungslink (optional)", text_color=CREAM,
-                     font=("Segoe UI", 14, "bold")).pack(anchor="w", padx=28)
-        self.dc_inv = ctk.CTkEntry(p, width=460, fg_color=PANEL, border_color=PANEL_HI)
-        self.dc_inv.insert(0, self.cfg.discord_invite)
-        self.dc_inv.pack(anchor="w", padx=28, pady=(4, 6))
+        self.java_entry.pack(anchor="w", pady=(4, 6))
+        ctk.CTkButton(s, text="Speichern", width=140, fg_color=PANEL_HI, hover_color=HOVER,
+                      command=self._save_cid).pack(anchor="w", pady=(2, 0))
+
+        # ---- Discord
+        s = self._section(p, "Discord", "Fuer Freunde, Status und den Server-Beitritt.")
         self.dc_sw_var = ctk.BooleanVar(value=self.cfg.discord_presence)
-        ctk.CTkSwitch(p, text="Status \"Spielt Legenden Insel\" in Discord zeigen", variable=self.dc_sw_var,
-                      progress_color=AQUA, text_color=CREAM, command=self._save_cid).pack(
-            anchor="w", padx=28, pady=(6, 10))
-        self.mascot_var = ctk.BooleanVar(value=self.cfg.mascot_visible)
-        ctk.CTkSwitch(p, text="Kleinen Buddy anzeigen (Rechtsklick auf ihn blendet ihn aus)",
-                      variable=self.mascot_var, progress_color=AQUA, text_color=CREAM,
-                      command=self._toggle_mascot).pack(anchor="w", padx=28, pady=(0, 10))
-        ctk.CTkButton(p, text="Spielordner oeffnen", width=180, fg_color=PANEL_HI, hover_color=HOVER,
-                      command=self._open_folder).pack(anchor="w", padx=28)
-        ctk.CTkButton(p, text="Protokoll oeffnen", width=180, fg_color=PANEL_HI, hover_color=HOVER,
-                      command=self._open_log).pack(anchor="w", padx=28, pady=(10, 0))
-        ctk.CTkButton(p, text="Fehler melden (mit Protokoll)", width=220, fg_color=AQUA, text_color=BG,
+        ctk.CTkSwitch(s, text="Status \"Spielt Legenden Insel\" in Discord zeigen", variable=self.dc_sw_var,
+                      progress_color=AQUA, text_color=CREAM, command=self._save_cid).pack(anchor="w", pady=4)
+        self._label(s, "Eigener Discord-Einladungslink (optional)")
+        self.dc_inv = ctk.CTkEntry(s, width=460, fg_color=BG, border_color=PANEL_HI)
+        self.dc_inv.insert(0, self.cfg.discord_invite)
+        self.dc_inv.pack(anchor="w", pady=(4, 6))
+
+        # ---- Entwickler
+        s = self._section(p, "Entwickler (nur Fortgeschrittene)")
+        self._label(s, "Eigene Azure Client-ID")
+        self.cid = ctk.CTkEntry(s, width=460, fg_color=BG, border_color=PANEL_HI)
+        self.cid.insert(0, self.cfg.client_id)
+        self.cid.pack(anchor="w", pady=(4, 6))
+        self._label(s, "Eigene Discord Anwendungs-ID")
+        self.dc_id = ctk.CTkEntry(s, width=460, fg_color=BG, border_color=PANEL_HI)
+        self.dc_id.insert(0, self.cfg.discord_app_id)
+        self.dc_id.pack(anchor="w", pady=(4, 6))
+        ctk.CTkButton(s, text="Speichern", width=140, fg_color=PANEL_HI, hover_color=HOVER,
+                      command=self._save_cid).pack(anchor="w", pady=(2, 0))
+
+        # ---- Hilfe
+        s = self._section(p, "Hilfe & Dateien")
+        hr = ctk.CTkFrame(s, fg_color="transparent")
+        hr.pack(anchor="w")
+        ctk.CTkButton(hr, text="Spielordner oeffnen", width=170, fg_color=PANEL_HI, hover_color=HOVER,
+                      command=self._open_folder).pack(side="left", padx=(0, 8))
+        ctk.CTkButton(hr, text="Protokoll oeffnen", width=170, fg_color=PANEL_HI, hover_color=HOVER,
+                      command=self._open_log).pack(side="left", padx=(0, 8))
+        ctk.CTkButton(hr, text="Fehler melden (mit Protokoll)", width=220, fg_color=AQUA, text_color=BG,
                       hover_color=CREAM,
                       command=lambda: self._report_error("Fehler gemeldet (Spiel/Launcher)",
-                                                         "Vom Nutzer manuell gemeldet")).pack(
-            anchor="w", padx=28, pady=(10, 0))
+                                                         "Vom Nutzer manuell gemeldet")).pack(side="left")
+
+    def _pick_color(self, entry):
+        try:
+            from tkinter import colorchooser
+            rgb, hexval = colorchooser.askcolor(color=entry.get() or None, parent=self)
+        except Exception:  # noqa: BLE001
+            return
+        if hexval:
+            entry.delete(0, "end")
+            entry.insert(0, hexval)
+
+    def _save_colors(self):
+        import re
+        vals = []
+        for e in (self.accent_entry, self.accent2_entry):
+            v = e.get().strip()
+            if v and not re.fullmatch(r"#[0-9a-fA-F]{6}", v):
+                self.set_status("Farben bitte als #RRGGBB eintragen, z. B. #2DE2E6.", CORAL)
+                return
+            vals.append(v)
+        self.cfg.accent, self.cfg.accent2 = vals
+        self.cfg.save()
+        self.set_status("Farben gespeichert - mit 'Launcher neu starten' ansehen.", AQUA)
+
+    def _reset_colors(self):
+        for e in (self.accent_entry, self.accent2_entry):
+            e.delete(0, "end")
+        self.cfg.accent = self.cfg.accent2 = ""
+        self.cfg.save()
+        self.set_status("Eigene Farben entfernt - gilt nach einem Neustart.", AQUA)
+
+    def _restart(self):
+        if self.busy:
+            self.set_status("Waehrend des Spielstarts ist ein Neustart nicht moeglich.", CORAL)
+            return
+        try:
+            be.restart_launcher()
+        except Exception as e:  # noqa: BLE001
+            self.set_status(f"Neustart nicht moeglich: {e}", CORAL)
+            return
+        self.after(200, self.destroy)
 
     # ------------------------------------------------------------- Aktionen
     def show(self, key: str):
