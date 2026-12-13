@@ -13,6 +13,10 @@ THEMES = {
              "AQUA": "#7DF0A8", "GOLD": "#E8C15A", "CREAM": "#F1F4E8", "CORAL": "#FF6B5A", "MUTED": "#8FB3A0",
              "SKY_TOP": "#06140E", "SKY_BOTTOM": "#14452F", "SEA_TOP": "#13573E", "SEA_BOTTOM": "#06201A",
              "ROCK": "#4A4A3A", "GRASS": "#3FAF5A", "TREE": "#1F7A3A"},
+    "modern": {"name": "Modern (neu)", "BG": "#0D0E13", "PANEL": "#14161E", "PANEL_HI": "#1E212D", "HOVER": "#2C3042",
+               "AQUA": "#8B7CFF", "GOLD": "#FFB84D", "CREAM": "#F1F2F8", "CORAL": "#FF5C7A", "MUTED": "#8A8FA6",
+               "SKY_TOP": "#08090D", "SKY_BOTTOM": "#1D1B3A", "SEA_TOP": "#2A2760", "SEA_BOTTOM": "#0B0B1A",
+               "ROCK": "#3A3C52", "GRASS": "#5B4FD6", "TREE": "#3E3499"},
     "lava": {"name": "Lava", "BG": "#1A0B0B", "PANEL": "#2A1212", "PANEL_HI": "#431B1B", "HOVER": "#612727",
              "AQUA": "#FF7A3D", "GOLD": "#FFD166", "CREAM": "#FFF1E8", "CORAL": "#FF4D5E", "MUTED": "#C79A90",
              "SKY_TOP": "#140505", "SKY_BOTTOM": "#6B1F12", "SEA_TOP": "#7A2A12", "SEA_BOTTOM": "#240A06",
@@ -48,10 +52,13 @@ def _selected() -> str:
     try:
         import json
         from backend import data_dir
-        key = json.loads((data_dir() / "config.json").read_text(encoding="utf-8")).get("theme", "insel")
-        return key if key in THEMES else "insel"
+        raw = json.loads((data_dir() / "config.json").read_text(encoding="utf-8"))
+        key = raw.get("theme", "insel")
+        if raw.get("design", 1) < 2 and key == "insel":   # einmalige Umstellung auf das neue Design
+            key = "modern"
+        return key if key in THEMES else "modern"
     except Exception:  # noqa: BLE001
-        return "insel"
+        return "modern"
 
 
 _T = dict(THEMES[_selected()])

@@ -369,3 +369,15 @@ class ShareAndServerTests(unittest.TestCase):
             self.assertEqual(p.call_args.args[0][-2:], ["--quickPlayMultiplayer", "legendeninsel.net"])
             be.launch(cfg, {"name": "n", "id": "i", "access_token": "t"}, "v", "java", join="bad host;rm")
             self.assertEqual(p.call_args.args[0], ["java"])
+
+
+class DesignMigrationTests(unittest.TestCase):
+    def test_old_config_switches_to_modern_once(self):
+        with tempfile.TemporaryDirectory() as td, mock.patch.object(be, "data_dir", return_value=Path(td)):
+            (Path(td) / "config.json").write_text('{"theme": "insel"}')
+            cfg = be.Config.load()
+            self.assertEqual((cfg.theme, cfg.design), ("modern", 2))
+            (Path(td) / "config.json").write_text('{"theme": "insel", "design": 2}')
+            self.assertEqual(be.Config.load().theme, "insel")
+            (Path(td) / "config.json").write_text('{"theme": "eis"}')
+            self.assertEqual(be.Config.load().theme, "eis")

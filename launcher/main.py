@@ -213,42 +213,68 @@ class App(ctk.CTk):
 
     # ------------------------------------------------------------- Aufbau
     def _build_sidebar(self):
-        bar = ctk.CTkFrame(self, width=230, corner_radius=0, fg_color=PANEL)
+        bar = ctk.CTkFrame(self, width=236, corner_radius=0, fg_color=PANEL)
         bar.grid(row=0, column=0, sticky="ns")
         bar.grid_propagate(False)
-        ctk.CTkLabel(bar, text="LEGENDEN\nINSEL", font=("Georgia", 26, "bold"), text_color=GOLD,
-                     justify="left").pack(anchor="w", padx=22, pady=(28, 26))
+        head = ctk.CTkFrame(bar, fg_color="transparent")
+        head.pack(fill="x", padx=18, pady=(22, 18))
+        try:
+            import logo as logo_mod
+            _b = logo_mod.badge(40)
+            self._side_logo = ctk.CTkImage(light_image=_b, dark_image=_b, size=(58, 58))
+            ctk.CTkLabel(head, text="", image=self._side_logo, width=58, height=58).pack(side="left")
+        except Exception:  # noqa: BLE001
+            pass
+        title = ctk.CTkFrame(head, fg_color="transparent")
+        title.pack(side="left", padx=(6, 0))
+        ctk.CTkLabel(title, text="LEGENDEN", font=("Segoe UI", 17, "bold"), text_color=CREAM, anchor="w").pack(
+            fill="x")
+        ctk.CTkLabel(title, text="INSEL", font=("Segoe UI", 17, "bold"), text_color=GOLD, anchor="w").pack(fill="x")
         self.nav_ind: dict[str, ctk.CTkFrame] = {}
-        for key, label, icon in (("play", "Spielen", "\u25b6"), ("profiles", "Profile", "\u25c6"),
-                                 ("mods", "Mods", "\u25a6"), ("friends", "Freunde", "\u2665"),
-                                 ("cosmetics", "Kosmetik", "\u2605"), ("bedrock", "Bedrock", "\u25c8"), ("settings", "Einstellungen", "\u2699")):
-            row = ctk.CTkFrame(bar, fg_color="transparent", height=44)
-            row.pack(fill="x", padx=(0, 14), pady=2)
-            ind = ctk.CTkFrame(row, width=4, height=26, corner_radius=2, fg_color="transparent")
-            ind.pack(side="left", padx=(8, 4))
-            b = ctk.CTkButton(row, text=f"{icon}   {label}", anchor="w", height=42, corner_radius=8,
-                              fg_color="transparent", hover_color=PANEL_HI, text_color=CREAM,
-                              font=("Segoe UI", 15), command=lambda k=key: self.show(k))
-            b.pack(side="left", fill="x", expand=True)
-            self.nav[key] = b
-            self.nav_ind[key] = ind
-        box = ctk.CTkFrame(bar, fg_color=BG, corner_radius=10)
-        box.pack(side="bottom", fill="x", padx=14, pady=(6, 18))
+        groups = (("SPIELEN", (("play", "Spielen", "\u25b6"), ("profiles", "Profile", "\u25c6"),
+                               ("mods", "Mods", "\u25a6"))),
+                  ("COMMUNITY", (("friends", "Freunde", "\u2665"), ("cosmetics", "Kosmetik", "\u2605"),
+                                 ("bedrock", "Bedrock", "\u25c8"))),
+                  ("LAUNCHER", (("settings", "Einstellungen", "\u2699"),)))
+        for gname, items in groups:
+            ctk.CTkLabel(bar, text=gname, font=("Segoe UI", 10, "bold"), text_color=MUTED, anchor="w").pack(
+                fill="x", padx=24, pady=(10, 2))
+            for key, label, icon in items:
+                row = ctk.CTkFrame(bar, fg_color="transparent", height=40)
+                row.pack(fill="x", padx=(10, 10), pady=1)
+                ind = ctk.CTkFrame(row, width=4, height=22, corner_radius=2, fg_color="transparent")
+                ind.pack(side="left", padx=(2, 4))
+                b = ctk.CTkButton(row, text=f"{icon}   {label}", anchor="w", height=38, corner_radius=10,
+                                  fg_color="transparent", hover_color=PANEL_HI, text_color=CREAM,
+                                  font=("Segoe UI", 14), command=lambda k=key: self.show(k))
+                b.pack(side="left", fill="x", expand=True)
+                self.nav[key] = b
+                self.nav_ind[key] = ind
+        box = ctk.CTkFrame(bar, fg_color=PANEL_HI, corner_radius=14)
+        box.pack(side="bottom", fill="x", padx=12, pady=(6, 14))
         prof = ctk.CTkFrame(bar, fg_color="transparent")
         prof.pack(side="bottom", fill="x", padx=14)
-        ctk.CTkLabel(prof, text="PROFIL", text_color=AQUA, font=("Segoe UI", 11, "bold")).pack(anchor="w", padx=4)
+        ctk.CTkLabel(prof, text="PROFIL", text_color=MUTED, font=("Segoe UI", 10, "bold")).pack(anchor="w", padx=4)
         self.prof_menu = ctk.CTkOptionMenu(prof, values=["Standard"], fg_color=PANEL_HI, button_color=HOVER,
-                                           button_hover_color=HOVER, command=self._pick_profile_name)
+                                           button_hover_color=HOVER, corner_radius=10,
+                                           command=self._pick_profile_name)
         self.prof_menu.pack(fill="x", pady=(2, 0))
-        self.acc_label = ctk.CTkLabel(box, text="", font=("Segoe UI", 14, "bold"), text_color=CREAM)
-        self.acc_label.pack(anchor="w", padx=14, pady=(12, 0))
-        self.acc_sub = ctk.CTkLabel(box, text="", font=("Segoe UI", 11), text_color=MUTED)
-        self.acc_sub.pack(anchor="w", padx=14)
-        self.acc_btn = ctk.CTkButton(box, text="", height=32, fg_color=PANEL_HI, hover_color=HOVER,
+        who = ctk.CTkFrame(box, fg_color="transparent")
+        who.pack(fill="x", padx=12, pady=(12, 0))
+        self.acc_head = ctk.CTkLabel(who, text="\u263a", width=40, height=40, corner_radius=10, fg_color=HOVER,
+                                     text_color=CREAM, font=("Segoe UI", 18))
+        self.acc_head.pack(side="left")
+        col = ctk.CTkFrame(who, fg_color="transparent")
+        col.pack(side="left", padx=(8, 0))
+        self.acc_label = ctk.CTkLabel(col, text="", font=("Segoe UI", 14, "bold"), text_color=CREAM, anchor="w")
+        self.acc_label.pack(fill="x")
+        self.acc_sub = ctk.CTkLabel(col, text="", font=("Segoe UI", 11), text_color=MUTED, anchor="w")
+        self.acc_sub.pack(fill="x")
+        self.acc_btn = ctk.CTkButton(box, text="", height=32, corner_radius=10, fg_color=BG, hover_color=HOVER,
                                      command=self.on_account)
-        self.acc_btn.pack(fill="x", padx=14, pady=(12, 6))
-        ctk.CTkLabel(box, text="Legenden Insel  |  Minecraft 26.3", font=("Segoe UI", 10),
-                     text_color=MUTED).pack(pady=(0, 10))
+        self.acc_btn.pack(fill="x", padx=12, pady=(10, 8))
+        ctk.CTkLabel(box, text=f"Build {be.current_build()}  \u00b7  Minecraft {be.MC_VERSION}",
+                     font=("Segoe UI", 10), text_color=MUTED).pack(pady=(0, 10))
 
     def _page(self, key: str) -> ctk.CTkFrame:
         f = ctk.CTkFrame(self, fg_color=BG, corner_radius=0)
@@ -262,8 +288,8 @@ class App(ctk.CTk):
         p.grid_columnconfigure(0, weight=1)
         self.hero = Hero(p, self.cfg.animations)
         self.hero.grid(row=0, column=0, sticky="nsew")
-        low = ctk.CTkFrame(p, fg_color=PANEL, corner_radius=0)
-        low.grid(row=1, column=0, sticky="ew")
+        low = ctk.CTkFrame(p, fg_color=PANEL, corner_radius=18, border_width=1, border_color=PANEL_HI)
+        low.grid(row=1, column=0, sticky="ew", padx=16, pady=(8, 16))
         low.grid_columnconfigure(0, weight=1)
         self.status = ctk.CTkLabel(low, text="Bereit.", text_color=MUTED, anchor="w")
         self.status.grid(row=0, column=0, sticky="ew", padx=20, pady=(14, 4))
@@ -273,7 +299,7 @@ class App(ctk.CTk):
         self.log = ctk.CTkTextbox(low, height=96, fg_color=BG, text_color=MUTED, font=("Consolas", 11))
         self.log.grid(row=2, column=0, sticky="ew", padx=20, pady=12)
         self.log.configure(state="disabled")
-        self.play_btn = ctk.CTkButton(low, text="INSEL BETRETEN", width=240, height=54, corner_radius=12,
+        self.play_btn = ctk.CTkButton(low, text="INSEL BETRETEN", width=240, height=58, corner_radius=16,
                                       fg_color=GOLD, hover_color="#FFD27A", text_color="#1A1204",
                                       font=("Georgia", 18, "bold"), command=self.on_play)
         self.play_btn.grid(row=0, column=1, rowspan=2, padx=22)
@@ -1690,6 +1716,9 @@ class App(ctk.CTk):
         acc = self.cfg.account
         if acc.get("name"):
             self.acc_label.configure(text=acc["name"])
+            if getattr(self, "_head_for", None) != acc["name"]:
+                self._head_for = acc["name"]
+                threading.Thread(target=self._friend_head, args=(self.acc_head, acc["name"]), daemon=True).start()
             self.acc_sub.configure(text="Offline-Testkonto" if acc.get("offline") else "Microsoft-Konto verbunden")
             self.acc_btn.configure(text="Abmelden")
         else:

@@ -262,7 +262,8 @@ class Config:
     discord_app_id: str = ""                      # Anwendungs-ID aus dem Discord Developer Portal
     discord_invite: str = ""                      # Einladungslink zum eigenen Discord-Server
     skins: list = field(default_factory=list)     # {"name", "file", "slim"}
-    theme: str = "insel"                          # Farbschema (wirkt nach Neustart)
+    theme: str = "modern"                         # Farbschema (wirkt nach Neustart)
+    design: int = 2                               # Design-Version (1 = altes Inseldesign)
     discord_presence: bool = True                 # Status "Spielt Legenden Insel" anzeigen
     profiles: list = field(default_factory=list)  # siehe new_profile()
     active_profile: str = "default"
@@ -322,7 +323,7 @@ class Config:
 
     _KEYS = ("client_id", "account", "friends", "discord_app_id", "discord_invite", "discord_presence",
              "skins", "theme", "profiles", "active_profile", "animations", "mod_check_hours",
-             "minimize_on_launch", "java_args", "mascot_visible", "accent", "accent2")
+             "minimize_on_launch", "java_args", "mascot_visible", "accent", "accent2", "design")
 
     @classmethod
     def load(cls) -> "Config":
@@ -334,6 +335,10 @@ class Config:
                 for k in cls._KEYS:
                     if k in raw:
                         setattr(cfg, k, raw[k])
+                if raw.get("design", 1) < 2:           # einmalige Umstellung auf das neue Design
+                    cfg.design = 2
+                    if raw.get("theme", "insel") == "insel":
+                        cfg.theme = "modern"
                 cfg.ensure_profiles()
                 if "profiles" not in raw:  # alte Konfiguration: RAM/Mods ins Standard-Profil uebernehmen
                     cfg.profiles[0]["ram_gb"] = int(raw.get("ram_gb", 4))
