@@ -325,7 +325,7 @@ class App(ctk.CTk):
         for n in news.NEWS[:3]:
             card = ctk.CTkFrame(self.qj, fg_color=PANEL_HI, corner_radius=10)
             card.pack(fill="x", padx=10, pady=3)
-            ctk.CTkFrame(card, width=4, fg_color=n["color"], corner_radius=2).pack(side="left", fill="y",
+            ctk.CTkFrame(card, width=4, height=1, fg_color=n["color"], corner_radius=2).pack(side="left", fill="y",
                                                                                    padx=(6, 6), pady=6)
             col = ctk.CTkFrame(card, fg_color="transparent")
             col.pack(side="left", fill="x", expand=True, pady=6)
