@@ -90,25 +90,95 @@ def _faces(size, uv, center, grow):
 _SHADE = {(0, 0, 1): 1.0, (0, 0, -1): 0.72, (-1, 0, 0): 0.84, (1, 0, 0): 0.84, (0, 1, 0): 0.95, (0, -1, 0): 0.6}
 
 
+_PIVOT = {"head": (0, 24, 0), "body": (0, 18, 0), "rleg": (-2, 12, 0), "lleg": (2, 12, 0)}
+
+
+def _pivot(name: str, slim: bool):
+    if name in _PIVOT:
+        return _PIVOT[name]
+    aw = 3 if slim else 4
+    if name == "rarm":
+        return (-4 - aw / 2, 24, 0)
+    if name == "larm":
+        return (4 + aw / 2, 24, 0)
+    return (0, 0, 0)
+
+
+def _rot3(p, pivot, ang):
+    """Drehung (Grad) um die Achsen x, y, z (in dieser Reihenfolge) um einen Drehpunkt."""
+    x, y, z = p[0] - pivot[0], p[1] - pivot[1], p[2] - pivot[2]
+    rx, ry, rz = (math.radians(a) for a in ang)
+    if rx:
+        c, s_ = math.cos(rx), math.sin(rx)
+        y, z = y * c - z * s_, y * s_ + z * c
+    if ry:
+        c, s_ = math.cos(ry), math.sin(ry)
+        x, z = x * c + z * s_, -x * s_ + z * c
+    if rz:
+        c, s_ = math.cos(rz), math.sin(rz)
+        x, y = x * c - y * s_, x * s_ + y * c
+    return x + pivot[0], y + pivot[1], z + pivot[2]
+
+
+_BOX_FACES = (  # (Normale, 4 Ecken als Index in (x0|x1, y0|y1, z0|z1))
+    ((0, 0, 1), ((0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1))),
+    ((0, 0, -1), ((1, 0, 0), (0, 0, 0), (0, 1, 0), (1, 1, 0))),
+    ((-1, 0, 0), ((0, 0, 0), (0, 0, 1), (0, 1, 1), (0, 1, 0))),
+    ((1, 0, 0), ((1, 0, 1), (1, 0, 0), (1, 1, 0), (1, 1, 1))),
+    ((0, 1, 0), ((0, 1, 1), (1, 1, 1), (1, 1, 0), (0, 1, 0))),
+    ((0, -1, 0), ((0, 0, 0), (1, 0, 0), (1, 0, 1), (0, 0, 1))),
+)
+
+
+def _box_quads(box, step: float = 2.0):
+    """Quader (x0,y0,z0,x1,y1,z1) -> [(Normale, 4 Ecken)] mit Unterteilung grosser Flaechen."""
+    x0, y0, z0, x1, y1, z1 = box
+    lo = (x0, y0, z0)
+    hi = (x1, y1, z1)
+    out = []
+    for normal, idx in _BOX_FACES:
+        pts = [tuple(hi[k] if c[k] else lo[k] for k in range(3)) for c in idx]
+        # Unterteilung entlang der beiden Kanten
+        e1 = tuple(pts[1][k] - pts[0][k] for k in range(3))
+        e2 = tuple(pts[3][k] - pts[0][k] for k in range(3))
+        n1 = max(1, int(math.ceil(math.sqrt(sum(v * v for v in e1)) / step)))
+        n2 = max(1, int(math.ceil(math.sqrt(sum(v * v for v in e2)) / step)))
+        for j in range(n2):
+            for i in range(n1):
+                cell = [tuple(pts[0][k] + e1[k] * (i + a) / n1 + e2[k] * (j + b) / n2 for k in range(3))
+                        for a, b in ((0, 0), (1, 0), (1, 1), (0, 1))]
+                out.append((normal, cell))
+    return out
+
+
 def render(skin: Image.Image, yaw: float = 25.0, pitch: float = 10.0, slim: bool = False,
            size: tuple[int, int] = (300, 420), bg: tuple[int, int, int, int] = (0, 0, 0, 0),
-           overlay: bool = True) -> Image.Image:
-    """Zeichnet den Skin. yaw/pitch in Grad (yaw 0 = von vorn)."""
+           overlay: bool = True, pose: dict | None = None, extras: list | None = None,
+           span: tuple[float, float] = (22.0, 36.0), mid: float = 16.0) -> Image.Image:
+    """Zeichnet den Skin. yaw/pitch in Grad (yaw 0 = von vorn).
+
+    pose:   {"head"|"body"|"rarm"|"larm"|"rleg"|"lleg": (rx, ry, rz) in Grad, "dy": Hoehe, "root_yaw": Grad}
+    extras: [{"boxes": [(x0,y0,z0,x1,y1,z1)], "color": (r,g,b), "parent": "head"|"body"|None,
+              "rot": (rx, ry, rz) optional, "pivot": (x, y, z) optional}]
+    """
     skin = normalize_skin(skin)
     px = skin.load()
+    pose = pose or {}
     W, H = size
-    scale = min(W / 22.0, H / 36.0)
+    scale = min(W / span[0], H / span[1])
     cy, cx = H * 0.52, W / 2
+    yaw = yaw + float(pose.get("root_yaw", 0.0))
+    dy = float(pose.get("dy", 0.0))
     ya, pa = math.radians(yaw), math.radians(pitch)
     sy, cyw, sp, cp = math.sin(ya), math.cos(ya), math.sin(pa), math.cos(pa)
 
-    def rot(p):
-        x, y, z = p[0], p[1] - 16, p[2]          # um die Koerpermitte drehen
+    def glob(p):
+        x, y, z = p[0], p[1] + dy - mid, p[2]          # um die Koerpermitte drehen
         x, z = x * cyw + z * sy, -x * sy + z * cyw
         y, z = y * cp - z * sp, y * sp + z * cp
         return x, y, z
 
-    def rot_n(n):
+    def glob_n(n):
         x, y, z = n
         x, z = x * cyw + z * sy, -x * sy + z * cyw
         y, z = y * cp - z * sp, y * sp + z * cp
@@ -116,11 +186,14 @@ def render(skin: Image.Image, yaw: float = 25.0, pitch: float = 10.0, slim: bool
 
     quads = []
     for name, dims, uv0, uv1, center, grow in _parts(slim):
+        ang = pose.get(name)
+        pv = _pivot(name, slim)
         for layer, uv, g in ((0, uv0, 0.0), (1, uv1, grow)):
             if layer and not overlay:
                 continue
             for normal, cells in _faces(dims, uv, center, g):
-                nx, ny, nz = rot_n(normal)
+                n = _rot3(normal, (0, 0, 0), ang) if ang else normal
+                nx, ny, nz = glob_n(n)
                 if nz <= 0.0:            # Rueckseite -> unsichtbar (Betrachter bei +z)
                     continue
                 shade = _SHADE[normal] * (0.75 + 0.25 * nz)
@@ -128,9 +201,38 @@ def render(skin: Image.Image, yaw: float = 25.0, pitch: float = 10.0, slim: bool
                     r, gg, b, a = px[tu, tv]
                     if a < 128:
                         continue
-                    rp = [rot(p) for p in pts]
+                    if ang:
+                        pts = [_rot3(p, pv, ang) for p in pts]
+                    rp = [glob(p) for p in pts]
                     depth = sum(q[2] for q in rp) / 4 + layer * 0.01
                     quads.append((depth, rp, (int(r * shade), int(gg * shade), int(b * shade), 255)))
+
+    for ex in extras or []:
+        parent = ex.get("parent")
+        pang = pose.get(parent) if parent else None
+        ppv = _pivot(parent, slim) if parent else (0, 0, 0)
+        own = ex.get("rot")
+        opv = ex.get("pivot", (0, 0, 0))
+        r0, g0, b0 = ex.get("color", (200, 200, 200))
+        for box in ex["boxes"]:
+            for normal, cell in _box_quads(box):
+                n = normal
+                if own:
+                    n = _rot3(n, (0, 0, 0), own)
+                if pang:
+                    n = _rot3(n, (0, 0, 0), pang)
+                nx, ny, nz = glob_n(n)
+                if nz <= -0.05:
+                    continue
+                shade = _SHADE.get(normal, 0.85) * (0.75 + 0.25 * max(nz, 0))
+                pts = cell
+                if own:
+                    pts = [_rot3(p, opv, own) for p in pts]
+                if pang:
+                    pts = [_rot3(p, ppv, pang) for p in pts]
+                rp = [glob(p) for p in pts]
+                depth = sum(q[2] for q in rp) / 4 + 0.02
+                quads.append((depth, rp, (int(r0 * shade), int(g0 * shade), int(b0 * shade), 255)))
     quads.sort(key=lambda q: q[0])
 
     img = Image.new("RGBA", size, bg)

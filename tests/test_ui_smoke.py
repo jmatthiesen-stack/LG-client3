@@ -88,7 +88,7 @@ class Smoke(test_backend.Base):
             self.assertEqual(app.page, page)
         app._spin()
         app._sk_draw()
-        self.assertEqual(app.sk_photo[1], (300, 420))
+        self.assertEqual(app.sk_photo[1], (320, 430))
 
     def test_profile_flow(self):
         app = self.make()

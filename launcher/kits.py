@@ -200,6 +200,25 @@ def write_hud(directory: Path, hud: dict[str, bool]) -> None:
     f.write_text(json.dumps(data, indent=2), encoding="utf-8")
 
 
+def write_cosmetics(directory: Path, ids: list[str]) -> None:
+    """Traegt die im Launcher gewaehlte Kosmetik in die Mod-Konfiguration ein."""
+    cfgdir = directory / "config"
+    cfgdir.mkdir(exist_ok=True)
+    f = cfgdir / "legendeninsel.json"
+    try:
+        data = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+        if not isinstance(data, dict):
+            data = {}
+    except (OSError, ValueError):
+        data = {}
+    entry = data.get("cosmetics")
+    if not isinstance(entry, dict):
+        entry = {}
+    entry["data"] = ",".join(i for i in ids if i.replace("_", "").isalnum())
+    data["cosmetics"] = entry
+    f.write_text(json.dumps(data, indent=2), encoding="utf-8")
+
+
 def apply_profile_files(cfg) -> None:
     """Vor jedem Start: Tasten des Profils in options.txt schreiben, HUD-Auswahl einmalig anwenden."""
     pr = cfg.profile
@@ -207,6 +226,8 @@ def apply_profile_files(cfg) -> None:
     keys = hotkey_values(pr)
     if keys:
         be.write_options(d, keys)
+    if isinstance(pr.get("cosmetics"), list):
+        write_cosmetics(d, pr["cosmetics"])
     if pr.get("hud") and pr.get("hud_applied") != pr.get("kit", "x"):
         write_hud(d, pr["hud"])
         pr["hud_applied"] = pr.get("kit", "x")

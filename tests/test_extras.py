@@ -440,3 +440,37 @@ class ScreenshotListTests(unittest.TestCase):
             with mock.patch.object(be, "profile_dir", return_value=inst):
                 res = be.list_screenshots(be.Config())
             self.assertEqual([p.name for p in res], ["b.png", "a.png"])
+
+
+class AvatarTests(unittest.TestCase):
+    def test_every_model_renders_and_every_emote_poses(self):
+        import avatar, cosmetics3d, skin3d
+        sk = skin3d.default_skin()
+        ids = list(cosmetics3d.MODELS)
+        self.assertGreater(len(ids), 40)
+        for i in ids:
+            img = avatar.render_avatar(sk, 30, 6, size=(120, 160), emote="wave", t=0.3, equipped=[i])
+            self.assertEqual(img.size, (120, 160))
+        for e in avatar.EMOTES:
+            self.assertIsInstance(avatar.emote_pose(e["id"], 0.4), dict)
+        self.assertIsInstance(avatar.emote_pose(None, 1.0), dict)
+
+    def test_toggle_keeps_one_item_per_slot(self):
+        import avatar
+        eq = avatar.toggle([], "hat_top")
+        eq = avatar.toggle(eq, "crown")
+        self.assertEqual(eq, ["crown"])
+        self.assertEqual(avatar.toggle(eq, "crown"), [])
+
+    def test_write_cosmetics_keeps_other_modules(self):
+        import json, tempfile
+        from pathlib import Path
+        import kits
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d)
+            (p / "config").mkdir()
+            (p / "config" / "legendeninsel.json").write_text(json.dumps({"fps": {"enabled": True}}))
+            kits.write_cosmetics(p, ["crown", "bad id;"])
+            data = json.loads((p / "config" / "legendeninsel.json").read_text())
+            self.assertEqual(data["cosmetics"]["data"], "crown")
+            self.assertTrue(data["fps"]["enabled"])

@@ -20,6 +20,8 @@ import customtkinter as ctk
 from PIL import Image, ImageTk
 
 import appicon
+import avatar
+import cosmetics3d
 import mascot
 import news
 import bedrock_local
@@ -1153,57 +1155,194 @@ class App(ctk.CTk):
         body.grid_columnconfigure(1, weight=1)
         body.grid_rowconfigure(0, weight=1)
 
-        left = ctk.CTkFrame(body, fg_color=PANEL, corner_radius=14, border_width=1, border_color=PANEL_HI)
+        # ---- links: Vorschau-Figur
+        left = ctk.CTkFrame(body, fg_color=PANEL, corner_radius=16, border_width=1, border_color=PANEL_HI)
         left.grid(row=0, column=0, sticky="ns", padx=(0, 16))
-        self.sk_canvas = tk.Canvas(left, width=300, height=420, bg=PANEL, highlightthickness=0, bd=0)
-        self.sk_canvas.pack(padx=14, pady=(14, 4))
+        self.sk_canvas = tk.Canvas(left, width=320, height=430, bg=PANEL, highlightthickness=0, bd=0)
+        self.sk_canvas.pack(padx=14, pady=(14, 2))
         self.sk_canvas.bind("<ButtonPress-1>", self._sk_press)
         self.sk_canvas.bind("<B1-Motion>", self._sk_drag)
         self.sk_canvas.bind("<ButtonRelease-1>", lambda e: setattr(self, "sk_dragging", False))
-        ctk.CTkLabel(left, text="Mit der Maus ziehen zum Drehen", text_color=MUTED,
-                     font=("Segoe UI", 11)).pack()
+        self.av_label = ctk.CTkLabel(left, text="Emote: Winken", font=("Segoe UI", 13, "bold"), text_color=AQUA)
+        self.av_label.pack()
+        ctk.CTkLabel(left, text="Mit der Maus ziehen zum Drehen", text_color=MUTED, font=("Segoe UI", 11)).pack()
+        nrow = ctk.CTkFrame(left, fg_color="transparent")
+        nrow.pack(fill="x", padx=16, pady=(12, 4))
+        self.sk_name = ctk.CTkEntry(nrow, placeholder_text="Dein Minecraft-Name", fg_color=BG,
+                                    border_color=PANEL_HI)
+        self.sk_name.pack(side="left", fill="x", expand=True, padx=(0, 8))
+        if self.cfg.account.get("name"):
+            self.sk_name.insert(0, self.cfg.account["name"])
+        ctk.CTkButton(nrow, text="Skin laden", width=96, fg_color=AQUA, text_color="#FFFFFF", hover_color=HOVER,
+                      command=self._sk_load_name).pack(side="left")
         self.sk_slim = ctk.BooleanVar(value=False)
         self.sk_layer = ctk.BooleanVar(value=True)
         self.sk_spin = ctk.BooleanVar(value=True)
-        for text, var in (("Schmale Arme (Alex-Modell)", self.sk_slim), ("Zweite Schicht (Jacke, Huete)", self.sk_layer),
-                          ("Automatisch drehen", self.sk_spin)):
-            ctk.CTkSwitch(left, text=text, variable=var, progress_color=AQUA, text_color=CREAM,
-                          command=self._sk_changed).pack(anchor="w", padx=18, pady=3)
-        ctk.CTkLabel(left, text="").pack(pady=2)
+        sw = ctk.CTkFrame(left, fg_color="transparent")
+        sw.pack(fill="x", padx=16, pady=(4, 12))
+        for text, var in (("Schmale Arme", self.sk_slim), ("2. Schicht", self.sk_layer), ("Schwenken", self.sk_spin)):
+            ctk.CTkSwitch(sw, text=text, variable=var, progress_color=AQUA, text_color=CREAM,
+                          font=("Segoe UI", 11), width=40, command=self._sk_changed).pack(side="left", padx=(0, 8))
 
+        # ---- rechts: Reiter
         right = ctk.CTkFrame(body, fg_color="transparent")
         right.grid(row=0, column=1, sticky="nsew")
-        ctk.CTkLabel(right, text="MEINE SKINS", text_color=AQUA, font=("Segoe UI", 12, "bold")).pack(
-            anchor="w", pady=(0, 4))
-        self.sk_list = ctk.CTkScrollableFrame(right, fg_color=BG, height=190)
+        right.grid_rowconfigure(1, weight=1)
+        right.grid_columnconfigure(0, weight=1)
+        self.cos_tab = ctk.CTkSegmentedButton(right, values=["Emotes", "Kosmetik", "Skins"], selected_color=AQUA,
+                                              selected_hover_color=AQUA, unselected_color=PANEL, text_color="#FFFFFF",
+                                              command=self._cos_tab)
+        self.cos_tab.grid(row=0, column=0, sticky="w", pady=(0, 8))
+        self.cos_pages = {}
+        for key in ("Emotes", "Kosmetik", "Skins"):
+            f = ctk.CTkFrame(right, fg_color="transparent")
+            f.grid(row=1, column=0, sticky="nsew")
+            self.cos_pages[key] = f
+
+        # Emotes
+        ctk.CTkLabel(self.cos_pages["Emotes"], text="Klick auf ein Emote - die Figur spielt es ab. Im Spiel startest "
+                     "du Emotes mit V.", text_color=MUTED, anchor="w").pack(fill="x", pady=(0, 6))
+        self.emote_box = ctk.CTkScrollableFrame(self.cos_pages["Emotes"], fg_color="transparent")
+        self.emote_box.pack(fill="both", expand=True)
+        # Kosmetik
+        top = ctk.CTkFrame(self.cos_pages["Kosmetik"], fg_color="transparent")
+        top.pack(fill="x", pady=(0, 6))
+        self.cos_slots = {"Alle": None, **{avatar.SLOT_LABEL[s]: s for s in avatar.SLOT_ORDER}, "Effekte": "effect"}
+        self.cos_filter = ctk.CTkOptionMenu(top, values=list(self.cos_slots), width=170, fg_color=PANEL_HI,
+                                            button_color=HOVER, command=lambda v: self._render_cos())
+        self.cos_filter.pack(side="left")
+        ctk.CTkButton(top, text="Alles ablegen", width=120, fg_color=PANEL_HI, hover_color=CORAL,
+                      command=self._cos_clear).pack(side="right")
+        self.cos_info = ctk.CTkLabel(top, text="", text_color=MUTED)
+        self.cos_info.pack(side="left", padx=14)
+        self.cos_box = ctk.CTkScrollableFrame(self.cos_pages["Kosmetik"], fg_color="transparent")
+        self.cos_box.pack(fill="both", expand=True)
+        # Skins
+        sk = self.cos_pages["Skins"]
+        ctk.CTkLabel(sk, text="MEINE SKINS", text_color=AQUA, font=("Segoe UI", 12, "bold")).pack(anchor="w",
+                                                                                                  pady=(0, 4))
+        self.sk_list = ctk.CTkScrollableFrame(sk, fg_color=BG, height=190)
         self.sk_list.pack(fill="x")
-        row = ctk.CTkFrame(right, fg_color="transparent")
+        row = ctk.CTkFrame(sk, fg_color="transparent")
         row.pack(fill="x", pady=(10, 4))
         ctk.CTkButton(row, text="PNG-Datei hinzufuegen", width=170, fg_color=PANEL_HI, hover_color=HOVER,
                       command=self._sk_add_file).pack(side="left", padx=(0, 8))
         ctk.CTkButton(row, text="Meinen Skin laden", width=150, fg_color=PANEL_HI, hover_color=HOVER,
                       command=self._sk_load_mine).pack(side="left")
-        row2 = ctk.CTkFrame(right, fg_color="transparent")
-        row2.pack(fill="x", pady=4)
-        self.sk_name = ctk.CTkEntry(row2, width=190, placeholder_text="Spielername", fg_color=PANEL,
-                                    border_color=PANEL_HI)
-        self.sk_name.pack(side="left", padx=(0, 8))
-        ctk.CTkButton(row2, text="Skin von Spieler holen", width=170, fg_color=PANEL_HI, hover_color=HOVER,
-                      command=self._sk_load_name).pack(side="left")
-        self.sk_apply = ctk.CTkButton(right, text="DIESEN SKIN TRAGEN", height=46, corner_radius=12,
+        self.sk_apply = ctk.CTkButton(sk, text="DIESEN SKIN TRAGEN", height=46, corner_radius=12,
                                       fg_color=GOLD, hover_color="#FFD27A", text_color="#1A1204",
-                                      font=("Georgia", 16, "bold"), command=self._sk_apply)
+                                      font=("Segoe UI", 15, "bold"), command=self._sk_apply)
         self.sk_apply.pack(fill="x", pady=(14, 6))
         self.sk_msg = ctk.CTkLabel(right, text="", text_color=MUTED, anchor="w", justify="left", wraplength=480)
-        self.sk_msg.pack(fill="x")
+        self.sk_msg.grid(row=2, column=0, sticky="ew", pady=(6, 0))
 
-        self.sk_yaw, self.sk_pitch, self.sk_dragging, self.sk_last = 25.0, 10.0, False, (0, 0)
+        self.sk_yaw, self.sk_pitch, self.sk_dragging, self.sk_last = 20.0, 6.0, False, (0, 0)
         self.sk_photo = None
         self.sk_sel = None
+        self.av_emote = "wave"
+        self.av_t0 = time.time()
+        self.av_equipped = [i for i in self.cfg.profile.get("cosmetics", []) if i in cosmetics3d.MODELS
+                            or any(c["id"] == i for c in cosmetics3d.CATALOG)]
         buf = io.BytesIO()
         skin3d.default_skin().save(buf, "PNG")
-        self._sk_set(buf.getvalue(), False, None, "Insel-Held (Standard) - noch nicht getragen.")
+        self._sk_set(buf.getvalue(), False, None, "Gib oben deinen Minecraft-Namen ein und klick auf 'Skin laden'.")
         self._sk_render_list()
+        self._render_emotes()
+        self._render_cos()
+        self.cos_tab.set("Emotes")
+        self._cos_tab("Emotes")
+        self._av_autoload_done = False
+
+    def _cos_tab(self, which):
+        for k, f in self.cos_pages.items():
+            if k == which:
+                f.tkraise()
+        self.cos_pages[which].lift()
+
+    def _render_emotes(self):
+        for w in self.emote_box.winfo_children():
+            w.destroy()
+        cols = 3
+        for c in range(cols):
+            self.emote_box.grid_columnconfigure(c, weight=1, uniform="em")
+        for i, it in enumerate(avatar.EMOTES):
+            on = self.av_emote == it["id"]
+            hexcol = "#%02x%02x%02x" % tuple(it["color"])
+            card = ctk.CTkFrame(self.emote_box, fg_color=PANEL_HI if on else PANEL, corner_radius=14,
+                                border_width=2, border_color=hexcol if on else PANEL_HI)
+            card.grid(row=i // cols, column=i % cols, padx=6, pady=6, sticky="nsew")
+            ctk.CTkFrame(card, height=6, corner_radius=3, fg_color=hexcol).pack(fill="x", padx=14, pady=(14, 8))
+            ctk.CTkLabel(card, text=it["name"], font=("Segoe UI", 15, "bold"), text_color=CREAM).pack(
+                anchor="w", padx=14)
+            ctk.CTkLabel(card, text=it["desc"], font=("Segoe UI", 11), text_color=MUTED, wraplength=150,
+                         justify="left", anchor="w").pack(anchor="w", padx=14, pady=(2, 8))
+            ctk.CTkButton(card, text="Stopp" if on else "Abspielen", height=28, corner_radius=8,
+                          fg_color=CORAL if on else AQUA, text_color="#FFFFFF", hover_color=HOVER,
+                          command=lambda e=it["id"]: self._av_play(e)).pack(fill="x", padx=14, pady=(0, 14))
+
+    def _av_play(self, emote):
+        self.av_emote = None if self.av_emote == emote else emote
+        self.av_t0 = time.time()
+        self._av_caption()
+        self._render_emotes()
+
+    def _av_caption(self):
+        name = next((e["name"] for e in avatar.EMOTES if e["id"] == self.av_emote), None)
+        self.av_label.configure(text=f"Emote: {name}" if name else "Die Figur steht ruhig da")
+
+    def _cos_items(self):
+        sel = self.cos_slots.get(self.cos_filter.get())
+        out = []
+        for it in cosmetics3d.CATALOG:
+            if it["type"] == "emote":
+                continue
+            if sel == "effect" and it["type"] != "effect":
+                continue
+            if sel and sel != "effect" and it["slot"] != sel:
+                continue
+            out.append(it)
+        return out
+
+    def _render_cos(self):
+        for w in self.cos_box.winfo_children():
+            w.destroy()
+        cols = 3
+        for c in range(cols):
+            self.cos_box.grid_columnconfigure(c, weight=1, uniform="co")
+        for i, it in enumerate(self._cos_items()):
+            on = it["id"] in self.av_equipped
+            hexcol = "#%02x%02x%02x" % tuple(it["color"])
+            card = ctk.CTkFrame(self.cos_box, fg_color=PANEL_HI if on else PANEL, corner_radius=14, border_width=2,
+                                border_color=hexcol if on else PANEL_HI)
+            card.grid(row=i // cols, column=i % cols, padx=6, pady=6, sticky="nsew")
+            sw = ctk.CTkFrame(card, height=44, corner_radius=10, fg_color=hexcol)
+            sw.pack(fill="x", padx=10, pady=(10, 6))
+            ctk.CTkLabel(sw, text=("\u2714 " if on else "") + ("\u2728" if it["animated"] else ""), text_color="#FFFFFF",
+                         font=("Segoe UI", 16, "bold")).pack(expand=True)
+            ctk.CTkLabel(card, text=it["name"], font=("Segoe UI", 13, "bold"), text_color=CREAM, anchor="w",
+                         wraplength=150, justify="left").pack(anchor="w", padx=12)
+            kind = "Effekt (nur im Spiel)" if it["type"] == "effect" else avatar.SLOT_LABEL.get(it["slot"], "")
+            ctk.CTkLabel(card, text=kind, font=("Segoe UI", 10), text_color=MUTED, anchor="w").pack(
+                anchor="w", padx=12)
+            ctk.CTkButton(card, text="Ablegen" if on else "Anziehen", height=26, corner_radius=8,
+                          fg_color=CORAL if on else AQUA, text_color="#FFFFFF", hover_color=HOVER,
+                          command=lambda x=it["id"]: self._cos_toggle(x)).pack(fill="x", padx=12, pady=(6, 12))
+        n = len(self.av_equipped)
+        self.cos_info.configure(text=f"{n} getragen - wird beim naechsten Start im Spiel angezogen.")
+
+    def _cos_toggle(self, item_id):
+        self.av_equipped = avatar.toggle(self.av_equipped, item_id)
+        self._cos_save()
+        self._render_cos()
+
+    def _cos_clear(self):
+        self.av_equipped = []
+        self._cos_save()
+        self._render_cos()
+
+    def _cos_save(self):
+        self.cfg.profile["cosmetics"] = list(self.av_equipped)
+        self.cfg.save()
 
     def _sk_msg(self, text, color=MUTED):
         self.sk_msg.configure(text=text, text_color=color)
@@ -1224,15 +1363,19 @@ class App(ctk.CTk):
 
     def _sk_draw(self):
         bg = tuple(int(PANEL.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4)) + (255,)
+        t = time.time() - self.av_t0
+        yaw = self.sk_yaw + (16 * math.sin(t * 0.8) if self.sk_spin.get() and not self.sk_dragging else 0.0)
+        shown = [i for i in self.av_equipped if i in cosmetics3d.MODELS]
         try:
-            img = skin3d.render(self.sk_img, self.sk_yaw, self.sk_pitch, slim=bool(self.sk_slim.get()),
-                                size=(300, 420), bg=bg, overlay=bool(self.sk_layer.get()))
+            img = avatar.render_avatar(self.sk_img, yaw, self.sk_pitch, slim=bool(self.sk_slim.get()),
+                                       size=(320, 430), bg=bg, overlay=bool(self.sk_layer.get()),
+                                       emote=self.av_emote, t=t, equipped=shown)
         except ValueError as e:
             self._sk_msg(str(e), CORAL)
             return
         self.sk_photo = ImageTk.PhotoImage(img)  # Referenz halten, sonst raeumt Tk das Bild weg
         self.sk_canvas.delete("all")
-        self.sk_canvas.create_image(150, 210, image=self.sk_photo)
+        self.sk_canvas.create_image(160, 215, image=self.sk_photo)
 
     def _sk_press(self, e):
         self.sk_dragging, self.sk_last = True, (e.x, e.y)
@@ -1245,12 +1388,22 @@ class App(ctk.CTk):
 
     def _spin(self):
         try:
-            if (self.page == "cosmetics" and self.cfg.animations and self.sk_spin.get()
-                    and not self.sk_dragging):
-                self.sk_yaw = (self.sk_yaw + 3) % 360
+            if self.page == "cosmetics" and self.cfg.animations:
+                if not getattr(self, "_av_autoload_done", True):
+                    self._av_autoload_done = True
+                    self._av_autoload()
                 self._sk_draw()
         finally:
-            self.after(90, self._spin)
+            self.after(80, self._spin)
+
+    def _av_autoload(self):
+        """Beim ersten Oeffnen den Skin des angemeldeten Spielers holen (ohne Klick)."""
+        name = self.cfg.account.get("name", "")
+        uuid = self.cfg.account.get("uuid")
+        if not name or self.cfg.account.get("offline"):
+            return
+        if uuid:
+            self._sk_fetch(name, lambda: skins.fetch_by_uuid(uuid))
 
     def _sk_render_list(self):
         for w in self.sk_list.winfo_children():
