@@ -78,7 +78,7 @@ public class HudEditorScreen extends Screen {
 
     @Override
     public boolean keyPressed(KeyEvent ev) {
-        int step = net.minecraft.client.gui.screens.Screen.hasShiftDown() ? 10 : 1;
+        int step = 2;
         if (selected != null) {
             switch (ev.key()) {
                 case 263: nudge(selected, -step, 0); return true;  // links
@@ -128,7 +128,7 @@ public class HudEditorScreen extends Screen {
         context.centeredText(this.font,
                 "Module verschieben: Maustaste halten und ziehen | Mausrad = Groesse | ESC = fertig", this.width / 2, this.height - 20,
                 Theme.CREAM);
-        context.centeredText(this.font, "Tipp: Modul anklicken, dann Pfeiltasten (Shift = grob)", this.width / 2,
+        context.centeredText(this.font, "Tipp: Modul anklicken, dann Pfeiltasten (Taste halten = schnell)", this.width / 2,
                 this.height - 34, Theme.CREAM);
         context.text(this.font, "Maus " + mouseX + "," + mouseY + (polledDown ? " gedrueckt" : "")
                 + (selected != null ? " | " + selected.getName() : ""), 6, 6, Theme.CREAM, true);
