@@ -1481,6 +1481,14 @@ class App(ctk.CTk):
                                             button_color=HOVER, command=lambda n: self._set_theme(names[n]))
         self.theme_menu.set(THEMES.get(self.cfg.theme, THEMES["insel"])["name"])
         self.theme_menu.pack(anchor="w", pady=(4, 6))
+        self._label(s, "Akzentfarbe (Klick waehlt sie sofort)")
+        sw = ctk.CTkFrame(s, fg_color="transparent")
+        sw.pack(anchor="w", pady=(4, 6))
+        for i, col in enumerate(("#00B8E6", "#4F8DFF", "#9B5CFF", "#8B5CF6", "#EC4899", "#10B981", "#059669",
+                                 "#14B8A6", "#F97316", "#F59E0B", "#EF4444", "#F43F5E", "#6366F1", "#64748B")):
+            ctk.CTkButton(sw, text="", width=30, height=30, corner_radius=8, fg_color=col, hover_color=col,
+                          command=lambda c=col: self._quick_accent(c)).grid(row=i // 7, column=i % 7, padx=3,
+                                                                           pady=3)
         self._label(s, "Eigene Farben (optional)")
         crow = ctk.CTkFrame(s, fg_color="transparent")
         crow.pack(anchor="w", pady=(4, 2))
@@ -1696,6 +1704,11 @@ class App(ctk.CTk):
         self.cfg.accent, self.cfg.accent2 = vals
         self.cfg.save()
         self.set_status("Farben gespeichert - mit 'Launcher neu starten' ansehen.", AQUA)
+
+    def _quick_accent(self, col):
+        self.accent_entry.delete(0, "end")
+        self.accent_entry.insert(0, col)
+        self._save_colors()
 
     def _reset_colors(self):
         for e in (self.accent_entry, self.accent2_entry):
