@@ -29,20 +29,43 @@ public class HudEditorScreen extends Screen {
         return LegendenInselClient.getModuleManager().getModules();
     }
 
-    private boolean wasDown, polledDown;
+    private boolean polledDown, eventHeld;
     private Module selected;
+    private double grabDx, grabDy;
 
+    /** Genaue Mausposition in GUI-Koordinaten (Kommazahl) direkt vom Spiel. */
+    private double mouseGuiX() {
+        try {
+            return this.minecraft.mouseHandler.getScaledXPos(this.minecraft.getWindow());
+        } catch (Throwable t) {
+            return lastMx;
+        }
+    }
+
+    private double mouseGuiY() {
+        try {
+            return this.minecraft.mouseHandler.getScaledYPos(this.minecraft.getWindow());
+        } catch (Throwable t) {
+            return lastMy;
+        }
+    }
+
+    /** Das kleinste Modul unter der Maus (damit sich uebereinanderliegende Module einzeln greifen lassen). */
     private Module pick(double mx, double my) {
-        List<Module> list = modules();
-        for (int i = list.size() - 1; i >= 0; i--) {
-            Module m = list.get(i);
+        Module best = null;
+        double bestArea = Double.MAX_VALUE;
+        for (Module m : modules()) {
             if (!m.isEnabled() || !m.isMovable()) continue;
             if (mx >= m.getX() - 4 && mx <= m.getX() + m.getScaledWidth() + 4
                     && my >= m.getY() - 4 && my <= m.getY() + m.getScaledHeight() + 4) {
-                return m;
+                double area = (double) (m.getScaledWidth() + 8) * (m.getScaledHeight() + 8);
+                if (area <= bestArea) {
+                    best = m;
+                    bestArea = area;
+                }
             }
         }
-        return null;
+        return best;
     }
 
     private void nudge(Module m, int dx, int dy) {
@@ -50,30 +73,40 @@ public class HudEditorScreen extends Screen {
                 (int) Math.max(0, Math.min(this.height - m.getScaledHeight(), m.getY() + dy)));
     }
 
-    @Override
-    public boolean mouseClicked(MouseButtonEvent ev, boolean dbl) {
-        Module m = pick(lastMx, lastMy);
-        if (m != null) {
-            dragging = m;
-            selected = m;
-            return true;
+    private void grab(Module m, double mx, double my) {
+        dragging = m;
+        selected = m;
+        grabDx = mx - m.getX();
+        grabDy = my - m.getY();
+    }
+
+    /** Linke Maustaste halten = Modul greifen und mitziehen; loslassen = ablegen. */
+    private void pollMouse() {
+        polledDown = this.minecraft.mouseHandler.isLeftPressed();
+        boolean down = polledDown || eventHeld;
+        double mx = mouseGuiX(), my = mouseGuiY();
+        if (down && dragging == null) {
+            Module m = pick(mx, my);
+            if (m != null) grab(m, mx, my);
+        } else if (down) {
+            int nx = (int) Math.round(Math.max(0, Math.min(this.width - dragging.getScaledWidth(), mx - grabDx)));
+            int ny = (int) Math.round(Math.max(0, Math.min(this.height - dragging.getScaledHeight(), my - grabDy)));
+            dragging.setPos(nx, ny);
+        } else {
+            dragging = null;
         }
-        return super.mouseClicked(ev, dbl);
     }
 
     @Override
-    public boolean mouseDragged(MouseButtonEvent ev, double dx, double dy) {
-        if (dragging != null && !polledDown) {
-            nudge(dragging, (int) Math.round(dx), (int) Math.round(dy));
-            return true;
-        }
-        return super.mouseDragged(ev, dx, dy);
+    public boolean mouseClicked(MouseButtonEvent ev, boolean dbl) {
+        eventHeld = true;
+        return true;
     }
 
     @Override
     public boolean mouseReleased(MouseButtonEvent ev) {
-        dragging = null;
-        return super.mouseReleased(ev);
+        eventHeld = false;
+        return true;
     }
 
     @Override
@@ -90,34 +123,11 @@ public class HudEditorScreen extends Screen {
         }
         return super.keyPressed(ev);
     }
-    private double lastX, lastY;
-
-    /** Maus direkt abfragen (statt ueber Klick-Ereignisse): zuverlaessig, auch wenn Klicks nicht ankommen. */
-    private void pollMouse(int mx, int my) {
-        boolean down = this.minecraft.mouseHandler.isLeftPressed();
-        polledDown = down;
-        if (down && !wasDown) {
-            dragging = pick(mx, my);
-            if (dragging != null) selected = dragging;
-        } else if (down && dragging != null) {
-            int nx = (int) Math.max(4, Math.min(this.width - dragging.getScaledWidth() - 4,
-                    dragging.getX() + (mx - lastX)));
-            int ny = (int) Math.max(4, Math.min(this.height - dragging.getScaledHeight() - 4,
-                    dragging.getY() + (my - lastY)));
-            dragging.setPos(nx, ny);
-        } else if (!down) {
-            dragging = null;
-        }
-        wasDown = down;
-        lastX = mx;
-        lastY = my;
-    }
-
     @Override
     public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         lastMx = mouseX;
         lastMy = mouseY;
-        pollMouse(mouseX, mouseY);
+        pollMouse();
         context.fill(0, 0, this.width, this.height, 0x66000000);
         for (Module m : modules()) {
             if (!m.isEnabled() || !m.isMovable()) continue;
@@ -126,9 +136,9 @@ public class HudEditorScreen extends Screen {
             Theme.outline(context, m.getX() - 4, m.getY() - 4, m.getScaledWidth() + 8, m.getScaledHeight() + 8, col);
         }
         context.centeredText(this.font,
-                "Module verschieben: Maustaste halten und ziehen | Mausrad = Groesse | ESC = fertig", this.width / 2, this.height - 20,
+                "Mausrad = Groesse | ESC = fertig", this.width / 2, this.height - 20,
                 Theme.CREAM);
-        context.centeredText(this.font, "Tipp: Modul anklicken, dann Pfeiltasten (Taste halten = schnell)", this.width / 2,
+        context.centeredText(this.font, "Linke Maustaste auf ein Modul halten und ziehen | oder anklicken + Pfeiltasten", this.width / 2,
                 this.height - 34, Theme.CREAM);
         context.text(this.font, "Maus " + mouseX + "," + mouseY + (polledDown ? " gedrueckt" : "")
                 + (selected != null ? " | " + selected.getName() : ""), 6, 6, Theme.CREAM, true);
