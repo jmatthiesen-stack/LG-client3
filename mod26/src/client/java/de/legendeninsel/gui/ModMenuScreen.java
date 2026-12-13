@@ -139,7 +139,7 @@ public class ModMenuScreen extends Screen {
         for (int i = 0; i < cats.length; i++) drawCategory(ctx, cats[i].displayName, cats[i], i + 1, mouseX, mouseY, speed);
         button(ctx, "Freunde", px + 10, py + ph - 94, SIDEBAR - 20, 18, mouseX, mouseY, speed);
         button(ctx, "Kosmetik", px + 10, py + ph - 74, SIDEBAR - 20, 18, mouseX, mouseY, speed);
-        button(ctx, "HUD-Editor", px + 10, py + ph - 52, SIDEBAR - 20, 18, mouseX, mouseY, speed);
+        button(ctx, "Module verschieben", px + 10, py + ph - 52, SIDEBAR - 20, 18, mouseX, mouseY, speed);
         button(ctx, "Schliessen", px + 10, py + ph - 30, SIDEBAR - 20, 18, mouseX, mouseY, speed);
 
         // Kopfzeile rechts

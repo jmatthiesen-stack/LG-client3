@@ -148,6 +148,13 @@ public class CosmeticsModule extends LogicModule {
     private int syncTimer;
     private String emote = "";
     private int emoteTick;
+    private long emoteStartMs;
+
+    /** Aktives Emote (leer = keins) fuer die Koerper-Animation. */
+    public String activeEmote() { return emote; }
+
+    /** Sekunden seit Emote-Start (gleichmaessig, unabhaengig von Tick-Rate). */
+    public double emoteSeconds() { return (System.currentTimeMillis() - emoteStartMs) / 1000.0; }
 
     public CosmeticsModule() {
         super("cosmetics", "Kosmetik", "Effekte & Emotes - alles kostenlos (nur fuer dich sichtbar).",
@@ -180,6 +187,7 @@ public class CosmeticsModule extends LogicModule {
         if (find(id) == null || mc().player == null || mc().level == null) return;
         emote = id;
         emoteTick = 0;
+        emoteStartMs = System.currentTimeMillis();
         Item it = find(id);
         if (it != null) mc().player.sendOverlayMessage(Component.literal("Emote: " + it.name));
         sound(SoundEvents.AMETHYST_BLOCK_CHIME, 1.2f);
@@ -397,7 +405,7 @@ public class CosmeticsModule extends LogicModule {
                 double rx = -Math.cos(yaw), rz = -Math.sin(yaw);
                 double off = 0.6 + Math.sin(t * 0.6) * 0.25;
                 spawn(ParticleTypes.HAPPY_VILLAGER, x + rx * off, y + h + 0.2, z + rz * off, 0, 0, 0);
-                if (t > 40) emote = "";
+                if (t > 60) emote = "";
                 break;
             }
             case "applause":
