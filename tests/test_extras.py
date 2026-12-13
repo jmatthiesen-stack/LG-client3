@@ -422,3 +422,21 @@ class ServerBannerTests(unittest.TestCase):
     def test_slug(self):
         self.assertEqual(be.server_slug("Play.Beispiel.NET:25565"), "play.beispiel.net")
         self.assertEqual(be.server_slug("a.de:25566"), "a.de_25566")
+
+
+class ScreenshotListTests(unittest.TestCase):
+    def test_lists_newest_first(self):
+        import tempfile, os, time
+        from pathlib import Path
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as d:
+            inst = Path(d)
+            sd = inst / "screenshots"
+            sd.mkdir()
+            a, b = sd / "a.png", sd / "b.png"
+            a.write_bytes(b"x"); time.sleep(0.02); b.write_bytes(b"x")
+            (sd / "c.txt").write_text("no")
+            os.utime(a, (1, 1))
+            with mock.patch.object(be, "profile_dir", return_value=inst):
+                res = be.list_screenshots(be.Config())
+            self.assertEqual([p.name for p in res], ["b.png", "a.png"])

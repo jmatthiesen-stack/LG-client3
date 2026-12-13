@@ -1311,6 +1311,16 @@ def server_slug(ip: str) -> str:
     return re.sub(r"[^a-z0-9.\-]+", "_", s)[:80]
 
 
+def list_screenshots(cfg: Config, limit: int = 60) -> list[Path]:
+    """Screenshots des aktiven Profils, neueste zuerst."""
+    d = profile_dir(cfg.profile) / "screenshots"
+    if not d.is_dir():
+        return []
+    files = [p for p in d.iterdir() if p.is_file() and p.suffix.lower() in (".png", ".jpg", ".jpeg")]
+    files.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+    return files[:limit]
+
+
 def banners_dir() -> Path:
     p = data_dir() / "banners"
     p.mkdir(exist_ok=True)

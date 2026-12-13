@@ -51,6 +51,9 @@ class Hero(tk.Canvas):
         self.stars = [(rnd.random(), rnd.random() * 0.55, rnd.random() * 6.28, rnd.choice((1, 1, 2)))
                       for _ in range(80)]
         self.flies = [(rnd.random(), rnd.random(), rnd.random() * 6.28) for _ in range(14)]
+        # Schneeflocken (x, Starthoehe, Tempo, Groesse, Schwingung)
+        self.snow = [(rnd.random(), rnd.random(), 0.04 + rnd.random() * 0.07, rnd.choice((2, 2, 3, 4)),
+                      rnd.random() * 6.28) for _ in range(70)]
         if animated:
             self.after(60, self._tick)
         else:  # Sparmodus: Szene nur bei Groessenaenderung einmal zeichnen
@@ -121,13 +124,23 @@ class Hero(tk.Canvas):
             fig_h = max(80, int(h * 0.30))
             s = fig_h / 32
             yaw = 18 + 28 * math.sin(self.t * 0.7)
+            pitch, hop = 6.0, 0.0
+            ph = (self.t % 14.0)  # alle 14 Sekunden eine kleine Einlage
+            if 3.0 < ph < 4.2:      # Verbeugung
+                pitch = 6 + 24 * math.sin((ph - 3.0) / 1.2 * math.pi)
+            elif 6.0 < ph < 7.0:    # Huepfer
+                hop = abs(math.sin((ph - 6.0) * math.pi * 2)) * fig_h * 0.18
+            elif 9.0 < ph < 11.0:   # Drehung
+                yaw += (ph - 9.0) / 2.0 * 360
+            elif 12.0 < ph < 13.2:  # Kopfnicken
+                pitch = 6 + 10 * math.sin((ph - 12.0) * math.pi * 5)
             try:
-                img = skin3d.render(self.skin, yaw, 6, slim=self.skin_slim,
+                img = skin3d.render(self.skin, yaw, pitch, slim=self.skin_slim,
                                     size=(int(22 * s), int(36 * s)))
                 self._photo = ImageTk.PhotoImage(img)  # Referenz halten
                 self.create_oval(cx - fig_h * 0.32, top - 10, cx + fig_h * 0.32, top + 2,
                                  fill=lerp(GRASS, AQUA, 0.35), outline="")
-                self.create_image(cx, top - 3, image=self._photo, anchor="s")
+                self.create_image(cx, top - 3 - hop, image=self._photo, anchor="s")
             except ValueError:
                 self.skin = None
         wx = cx + iw * 0.68
@@ -144,6 +157,11 @@ class Hero(tk.Canvas):
             y = top - 10 - fy * h * 0.22 + math.cos(self.t * 0.8 + ph) * 8
             col = lerp(SKY_BOTTOM, GOLD if int(ph * 10) % 2 else AQUA, 0.3 + 0.7 * a)
             self.create_oval(x, y, x + 3, y + 3, fill=col, outline="")
+
+        for sx, sy, sp, sz, ph in self.snow:  # Schnee
+            y = ((sy + self.t * sp) % 1.0) * h
+            x = (sx * w + math.sin(self.t * 0.8 + ph) * 18) % w
+            self.create_oval(x, y, x + sz, y + sz, fill=lerp(SKY_BOTTOM, "#FFFFFF", 0.55 + 0.1 * sz), outline="")
 
         size = max(26, int(w / 20))
         self.create_text(w / 2 + 2, h * 0.13 + 2, text="LEGENDEN INSEL", fill="#05101E",
@@ -181,6 +199,7 @@ class App(ctk.CTk):
         self._build_play()
         self._build_profiles()
         self._build_servers()
+        self._build_shots()
         self._build_mods()
         self._build_friends()
         self._build_cosmetics()
@@ -234,7 +253,7 @@ class App(ctk.CTk):
         ctk.CTkLabel(title, text="INSEL", font=("Segoe UI", 17, "bold"), text_color=GOLD, anchor="w").pack(fill="x")
         self.nav_ind: dict[str, ctk.CTkFrame] = {}
         groups = (("SPIELEN", (("play", "Spielen", "\u25b6"), ("servers", "Server", "\u25a3"), ("profiles", "Profile", "\u25c6"),
-                               ("mods", "Mods", "\u25a6"))),
+                               ("mods", "Mods", "\u25a6"), ("shots", "Screenshots", "\u25a4"))),
                   ("COMMUNITY", (("friends", "Freunde", "\u2665"), ("cosmetics", "Kosmetik", "\u2605"),
                                  ("bedrock", "Bedrock", "\u25c8"))),
                   ("LAUNCHER", (("settings", "Einstellungen", "\u2699"),)))
@@ -290,6 +309,14 @@ class App(ctk.CTk):
         p.grid_columnconfigure(0, weight=1)
         self.hero = Hero(p, self.cfg.animations)
         self.hero.grid(row=0, column=0, sticky="nsew")
+        self.qj = ctk.CTkFrame(p, fg_color=PANEL, corner_radius=16, border_width=1, border_color=PANEL_HI,
+                               width=250)
+        self.qj.place(relx=1.0, x=-14, y=14, anchor="ne")
+        ctk.CTkLabel(self.qj, text="QUICK JOIN", font=("Segoe UI", 10, "bold"), text_color=AQUA).pack(
+            anchor="w", padx=14, pady=(10, 2))
+        self.qj_rows = ctk.CTkFrame(self.qj, fg_color="transparent")
+        self.qj_rows.pack(fill="x", padx=6, pady=(0, 8))
+        self.qj_imgs = []
         low = ctk.CTkFrame(p, fg_color=PANEL, corner_radius=18, border_width=1, border_color=PANEL_HI)
         low.grid(row=1, column=0, sticky="ew", padx=16, pady=(8, 16))
         low.grid_columnconfigure(0, weight=1)
@@ -315,6 +342,74 @@ class App(ctk.CTk):
         self.after(900, self._srv_check)
         self.chips = ctk.CTkLabel(low, text="", text_color=AQUA, anchor="w", font=("Segoe UI", 12))
         self.chips.grid(row=3, column=0, columnspan=2, sticky="ew", padx=20, pady=(0, 10))
+
+    # ------------------------------------------------------------- Screenshots
+    def _build_shots(self):
+        p = self._page("shots")
+        p.grid_rowconfigure(1, weight=1)
+        p.grid_columnconfigure(0, weight=1)
+        top = ctk.CTkFrame(p, fg_color="transparent")
+        top.grid(row=0, column=0, sticky="ew", padx=24, pady=(22, 6))
+        ctk.CTkLabel(top, text="Screenshots", font=("Georgia", 26, "bold"), text_color=GOLD).pack(side="left")
+        ctk.CTkButton(top, text="Ordner oeffnen", width=140, fg_color=PANEL_HI, hover_color=HOVER,
+                      command=self._shots_folder).pack(side="right")
+        ctk.CTkButton(top, text="Neu laden", width=110, fg_color=PANEL_HI, hover_color=HOVER,
+                      command=self._render_shots).pack(side="right", padx=8)
+        self.shots_list = ctk.CTkScrollableFrame(p, fg_color="transparent")
+        self.shots_list.grid(row=1, column=0, sticky="nsew", padx=18, pady=(0, 14))
+        self.shot_imgs = []
+        self._render_shots()
+
+    def _shots_folder(self):
+        d = be.profile_dir(self.cfg.profile) / "screenshots"
+        d.mkdir(parents=True, exist_ok=True)
+        try:
+            os.startfile(str(d))  # type: ignore[attr-defined]
+        except Exception:  # noqa: BLE001
+            webbrowser.open(d.as_uri())
+
+    def _render_shots(self):
+        for w in self.shots_list.winfo_children():
+            w.destroy()
+        self.shot_imgs.clear()
+        files = be.list_screenshots(self.cfg)
+        if not files:
+            ctk.CTkLabel(self.shots_list, text="Noch keine Screenshots. Im Spiel mit F2 aufnehmen - sie erscheinen hier.",
+                         text_color=MUTED).pack(pady=40)
+            return
+        cols = 3
+        for c in range(cols):
+            self.shots_list.grid_columnconfigure(c, weight=1)
+        for i, f in enumerate(files):
+            card = ctk.CTkFrame(self.shots_list, fg_color=PANEL, corner_radius=12, border_width=1,
+                                border_color=PANEL_HI)
+            card.grid(row=i // cols, column=i % cols, padx=6, pady=6, sticky="nsew")
+            try:
+                im = Image.open(f)
+                im.thumbnail((320, 180))
+                ci = ctk.CTkImage(light_image=im, dark_image=im, size=im.size)
+                self.shot_imgs.append(ci)
+                lbl = ctk.CTkLabel(card, text="", image=ci, cursor="hand2")
+            except Exception:  # noqa: BLE001
+                lbl = ctk.CTkLabel(card, text="(nicht lesbar)", text_color=MUTED)
+            lbl.pack(padx=8, pady=(8, 4))
+            lbl.bind("<Button-1>", lambda e, p=f: self._shot_open(p))
+            ctk.CTkLabel(card, text=f.stem[:19], font=("Segoe UI", 10), text_color=MUTED).pack()
+            ctk.CTkButton(card, text="Loeschen", height=24, fg_color=PANEL_HI, hover_color=CORAL,
+                          command=lambda p=f: self._shot_delete(p)).pack(pady=(2, 8))
+
+    def _shot_open(self, path):
+        try:
+            os.startfile(str(path))  # type: ignore[attr-defined]
+        except Exception:  # noqa: BLE001
+            webbrowser.open(Path(path).as_uri())
+
+    def _shot_delete(self, path):
+        try:
+            Path(path).unlink()
+        except OSError:
+            pass
+        self._render_shots()
 
     # ------------------------------------------------------------- Server & Banner
     def _build_servers(self):
@@ -1932,7 +2027,51 @@ class App(ctk.CTk):
                 self.ui(self.on_play)
 
     # ------------------------------------------------------------- Spielen
+    def _qj_refresh(self):
+        servers = be.all_servers(self.cfg)
+
+        def work():
+            res = []
+            for s in servers:
+                host, _, port = s["ip"].partition(":")
+                res.append((s, be.server_status(host, int(port) if port.isdigit() else 25565)))
+            self.ui(lambda: self._qj_render(res))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _qj_render(self, res):
+        for w in self.qj_rows.winfo_children():
+            w.destroy()
+        self.qj_imgs.clear()
+        for s, st in res[:6]:
+            row = ctk.CTkFrame(self.qj_rows, fg_color=PANEL_HI, corner_radius=10, height=44)
+            row.pack(fill="x", padx=4, pady=3)
+            path = be.banner_path(s["ip"])
+            if path:
+                try:
+                    im = Image.open(path)
+                    im.load()
+                    ci = ctk.CTkImage(light_image=im, dark_image=im, size=(224, 26))
+                    self.qj_imgs.append(ci)
+                    ctk.CTkLabel(row, text="", image=ci, height=26).pack(fill="x", padx=6, pady=(6, 0))
+                except Exception:  # noqa: BLE001
+                    pass
+            info = ctk.CTkFrame(row, fg_color="transparent")
+            info.pack(fill="x", padx=8, pady=4)
+            ctk.CTkLabel(info, text=s["name"], font=("Segoe UI", 12, "bold"), text_color=CREAM,
+                         anchor="w").pack(side="left")
+            txt = f"{st['players']}/{st['max']}" if st["online"] else "offline"
+            ctk.CTkLabel(info, text=("\u25cf " if st["online"] else "\u25cb ") + txt, font=("Segoe UI", 11),
+                         text_color="#4ADE80" if st["online"] else MUTED).pack(side="right")
+            for wdg in [row, info] + list(info.winfo_children()):
+                wdg.bind("<Button-1>", lambda e, i=s["ip"]: self.on_play_server(i))
+                try:
+                    wdg.configure(cursor="hand2")
+                except Exception:  # noqa: BLE001
+                    pass
+
     def _srv_check(self):
+        self._qj_refresh()
+
         def work():
             st = be.server_status()
             txt = (f"\u25cf {st['players']}/{st['max']} online" if st["online"] else "\u25cb Server nicht erreichbar")
