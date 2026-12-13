@@ -21,6 +21,7 @@ from PIL import Image, ImageTk
 
 import appicon
 import mascot
+import news
 import bedrock_local
 import diagnose
 import kits
@@ -317,6 +318,27 @@ class App(ctk.CTk):
         self.qj_rows = ctk.CTkFrame(self.qj, fg_color="transparent")
         self.qj_rows.pack(fill="x", padx=6, pady=(0, 8))
         self.qj_imgs = []
+        ctk.CTkLabel(self.qj, text="NEU IM CLIENT", font=("Segoe UI", 10, "bold"), text_color=GOLD).pack(
+            anchor="w", padx=14, pady=(2, 2))
+        for n in news.NEWS[:3]:
+            card = ctk.CTkFrame(self.qj, fg_color=PANEL_HI, corner_radius=10)
+            card.pack(fill="x", padx=10, pady=3)
+            ctk.CTkFrame(card, width=4, fg_color=n["color"], corner_radius=2).pack(side="left", fill="y",
+                                                                                   padx=(6, 6), pady=6)
+            col = ctk.CTkFrame(card, fg_color="transparent")
+            col.pack(side="left", fill="x", expand=True, pady=6)
+            ctk.CTkLabel(col, text=n["title"], font=("Segoe UI", 12, "bold"), text_color=CREAM,
+                         anchor="w").pack(fill="x")
+            ctk.CTkLabel(col, text=n["text"], font=("Segoe UI", 10), text_color=MUTED, anchor="w",
+                         justify="left", wraplength=190).pack(fill="x")
+        ctk.CTkFrame(self.qj, height=6, fg_color="transparent").pack()
+        bar = ctk.CTkFrame(p, fg_color=PANEL, corner_radius=14, border_width=1, border_color=PANEL_HI)
+        bar.place(x=14, y=14)
+        for txt, key in (("Screenshots", "shots"), ("Freunde", "friends"), ("Server", "servers"),
+                         ("Einstellungen", "settings")):
+            ctk.CTkButton(bar, text=txt, width=96, height=30, corner_radius=10, fg_color="transparent",
+                          hover_color=HOVER, text_color=CREAM, font=("Segoe UI", 12),
+                          command=lambda k=key: self.show(k)).pack(side="left", padx=3, pady=4)
         low = ctk.CTkFrame(p, fg_color=PANEL, corner_radius=18, border_width=1, border_color=PANEL_HI)
         low.grid(row=1, column=0, sticky="ew", padx=16, pady=(8, 16))
         low.grid_columnconfigure(0, weight=1)
