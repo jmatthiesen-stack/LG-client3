@@ -276,7 +276,15 @@ class App(ctk.CTk):
         self.play_btn = ctk.CTkButton(low, text="INSEL BETRETEN", width=240, height=54, corner_radius=12,
                                       fg_color=GOLD, hover_color="#FFD27A", text_color="#1A1204",
                                       font=("Georgia", 18, "bold"), command=self.on_play)
-        self.play_btn.grid(row=0, column=1, rowspan=3, padx=22)
+        self.play_btn.grid(row=0, column=1, rowspan=2, padx=22)
+        self.join_btn = ctk.CTkButton(low, text="Direkt auf legendeninsel.net", width=240, height=30,
+                                      corner_radius=10, fg_color=PANEL_HI, hover_color=HOVER, text_color=CREAM,
+                                      command=lambda: self.on_play(join=True))
+        self.join_btn.grid(row=2, column=1, padx=22)
+        self.srv_label = ctk.CTkLabel(low, text="Server: wird geprueft ...", text_color=MUTED,
+                                      font=("Segoe UI", 11))
+        self.srv_label.grid(row=3, column=1, padx=22, pady=(0, 10))
+        self.after(900, self._srv_check)
         self.chips = ctk.CTkLabel(low, text="", text_color=AQUA, anchor="w", font=("Segoe UI", 12))
         self.chips.grid(row=3, column=0, columnspan=2, sticky="ew", padx=20, pady=(0, 10))
 
@@ -396,6 +404,15 @@ class App(ctk.CTk):
                       command=self._open_folder).pack(side="left", padx=(0, 8))
         ctk.CTkButton(row2, text="Profil loeschen", width=140, fg_color=PANEL_HI, hover_color=CORAL,
                       command=self._pf_delete).pack(side="left")
+        row3 = ctk.CTkFrame(right, fg_color="transparent")
+        row3.pack(fill="x", padx=20, pady=(4, 4))
+        ctk.CTkButton(row3, text="Profil-Code kopieren (teilen)", width=210, fg_color=PANEL_HI, hover_color=HOVER,
+                      command=self._pf_export).pack(side="left", padx=(0, 8))
+        self.pf_code = ctk.CTkEntry(row3, width=170, placeholder_text="Code einfuegen (LI1:...)", fg_color=BG,
+                                    border_color=PANEL_HI)
+        self.pf_code.pack(side="left", padx=(0, 6))
+        ctk.CTkButton(row3, text="Importieren", width=100, fg_color=AQUA, text_color=BG, hover_color=CREAM,
+                      command=self._pf_import).pack(side="left")
         self.pf_msg = ctk.CTkLabel(right, text="", text_color=MUTED, wraplength=460, justify="left", anchor="w")
         self.pf_msg.pack(fill="x", padx=20, pady=(8, 14))
         self._refresh_profile_widgets()
@@ -470,6 +487,25 @@ class App(ctk.CTk):
         for key, e in self.hk_entries.items():
             e.delete(0, "end")
             e.insert(0, have.get(key, kits.DEFAULT_HOTKEYS.get(key, "")))
+
+    def _pf_export(self):
+        code = be.export_profile_code(self.cfg.profile)
+        try:
+            self.clipboard_clear()
+            self.clipboard_append(code)
+            self._pf_say("Profil-Code kopiert - schick ihn einem Freund, der ihn hier einfuegt.", AQUA)
+        except Exception:  # noqa: BLE001
+            self._pf_say("Kopieren nicht moeglich.", CORAL)
+
+    def _pf_import(self):
+        try:
+            be.import_profile_code(self.cfg, self.pf_code.get())
+        except ValueError as e:
+            self._pf_say(str(e), CORAL)
+            return
+        self.pf_code.delete(0, "end")
+        self._refresh_profile_widgets()
+        self._pf_say("Profil importiert und ausgewaehlt.", AQUA)
 
     def _pf_apply_kit(self):
         key = next((k for k, v in kits.KITS.items() if v["name"] == self.pf_kit_menu.get()), None)
@@ -1729,9 +1765,19 @@ class App(ctk.CTk):
                 self.ui(self.on_play)
 
     # ------------------------------------------------------------- Spielen
-    def on_play(self):
+    def _srv_check(self):
+        def work():
+            st = be.server_status()
+            txt = (f"\u25cf {st['players']}/{st['max']} online" if st["online"] else "\u25cb Server nicht erreichbar")
+            col = "#4ADE80" if st["online"] else CORAL
+            self.ui(lambda: self.srv_label.configure(text=txt, text_color=col))
+        threading.Thread(target=work, daemon=True).start()
+        self.after(60000, self._srv_check)
+
+    def on_play(self, join=False):
         if self.busy:
             return
+        self._join_host = be.OFFICIAL_SERVER["ip"] if join else None
         if not be.has_account(self.cfg):
             self.login(then_play=True)
             return
@@ -1769,7 +1815,7 @@ class App(ctk.CTk):
                 logf("  Offizieller Server in die Serverliste eingetragen.")
             status("Spiel startet ...")
             t_start = time.time()
-            proc = be.launch(self.cfg, account, version_id, java)
+            proc = be.launch(self.cfg, account, version_id, java, join=getattr(self, "_join_host", None))
             self.ui(lambda: self.play_btn.configure(text="SPIEL LAEUFT"))
             if self.cfg.minimize_on_launch:
                 minimized = True

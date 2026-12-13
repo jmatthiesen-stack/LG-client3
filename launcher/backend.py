@@ -862,7 +862,7 @@ def _require_fabric_api(mods_dir: Path) -> None:
 
 
 # --------------------------------------------------------------------------- Start
-def launch(cfg: Config, account: dict, version_id: str, java_exe: str) -> subprocess.Popen:
+def launch(cfg: Config, account: dict, version_id: str, java_exe: str, join: str | None = None) -> subprocess.Popen:
     mc = str(game_dir())
     instance = str(profile_dir(cfg.profile))
     ram = max(2, int(cfg.ram_gb))
@@ -883,6 +883,8 @@ def launch(cfg: Config, account: dict, version_id: str, java_exe: str) -> subpro
                            "(es wird dann neu geladen).")
     Path(instance).mkdir(parents=True, exist_ok=True)
     cmd = mll.command.get_minecraft_command(version_id, mc, options)
+    if join and re.fullmatch(r"[A-Za-z0-9.\-]{1,100}(:\d{1,5})?", join):   # direkt auf einen Server verbinden
+        cmd += ["--quickPlayMultiplayer", join]
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     return subprocess.Popen(cmd, cwd=instance, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                             text=True, encoding="utf-8", errors="replace", creationflags=flags)
@@ -1187,3 +1189,104 @@ def restart_launcher() -> None:
         cmd = [sys.executable, str(Path(__file__).resolve().parent / "main.py")]
     subprocess.Popen(cmd, env=env, close_fds=True,
                      creationflags=getattr(subprocess, "DETACHED_PROCESS", 0))
+
+
+# --------------------------------------------------------------------------- Server-Status (Java)
+def _varint(n: int) -> bytes:
+    out = b""
+    while True:
+        b = n & 0x7F
+        n >>= 7
+        out += bytes([b | (0x80 if n else 0)])
+        if not n:
+            return out
+
+
+def server_status(host: str | None = None, port: int = 25565, timeout: float = 4.0) -> dict:
+    """Fragt den Java-Server per Server-List-Ping. {'online', 'players', 'max', 'motd', 'version'}."""
+    import socket
+    host = host or OFFICIAL_SERVER["ip"]
+    try:
+        with socket.create_connection((host, port), timeout=timeout) as s:
+            s.settimeout(timeout)
+            hb = host.encode()
+            body = b"\x00" + _varint(767) + _varint(len(hb)) + hb + port.to_bytes(2, "big") + _varint(1)
+            s.sendall(_varint(len(body)) + body + b"\x01\x00")
+
+            def read_varint() -> int:
+                n = shift = 0
+                while True:
+                    byte = s.recv(1)
+                    if not byte:
+                        raise OSError("zu frueh beendet")
+                    n |= (byte[0] & 0x7F) << shift
+                    shift += 7
+                    if not byte[0] & 0x80:
+                        return n
+
+            read_varint()
+            if read_varint() != 0:
+                raise OSError("unerwartete Antwort")
+            size = read_varint()
+            data = b""
+            while len(data) < size and len(data) < 1_000_000:
+                chunk = s.recv(min(65536, size - len(data)))
+                if not chunk:
+                    break
+                data += chunk
+        info = json.loads(data.decode("utf-8", errors="replace"))
+        motd = info.get("description", "")
+        if isinstance(motd, dict):
+            motd = motd.get("text", "") or "".join(e.get("text", "") for e in motd.get("extra", []))
+        return {"online": True, "players": info.get("players", {}).get("online", 0),
+                "max": info.get("players", {}).get("max", 0), "motd": re.sub(r"\u00a7.", "", str(motd)),
+                "version": info.get("version", {}).get("name", "")}
+    except (OSError, ValueError):
+        return {"online": False, "players": 0, "max": 0, "motd": "", "version": ""}
+
+
+# --------------------------------------------------------------------------- Profil teilen
+def export_profile_code(profile: dict) -> str:
+    """Teilbarer Text-Code eines Profils (ohne Welten und persoenliche Daten)."""
+    import base64
+    keep = {k: profile.get(k) for k in ("name", "ram_gb", "mods", "preset", "kit", "icon", "color", "extra_mods",
+                                        "hud", "hotkeys") if profile.get(k) is not None}
+    raw = json.dumps(keep, separators=(",", ":")).encode()
+    return "LI1:" + base64.urlsafe_b64encode(raw).decode()
+
+
+def import_profile_code(cfg: "Config", code: str) -> dict:
+    """Legt aus einem Code ein neues Profil an und waehlt es aus."""
+    import base64
+    code = code.strip()
+    if not code.startswith("LI1:") or len(code) > 20000:
+        raise ValueError("Das ist kein gueltiger Profil-Code (er beginnt mit LI1:).")
+    try:
+        data = json.loads(base64.urlsafe_b64decode(code[4:].encode()))
+    except (ValueError, TypeError) as e:
+        raise ValueError("Der Profil-Code ist beschaedigt.") from e
+    if not isinstance(data, dict):
+        raise ValueError("Der Profil-Code ist beschaedigt.")
+    base_name = str(data.get("name") or "Importiert")[:24]
+    name, n = base_name, 2
+    while any(p["name"].lower() == name.lower() for p in cfg.profiles):
+        name, n = f"{base_name} {n}", n + 1
+    pr = create_profile(cfg, name)
+    pr["ram_gb"] = max(2, min(32, int(data.get("ram_gb") or 4)))
+    if isinstance(data.get("mods"), dict):
+        pr["mods"] = {str(k): bool(v) for k, v in data["mods"].items()}
+    for k in ("preset", "kit", "icon", "color"):
+        if isinstance(data.get(k), str):
+            pr[k] = data[k][:24]
+    pr["preset_applied"] = ""
+    if isinstance(data.get("extra_mods"), list):
+        pr["extra_mods"] = [{"slug": str(m.get("slug", ""))[:64], "title": str(m.get("title", ""))[:64],
+                             "desc": "", "icon_url": ""} for m in data["extra_mods"]
+                            if isinstance(m, dict) and re.fullmatch(r"[A-Za-z0-9_\-]{1,64}", str(m.get("slug", "")))]
+    if isinstance(data.get("hud"), dict):
+        pr["hud"] = {str(k): bool(v) for k, v in data["hud"].items()}
+        pr["hud_applied"] = ""
+    if isinstance(data.get("hotkeys"), dict):
+        pr["hotkeys"] = {str(k): str(v)[:20] for k, v in data["hotkeys"].items()}
+    cfg.save()
+    return pr

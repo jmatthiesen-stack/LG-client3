@@ -30,7 +30,8 @@ HUD_LABELS = [("fps", "FPS"), ("cps", "CPS"), ("keystrokes", "Tasten"), ("coords
               ("armor", "Ruestung"), ("potions", "Traenke"), ("ping", "Ping"), ("durability", "Haltbarkeit"),
               ("compass", "Kompass"), ("clock", "Uhrzeit"), ("memory", "Speicher"), ("speed", "Tempo"),
               ("biome", "Biom"), ("worldtime", "Weltzeit"), ("waypoints", "Wegpunkte"),
-              ("togglesprint", "Toggle Sprint")]
+              ("togglesprint", "Toggle Sprint"), ("hunger", "Hunger"), ("itemcount", "Item-Zaehler"),
+              ("combat", "Combo & Reichweite")]
 
 # Modrinth-Projekte: (slug, Titel) fuer 'extra_mods'
 KITS = {
@@ -40,7 +41,7 @@ KITS = {
         "ram_gb": 4, "preset": "normal",
         "extra": [],
         "mods_off": [],
-        "hud": {"fps": True, "coords": True, "armor": True, "durability": True, "compass": True, "clock": True,
+        "hud": {"fps": True, "coords": True, "armor": True, "durability": True, "compass": True, "clock": True, "hunger": True,
                 "waypoints": True, "cps": False, "keystrokes": False, "potions": True},
         "hotkeys": {},
     },
@@ -51,7 +52,8 @@ KITS = {
         "extra": [],
         "mods_off": ["xaeros-minimap", "skin-layers-3d"],
         "hud": {"fps": True, "cps": True, "keystrokes": True, "armor": True, "potions": True, "ping": True,
-                "coords": False, "clock": False, "compass": False, "durability": True, "togglesprint": True},
+                "coords": False, "clock": False, "compass": False, "durability": True, "togglesprint": True,
+                "combat": True, "itemcount": True},
         "hotkeys": {"key_key.swapOffhand": "f"},
     },
     "crystal": {
@@ -61,7 +63,8 @@ KITS = {
         "extra": [],
         "mods_off": ["xaeros-minimap", "skin-layers-3d", "not-enough-animations"],
         "hud": {"fps": True, "cps": True, "keystrokes": True, "armor": True, "potions": True, "ping": True,
-                "durability": True, "togglesprint": True, "coords": False, "clock": False},
+                "durability": True, "togglesprint": True, "coords": False, "clock": False, "combat": True,
+                "itemcount": True},
         "hotkeys": {"key_key.hotbar.1": "h", "key_key.hotbar.2": "y", "key_key.hotbar.3": "x",
                     "key_key.hotbar.4": "r", "key_key.hotbar.5": "5", "key_key.swapOffhand": "f"},
     },
@@ -72,7 +75,7 @@ KITS = {
         "extra": [],
         "mods_off": ["xaeros-minimap"],
         "hud": {"fps": True, "cps": True, "keystrokes": True, "armor": True, "potions": True, "ping": True,
-                "durability": True, "togglesprint": True, "coords": False},
+                "durability": True, "togglesprint": True, "coords": False, "combat": True, "itemcount": True},
         "hotkeys": {"key_key.swapOffhand": "g", "key_key.drop": "z", "key_key.sprint": "ctrl"},
     },
     "bauen": {

@@ -32,6 +32,9 @@ public class ModuleManager {
         register(new AfkModule());
         register(new NametagModule());
         register(new ZoomModule());
+        register(new HungerModule());
+        register(new ItemCountModule());
+        register(new CombatModule());
         register(new StyleModule());
     }
 

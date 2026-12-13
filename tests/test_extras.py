@@ -332,3 +332,40 @@ class DiagnoseBedrockTests(unittest.TestCase):
         import bedrock_local as bl
         self.assertEqual(bl.start_url(False), "minecraft:")
         self.assertIn("serverUrl=legendeninsel.net", bl.start_url(True))
+
+
+class ShareAndServerTests(unittest.TestCase):
+    def test_profile_code_roundtrip_and_validation(self):
+        cfg = be.Config()
+        cfg.profiles = [be.new_profile("default", "Standard")]
+        cfg.save = lambda: None
+        src = be.new_profile("x", "Crystal")
+        src.update(ram_gb=6, kit="crystal", hotkeys={"key_key.hotbar.1": "h"}, hud={"cps": True},
+                   extra_mods=[{"slug": "sodium", "title": "Sodium"}])
+        code = be.export_profile_code(src)
+        pr = be.import_profile_code(cfg, code)
+        self.assertEqual((pr["name"], pr["ram_gb"], pr["kit"]), ("Crystal", 6, "crystal"))
+        self.assertEqual(pr["hotkeys"]["key_key.hotbar.1"], "h")
+        self.assertEqual(pr["extra_mods"][0]["slug"], "sodium")
+        pr2 = be.import_profile_code(cfg, code)
+        self.assertEqual(pr2["name"], "Crystal 2")
+        with self.assertRaises(ValueError):
+            be.import_profile_code(cfg, "hallo")
+        with self.assertRaises(ValueError):
+            be.import_profile_code(cfg, "LI1:%%%")
+
+    def test_server_status_offline(self):
+        with mock.patch("socket.create_connection", side_effect=OSError):
+            self.assertFalse(be.server_status("example.invalid")["online"])
+
+    def test_launch_adds_quickplay(self):
+        cfg = be.Config()
+        with mock.patch.object(be.mll.command, "get_minecraft_command", side_effect=lambda *a, **k: ["java"], create=True) as g, \
+                mock.patch.object(be.subprocess, "Popen") as p, \
+                mock.patch.object(be, "profile_dir", return_value=Path(tempfile.mkdtemp())), \
+                mock.patch.object(be, "game_dir", return_value=Path(tempfile.mkdtemp())), \
+                mock.patch.object(be.shutil, "which", return_value="java"):
+            be.launch(cfg, {"name": "n", "id": "i", "access_token": "t"}, "v", "java", join="legendeninsel.net")
+            self.assertEqual(p.call_args.args[0][-2:], ["--quickPlayMultiplayer", "legendeninsel.net"])
+            be.launch(cfg, {"name": "n", "id": "i", "access_token": "t"}, "v", "java", join="bad host;rm")
+            self.assertEqual(p.call_args.args[0], ["java"])
