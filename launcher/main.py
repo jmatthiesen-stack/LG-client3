@@ -402,23 +402,37 @@ class App(ctk.CTk):
         cols = 3
         for c in range(cols):
             self.shots_list.grid_columnconfigure(c, weight=1)
-        for i, f in enumerate(files):
-            card = ctk.CTkFrame(self.shots_list, fg_color=PANEL, corner_radius=12, border_width=1,
-                                border_color=PANEL_HI)
-            card.grid(row=i // cols, column=i % cols, padx=6, pady=6, sticky="nsew")
-            try:
-                im = Image.open(f)
-                im.thumbnail((320, 180))
-                ci = ctk.CTkImage(light_image=im, dark_image=im, size=im.size)
-                self.shot_imgs.append(ci)
-                lbl = ctk.CTkLabel(card, text="", image=ci, cursor="hand2")
-            except Exception:  # noqa: BLE001
-                lbl = ctk.CTkLabel(card, text="(nicht lesbar)", text_color=MUTED)
-            lbl.pack(padx=8, pady=(8, 4))
-            lbl.bind("<Button-1>", lambda e, p=f: self._shot_open(p))
-            ctk.CTkLabel(card, text=f.stem[:19], font=("Segoe UI", 10), text_color=MUTED).pack()
-            ctk.CTkButton(card, text="Loeschen", height=24, fg_color=PANEL_HI, hover_color=CORAL,
-                          command=lambda p=f: self._shot_delete(p)).pack(pady=(2, 8))
+        months = ("Januar", "Februar", "Maerz", "April", "Mai", "Juni", "Juli", "August", "September",
+                  "Oktober", "November", "Dezember")
+        groups: dict[str, list] = {}
+        for f in files:
+            t = time.localtime(f.stat().st_mtime)
+            groups.setdefault(f"{months[t.tm_mon - 1]} {t.tm_year}", []).append(f)
+        row = 0
+        for title, items in groups.items():
+            ctk.CTkLabel(self.shots_list, text=f"{title}   {len(items)}", font=("Segoe UI", 15, "bold"),
+                         text_color=CREAM, anchor="w").grid(row=row, column=0, columnspan=cols, sticky="w",
+                                                           padx=8, pady=(12, 2))
+            row += 1
+            for i, f in enumerate(items):
+                card = ctk.CTkFrame(self.shots_list, fg_color=PANEL, corner_radius=12, border_width=1,
+                                    border_color=PANEL_HI)
+                card.grid(row=row + i // cols, column=i % cols, padx=6, pady=6, sticky="nsew")
+                try:
+                    im = Image.open(f)
+                    im.thumbnail((320, 180))
+                    ci = ctk.CTkImage(light_image=im, dark_image=im, size=im.size)
+                    self.shot_imgs.append(ci)
+                    lbl = ctk.CTkLabel(card, text="", image=ci, cursor="hand2")
+                except Exception:  # noqa: BLE001
+                    lbl = ctk.CTkLabel(card, text="(nicht lesbar)", text_color=MUTED)
+                lbl.pack(padx=8, pady=(8, 4))
+                lbl.bind("<Button-1>", lambda e, p=f: self._shot_open(p))
+                when = time.strftime("%d.%m.%Y, %H:%M", time.localtime(f.stat().st_mtime))
+                ctk.CTkLabel(card, text=when, font=("Segoe UI", 10), text_color=MUTED).pack()
+                ctk.CTkButton(card, text="Loeschen", height=24, fg_color=PANEL_HI, hover_color=CORAL,
+                              command=lambda p=f: self._shot_delete(p)).pack(pady=(2, 8))
+            row += (len(items) + cols - 1) // cols
 
     def _shot_open(self, path):
         try:
@@ -588,6 +602,10 @@ class App(ctk.CTk):
                       hover_color=HOVER, command=lambda: self._pf_create(False)).pack(side="left", padx=(0, 8))
         ctk.CTkButton(bar, text="Kopie des aktiven", width=140, corner_radius=10, fg_color=PANEL_HI,
                       hover_color=HOVER, command=lambda: self._pf_create(True)).pack(side="left")
+        self.pf_search = ctk.CTkEntry(bar, width=190, placeholder_text="Profile durchsuchen ...", fg_color=BG,
+                                      border_color=PANEL_HI)
+        self.pf_search.pack(side="right", padx=14)
+        self.pf_search.bind("<KeyRelease>", lambda e: self._refresh_profile_widgets())
         self.pf_list = ctk.CTkScrollableFrame(body, fg_color="transparent", height=196, orientation="horizontal")
         self.pf_list.pack(fill="x", pady=(0, 10))
 
@@ -716,7 +734,10 @@ class App(ctk.CTk):
                 self.mods_browse._style(slug)
         for w in self.pf_list.winfo_children():
             w.destroy()
+        q = self.pf_search.get().strip().lower() if hasattr(self, "pf_search") else ""
         for x in self.cfg.profiles:
+            if q and q not in x["name"].lower():
+                continue
             active = x["id"] == pr["id"]
             kit = kits.KITS.get(x.get("kit", ""))
             color = x.get("color") or HOVER
