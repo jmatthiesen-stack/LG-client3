@@ -1,0 +1,5 @@
+# Module des Legenden-Insel-Clients, die auf diesem Server gesperrt sind.
+# Spieler mit dem Client bekommen sie beim Betreten automatisch deaktiviert und
+# beim Verlassen wieder so, wie sie vorher eingestellt waren.
+# Beispiele: combat (Combo & Reichweite), cps, keystrokes, itemcount, zoom, waypoints
+disabled-modules: []

@@ -13,6 +13,7 @@ public abstract class Module {
     private final String description;
     private final Category category;
     private boolean enabled;
+    private boolean locked;   // vom Server gesperrt (zaehlt nur zur Laufzeit, wird nicht gespeichert)
     protected int x;
     protected int y;
     private final List<Setting> settings = new ArrayList<>();
@@ -75,7 +76,10 @@ public abstract class Module {
 
     public abstract int getHeight();
 
-    public void toggle() { setEnabled(!enabled); }
+    public void toggle() {
+        if (locked) return;
+        setEnabled(!enabled);
+    }
 
     /** Fuer Module ohne HUD-Anzeige (kein Platz im HUD-Editor). */
     public boolean isMovable() { return true; }
@@ -103,12 +107,24 @@ public abstract class Module {
     public String getName() { return name; }
     public String getDescription() { return description; }
     public Category getCategory() { return category; }
-    public boolean isEnabled() { return enabled; }
+    /** Wirklich aktiv: eingeschaltet und nicht vom Server gesperrt. */
+    public boolean isEnabled() { return enabled && !locked; }
+
+    /** Die Einstellung des Spielers (auch waehrend einer Server-Sperre). */
+    public boolean isEnabledRaw() { return enabled; }
+
+    public boolean isLocked() { return locked; }
+
+    public void setLocked(boolean locked) {
+        boolean wasActive = isEnabled();
+        this.locked = locked;
+        if (wasActive && !isEnabled()) onDisable();
+    }
     public void setEnabled(boolean enabled) {
         if (!isToggleable()) enabled = true;
-        boolean was = this.enabled;
+        boolean was = isEnabled();
         this.enabled = enabled;
-        if (was && !enabled) onDisable();
+        if (was && !isEnabled()) onDisable();
     }
     public int getX() { return x; }
     public int getY() { return y; }

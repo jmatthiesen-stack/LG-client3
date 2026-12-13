@@ -62,7 +62,7 @@ public final class ModConfig {
         Map<String, Entry> map = new LinkedHashMap<>();
         for (Module m : manager.getModules()) {
             Entry e = new Entry();
-            e.enabled = m.isEnabled();
+            e.enabled = m.isEnabledRaw();
             e.x = m.getX();
             e.y = m.getY();
             e.s = new LinkedHashMap<>();

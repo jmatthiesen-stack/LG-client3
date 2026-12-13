@@ -222,7 +222,8 @@ public class ModMenuScreen extends Screen {
             float on = anim("on" + m.getId(), m.isEnabled() ? 1f : 0f, speed);
             ctx.fill(cx0, y, cx1, y + ROW_H - 4, Theme.lerp(0x80102640, 0xB01C3A5C, h));
             ctx.fill(cx0, y, cx0 + 2, y + ROW_H - 4, Theme.withAlpha(Theme.accent, on));
-            txt(ctx, m.getName(), cx0 + 10, y + 5, Theme.CREAM);
+            txt(ctx, m.getName() + (m.isLocked() ? "  [vom Server gesperrt]" : ""), cx0 + 10, y + 5,
+                    m.isLocked() ? Theme.CORAL : Theme.CREAM);
             String desc = trim(m.getDescription(), cx1 - cx0 - 110);
             txt(ctx, desc, cx0 + 10, y + 15, Theme.MUTED);
             int sx = cx1 - 36;

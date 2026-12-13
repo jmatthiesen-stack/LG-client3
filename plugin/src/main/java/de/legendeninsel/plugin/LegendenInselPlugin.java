@@ -25,7 +25,9 @@ import java.util.UUID;
  */
 public class LegendenInselPlugin extends JavaPlugin implements Listener, PluginMessageListener {
     public static final String CHANNEL = "legendeninsel:cosmetics";
-    private static final int MAX_IDS = 12;
+    /** Server -> Client: "id1,id2" = Module, die auf diesem Server gesperrt sind (config.yml: disabled-modules). */
+    public static final String RULES = "legendeninsel:rules";
+    private static final int MAX_IDS = 64;
     private static final int MAX_LEN = 24;
 
     private final Map<UUID, String> selections = new HashMap<>();
@@ -35,6 +37,8 @@ public class LegendenInselPlugin extends JavaPlugin implements Listener, PluginM
     public void onEnable() {
         Bukkit.getMessenger().registerIncomingPluginChannel(this, CHANNEL, this);
         Bukkit.getMessenger().registerOutgoingPluginChannel(this, CHANNEL);
+        Bukkit.getMessenger().registerOutgoingPluginChannel(this, RULES);
+        saveDefaultConfig();
         Bukkit.getPluginManager().registerEvents(this, this);
         getLogger().info("Legenden Insel: Kosmetik-Synchronisierung aktiv.");
     }
@@ -68,6 +72,11 @@ public class LegendenInselPlugin extends JavaPlugin implements Listener, PluginM
     /** Ein Client meldet den Kanal an: ihm alle bisherigen Auswahlen schicken. */
     @EventHandler
     public void onRegister(PlayerRegisterChannelEvent e) {
+        if (RULES.equals(e.getChannel())) {
+            String rules = sanitize(String.join(",", getConfig().getStringList("disabled-modules")));
+            if (!rules.isEmpty()) e.getPlayer().sendPluginMessage(this, RULES, rules.getBytes(StandardCharsets.UTF_8));
+            return;
+        }
         if (!CHANNEL.equals(e.getChannel())) return;
         Player joiner = e.getPlayer();
         modded.add(joiner.getUniqueId());

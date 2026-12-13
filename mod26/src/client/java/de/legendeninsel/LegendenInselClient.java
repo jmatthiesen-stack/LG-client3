@@ -45,6 +45,7 @@ public class LegendenInselClient implements ClientModInitializer {
         });
 
         de.legendeninsel.net.CosmeticSync.init();
+        de.legendeninsel.net.ServerRules.init();
         net.fabricmc.fabric.api.client.rendering.v1.LivingEntityRenderLayerRegistrationCallback.EVENT.register(
                 (type, renderer, helper, context) -> {
                     if (renderer instanceof net.minecraft.client.renderer.entity.player.AvatarRenderer<?> ar) {
