@@ -115,3 +115,34 @@ def upload(access_token: str, data: bytes, slim: bool) -> None:
     if r.status_code == 400:
         raise RuntimeError("Mojang hat den Skin abgelehnt (Format?).")
     raise RuntimeError(f"Skin-Upload fehlgeschlagen (HTTP {r.status_code}).")
+
+
+# ------------------------------------------------------------------ Offizielle Capes (Mojang-Konto)
+PROFILE_URL = "https://api.minecraftservices.com/minecraft/profile"
+CAPE_URL = "https://api.minecraftservices.com/minecraft/profile/capes/active"
+
+
+def list_capes(access_token: str) -> list[dict]:
+    """Capes, die dem Konto gehoeren: [{id, alias, active}]."""
+    r = requests.get(PROFILE_URL, headers={**be.HEADERS, "Authorization": f"Bearer {access_token}"}, timeout=20)
+    if r.status_code == 401:
+        raise RuntimeError("Anmeldung ungueltig - bitte neu anmelden.")
+    r.raise_for_status()
+    return [{"id": c.get("id", ""), "alias": c.get("alias") or "Cape", "active": c.get("state") == "ACTIVE"}
+            for c in r.json().get("capes", []) if c.get("id")]
+
+
+def set_cape(access_token: str, cape_id: str | None) -> None:
+    """Zieht ein Cape an (cape_id) oder versteckt es (None)."""
+    h = {**be.HEADERS, "Authorization": f"Bearer {access_token}"}
+    if cape_id:
+        r = requests.put(CAPE_URL, headers=h, json={"capeId": cape_id}, timeout=20)
+    else:
+        r = requests.delete(CAPE_URL, headers=h, timeout=20)
+    if r.status_code in (200, 204):
+        return
+    if r.status_code == 401:
+        raise RuntimeError("Anmeldung ungueltig - bitte neu anmelden.")
+    if r.status_code == 429:
+        raise RuntimeError("Zu viele Wechsel - bitte kurz warten.")
+    raise RuntimeError(f"Cape-Wechsel fehlgeschlagen (HTTP {r.status_code}).")
