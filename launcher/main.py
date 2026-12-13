@@ -372,7 +372,7 @@ class App(ctk.CTk):
         p.grid_columnconfigure(0, weight=1)
         top = ctk.CTkFrame(p, fg_color="transparent")
         top.grid(row=0, column=0, sticky="ew", padx=24, pady=(22, 6))
-        ctk.CTkLabel(top, text="Screenshots", font=("Georgia", 26, "bold"), text_color=GOLD).pack(side="left")
+        self._title(top, "Screenshots", inline=True)
         ctk.CTkButton(top, text="Ordner oeffnen", width=140, fg_color=PANEL_HI, hover_color=HOVER,
                       command=self._shots_folder).pack(side="right")
         ctk.CTkButton(top, text="Neu laden", width=110, fg_color=PANEL_HI, hover_color=HOVER,
@@ -450,8 +450,7 @@ class App(ctk.CTk):
     # ------------------------------------------------------------- Server & Banner
     def _build_servers(self):
         p = self._page("servers")
-        ctk.CTkLabel(p, text="Server", font=("Georgia", 26, "bold"), text_color=GOLD).pack(
-            anchor="w", padx=28, pady=(24, 0))
+        self._title(p, "Server")
         ctk.CTkLabel(p, text="Deine Server mit eigenem Banner-Bild. Die Server und Banner erscheinen auch in der "
                              "Serverliste im Spiel.", text_color=MUTED, wraplength=720, justify="left").pack(
             anchor="w", padx=28, pady=(2, 8))
@@ -578,8 +577,7 @@ class App(ctk.CTk):
     # ------------------------------------------------------------- Profile
     def _build_profiles(self):
         p = self._page("profiles")
-        ctk.CTkLabel(p, text="Profile", font=("Georgia", 26, "bold"), text_color=GOLD).pack(
-            anchor="w", padx=28, pady=(24, 0))
+        self._title(p, "Profile")
         ram = be.total_ram_gb()
         hint = ("Jedes Profil hat eigene Mods, Welten, Einstellungen und Arbeitsspeicher."
                 + (f"  Dein PC hat {ram} GB RAM - fuer fluessiges Spielen empfehlen wir die Voreinstellung "
@@ -915,8 +913,7 @@ class App(ctk.CTk):
 
     def _build_mods(self):
         p = self._page("mods")
-        ctk.CTkLabel(p, text="Mods", font=("Georgia", 26, "bold"), text_color=GOLD).pack(
-            anchor="w", padx=28, pady=(24, 0))
+        self._title(p, "Mods")
         ctk.CTkLabel(p, text="Mods werden beim Start automatisch von Modrinth geladen und aktuell gehalten. "
                              "Fabric API und die Legenden-Insel-HUD-Mod sind immer dabei.",
                      text_color=MUTED, wraplength=720, justify="left").pack(anchor="w", padx=28, pady=(2, 8))
@@ -1000,9 +997,8 @@ class App(ctk.CTk):
 
     def _build_friends(self):
         p = self._page("friends")
-        ctk.CTkLabel(p, text="Freunde", font=("Georgia", 26, "bold"), text_color=GOLD).pack(
-            anchor="w", padx=28, pady=(24, 0))
-        top = ctk.CTkFrame(p, fg_color=PANEL, corner_radius=10)
+        self._title(p, "Freunde")
+        top = ctk.CTkFrame(p, fg_color=PANEL, corner_radius=14, border_width=1, border_color=PANEL_HI)
         top.pack(fill="x", padx=28, pady=(10, 8))
         self.dc_status = ctk.CTkLabel(top, text="Discord: nicht geprueft", text_color=MUTED)
         self.dc_status.pack(side="left", padx=14, pady=12)
@@ -1010,13 +1006,17 @@ class App(ctk.CTk):
                       hover_color=HOVER, command=self._open_invite).pack(side="right", padx=(6, 12))
         ctk.CTkButton(top, text="Verbindung testen", width=150, fg_color=PANEL_HI, hover_color=HOVER,
                       command=self._test_discord).pack(side="right", padx=6)
-        add = ctk.CTkFrame(p, fg_color="transparent")
-        add.pack(fill="x", padx=28, pady=(4, 6))
-        self.fr_mc = ctk.CTkEntry(add, width=160, placeholder_text="Minecraft-Name", fg_color=PANEL,
+        addc = ctk.CTkFrame(p, fg_color=PANEL, corner_radius=14, border_width=1, border_color=PANEL_HI)
+        addc.pack(fill="x", padx=28, pady=(4, 6))
+        ctk.CTkLabel(addc, text="Freund hinzufuegen", font=("Segoe UI", 14, "bold"), text_color=CREAM).pack(
+            anchor="w", padx=16, pady=(12, 4))
+        add = ctk.CTkFrame(addc, fg_color="transparent")
+        add.pack(fill="x", padx=16, pady=(0, 14))
+        self.fr_mc = ctk.CTkEntry(add, width=160, placeholder_text="Minecraft-Name", fg_color=BG,
                                   border_color=PANEL_HI)
-        self.fr_dc = ctk.CTkEntry(add, width=190, placeholder_text="Discord-ID (optional)", fg_color=PANEL,
+        self.fr_dc = ctk.CTkEntry(add, width=190, placeholder_text="Discord-ID (optional)", fg_color=BG,
                                   border_color=PANEL_HI)
-        self.fr_note = ctk.CTkEntry(add, width=170, placeholder_text="Notiz (optional)", fg_color=PANEL,
+        self.fr_note = ctk.CTkEntry(add, width=170, placeholder_text="Notiz (optional)", fg_color=BG,
                                     border_color=PANEL_HI)
         for w in (self.fr_mc, self.fr_dc, self.fr_note):
             w.pack(side="left", padx=(0, 8))
@@ -1147,8 +1147,7 @@ class App(ctk.CTk):
     # ------------------------------------------------------------- Kosmetik (Skins)
     def _build_cosmetics(self):
         p = self._page("cosmetics")
-        ctk.CTkLabel(p, text="Kosmetik", font=("Georgia", 26, "bold"), text_color=GOLD).pack(
-            anchor="w", padx=28, pady=(24, 0))
+        self._title(p, "Kosmetik")
         body = ctk.CTkFrame(p, fg_color="transparent")
         body.pack(fill="both", expand=True, padx=28, pady=10)
         body.grid_columnconfigure(1, weight=1)
@@ -1354,12 +1353,11 @@ class App(ctk.CTk):
 
     def _build_bedrock(self):
         p = self._page("bedrock")
-        ctk.CTkLabel(p, text="Bedrock", font=("Georgia", 26, "bold"), text_color=GOLD).pack(
-            anchor="w", padx=28, pady=(24, 0))
+        self._title(p, "Bedrock")
         ctk.CTkLabel(p, text="Auch Spieler mit Minecraft Bedrock (Handy, Konsole, Windows 10/11) koennen "
                              "auf Legenden Insel mitspielen.", text_color=MUTED, justify="left",
                      wraplength=640).pack(anchor="w", padx=28, pady=(2, 10))
-        card = ctk.CTkFrame(p, fg_color=PANEL, corner_radius=12)
+        card = ctk.CTkFrame(p, fg_color=PANEL, corner_radius=14, border_width=1, border_color=PANEL_HI)
         card.pack(fill="x", padx=28, pady=6)
         srv = be.BEDROCK_SERVER
         self.bd_status = ctk.CTkLabel(card, text="Status wird geprueft ...", font=("Segoe UI", 15, "bold"),
@@ -1393,16 +1391,24 @@ class App(ctk.CTk):
                                            "dem Server laeuft es nicht.", text_color=MUTED, wraplength=640,
                                    justify="left", anchor="w")
         self.bd_msg.pack(fill="x", padx=30, pady=(4, 0))
-        steps = ("So verbindest du dich mit Bedrock:\n"
-                 "1.  Minecraft Bedrock starten  >  Spielen  >  Server\n"
-                 "2.  Ganz unten \"Server hinzufuegen\" waehlen\n"
-                 "3.  Name: Legenden Insel,  Adresse und Port wie oben eintragen\n"
-                 "4.  Speichern und auf den Server tippen")
-        ctk.CTkLabel(p, text=steps, justify="left", text_color=CREAM, font=("Segoe UI", 13)).pack(
-            anchor="w", padx=34, pady=(12, 0))
+        ctk.CTkLabel(p, text="So verbindest du dich mit Bedrock", font=("Segoe UI", 15, "bold"),
+                     text_color=CREAM).pack(anchor="w", padx=28, pady=(16, 4))
+        srow = ctk.CTkFrame(p, fg_color="transparent")
+        srow.pack(fill="x", padx=22)
+        for i, txt in enumerate(("Minecraft Bedrock starten > Spielen > Server",
+                                 "Ganz unten \"Server hinzufuegen\" waehlen",
+                                 "Name: Legenden Insel, Adresse und Port wie oben",
+                                 "Speichern und auf den Server tippen")):
+            srow.grid_columnconfigure(i, weight=1, uniform="steps")
+            c = ctk.CTkFrame(srow, fg_color=PANEL, corner_radius=12, border_width=1, border_color=PANEL_HI)
+            c.grid(row=0, column=i, sticky="nsew", padx=6)
+            ctk.CTkLabel(c, text=str(i + 1), width=28, height=28, corner_radius=14, fg_color=AQUA,
+                         text_color=BG, font=("Segoe UI", 13, "bold")).pack(anchor="w", padx=12, pady=(12, 4))
+            ctk.CTkLabel(c, text=txt, text_color=CREAM, wraplength=140, justify="left", anchor="w",
+                         font=("Segoe UI", 12)).pack(anchor="w", padx=12, pady=(0, 12))
         ctk.CTkLabel(p, text="Hinweis: Das funktioniert nur, wenn auf dem Server das Plugin Geyser laeuft. "
                              "Der Status oben zeigt, ob der Server fuer Bedrock gerade erreichbar ist.",
-                     text_color=MUTED, wraplength=640, justify="left").pack(anchor="w", padx=34, pady=(14, 0))
+                     text_color=MUTED, wraplength=640, justify="left").pack(anchor="w", padx=34, pady=(14, 14))
         self.after(600, self._bd_check)
 
     def _bd_start(self, join):
@@ -1448,12 +1454,25 @@ class App(ctk.CTk):
             self.ui(show)
         threading.Thread(target=work, daemon=True).start()
 
+    def _title(self, parent, text, inline=False):
+        """Einheitlicher Seitenkopf: farbiger Balken + grosse Ueberschrift."""
+        f = ctk.CTkFrame(parent, fg_color="transparent")
+        if inline:
+            f.pack(side="left")
+        else:
+            f.pack(anchor="w", padx=28, pady=(22, 2))
+        ctk.CTkFrame(f, width=5, height=30, corner_radius=3, fg_color=AQUA).pack(side="left", padx=(0, 12))
+        ctk.CTkLabel(f, text=text, font=("Segoe UI", 26, "bold"), text_color=CREAM).pack(side="left")
+        return f
+
     def _section(self, parent, title, hint=""):
         """Karte mit Titel fuer eine Gruppe von Einstellungen."""
         card = ctk.CTkFrame(parent, fg_color=PANEL, corner_radius=14, border_width=1, border_color=PANEL_HI)
         card.pack(fill="x", padx=24, pady=8)
-        ctk.CTkLabel(card, text=title, text_color=GOLD, font=("Georgia", 18, "bold")).pack(
-            anchor="w", padx=20, pady=(14, 0))
+        head = ctk.CTkFrame(card, fg_color="transparent")
+        head.pack(anchor="w", padx=20, pady=(14, 2))
+        ctk.CTkFrame(head, width=4, height=18, corner_radius=2, fg_color=AQUA).pack(side="left", padx=(0, 8))
+        ctk.CTkLabel(head, text=title, text_color=CREAM, font=("Segoe UI", 16, "bold")).pack(side="left")
         if hint:
             ctk.CTkLabel(card, text=hint, text_color=MUTED, wraplength=640, justify="left", anchor="w").pack(
                 anchor="w", padx=20, pady=(0, 4))
@@ -1469,8 +1488,7 @@ class App(ctk.CTk):
         outer = self._page("settings")
         p = ctk.CTkScrollableFrame(outer, fg_color=BG)
         p.pack(fill="both", expand=True)
-        ctk.CTkLabel(p, text="Einstellungen", font=("Georgia", 26, "bold"), text_color=GOLD).pack(
-            anchor="w", padx=28, pady=(24, 6))
+        self._title(p, "Einstellungen")
 
         # ---- Aussehen
         s = self._section(p, "Aussehen", "Farbschema und eigene Farben. Aenderungen gelten nach einem Neustart "
