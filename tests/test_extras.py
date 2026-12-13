@@ -381,3 +381,44 @@ class DesignMigrationTests(unittest.TestCase):
             self.assertEqual(be.Config.load().theme, "insel")
             (Path(td) / "config.json").write_text('{"theme": "eis"}')
             self.assertEqual(be.Config.load().theme, "eis")
+
+
+class ServerBannerTests(unittest.TestCase):
+    def test_add_remove_validate_server(self):
+        cfg = be.Config()
+        cfg.save = lambda: None
+        be.add_server(cfg, "Mein Server", "Play.Beispiel.net")
+        self.assertEqual(cfg.servers[0]["ip"], "play.beispiel.net")
+        for bad in (("", "a.de"), ("X", "bad address"), ("X", "play.beispiel.net"), ("X", "legendeninsel.net")):
+            with self.assertRaises(ValueError):
+                be.add_server(cfg, *bad)
+        with tempfile.TemporaryDirectory() as td, mock.patch.object(be, "data_dir", return_value=Path(td)):
+            be.remove_server(cfg, "play.beispiel.net")
+        self.assertEqual(cfg.servers, [])
+
+    def test_banner_is_cropped_to_size_and_synced(self):
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as td, mock.patch.object(be, "data_dir", return_value=Path(td)):
+            src = Path(td) / "x.png"
+            Image.new("RGB", (300, 300), (200, 30, 30)).save(src)
+            out = be.set_banner("play.beispiel.net:25566", src)
+            self.assertEqual(Image.open(out).size, be.BANNER_SIZE)
+            cfg = be.Config()
+            cfg.servers = [{"name": "Mein", "ip": "play.beispiel.net:25566"}]
+            inst = Path(td) / "inst"
+            inst.mkdir()
+            with mock.patch.object(be, "pin_official_server", return_value=True):
+                be.sync_servers(cfg, inst)
+            self.assertTrue((inst / "legendeninsel" / "banners" / "play.beispiel.net_25566.png").exists())
+            be.remove_banner("play.beispiel.net:25566")
+            with mock.patch.object(be, "pin_official_server", return_value=True):
+                be.sync_servers(cfg, inst)
+            self.assertFalse(list((inst / "legendeninsel" / "banners").glob("*.png")))
+            bad = Path(td) / "evil.exe"
+            bad.write_bytes(b"MZ")
+            with self.assertRaises(ValueError):
+                be.set_banner("a.de", bad)
+
+    def test_slug(self):
+        self.assertEqual(be.server_slug("Play.Beispiel.NET:25565"), "play.beispiel.net")
+        self.assertEqual(be.server_slug("a.de:25566"), "a.de_25566")

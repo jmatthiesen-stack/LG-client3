@@ -270,6 +270,7 @@ class Config:
     animations: bool = True                       # animierte Startszene / Skin-Drehung (aus = spart CPU)
     accent: str = ""                              # eigene Hauptfarbe (#RRGGBB) - leer = Farbschema
     accent2: str = ""                             # eigene Zweitfarbe (Titel, Hervorhebung)
+    servers: list = field(default_factory=list)   # eigene Server: {"name", "ip", "banner"(bool)}
     mascot_visible: bool = True                   # kleiner Buddy im Launcher
     mod_check_hours: int = 24                     # Mod-Updates nur alle N Stunden pruefen (0 = immer) - spart Daten
     minimize_on_launch: bool = False              # Launcher beim Spielstart verkleinern
@@ -323,7 +324,7 @@ class Config:
 
     _KEYS = ("client_id", "account", "friends", "discord_app_id", "discord_invite", "discord_presence",
              "skins", "theme", "profiles", "active_profile", "animations", "mod_check_hours",
-             "minimize_on_launch", "java_args", "mascot_visible", "accent", "accent2", "design")
+             "minimize_on_launch", "java_args", "mascot_visible", "accent", "accent2", "design", "servers")
 
     @classmethod
     def load(cls) -> "Config":
@@ -376,7 +377,7 @@ BEDROCK_SERVER = {"host": "legendeninsel.net", "port": 19132}
 VERIFIED_PREFIX = "\u00a76\u2714 \u00a7f"   # goldener Haken + weisser Name
 
 
-def pin_official_server(mc_dir: Path | None = None, server: dict | None = None) -> bool:
+def pin_official_server(mc_dir: Path | None = None, server: dict | None = None, verified: bool = True) -> bool:
     """Schreibt den offiziellen Server als ersten Eintrag in servers.dat (andere Eintraege bleiben).
 
     True, wenn die Datei geaendert wurde. Ohne Adresse passiert nichts.
@@ -398,7 +399,7 @@ def pin_official_server(mc_dir: Path | None = None, server: dict | None = None) 
     ours = [x for x in servers if x.value.get("ip", nbt.string("")).value.lower() == ip.lower()]
     rest = [x for x in servers if x not in ours]
     entry = ours[0] if ours else nbt.Tag(nbt.COMPOUND, {})
-    entry.value["name"] = nbt.string(VERIFIED_PREFIX + server["name"])
+    entry.value["name"] = nbt.string((VERIFIED_PREFIX if verified else "") + server["name"])
     entry.value["ip"] = nbt.string(ip)
     new = [entry] + rest
     root = nbt.Tag(nbt.COMPOUND, {"servers": nbt.Tag(nbt.LIST, new, nbt.COMPOUND)})
@@ -1295,3 +1296,107 @@ def import_profile_code(cfg: "Config", code: str) -> dict:
         pr["hotkeys"] = {str(k): str(v)[:20] for k, v in data["hotkeys"].items()}
     cfg.save()
     return pr
+
+
+# --------------------------------------------------------------------------- Server & Banner
+BANNER_SIZE = (610, 72)
+_BANNER_EXT = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"}
+
+
+def server_slug(ip: str) -> str:
+    """Dateiname-tauglicher Schluessel fuer eine Server-Adresse (gleiche Regel wie im Mod)."""
+    s = ip.strip().lower()
+    if s.endswith(":25565"):
+        s = s[:-6]
+    return re.sub(r"[^a-z0-9.\-]+", "_", s)[:80]
+
+
+def banners_dir() -> Path:
+    p = data_dir() / "banners"
+    p.mkdir(exist_ok=True)
+    return p
+
+
+def all_servers(cfg: Config) -> list[dict]:
+    """Offizieller Server zuerst, dann die eigenen."""
+    off = {"name": OFFICIAL_SERVER["name"], "ip": OFFICIAL_SERVER["ip"], "official": True}
+    return [off] + [dict(s, official=False) for s in cfg.servers]
+
+
+def add_server(cfg: Config, name: str, ip: str) -> dict:
+    name, ip = name.strip(), ip.strip().lower()
+    if not (1 <= len(name) <= 32):
+        raise ValueError("Bitte einen Namen (bis 32 Zeichen) eingeben.")
+    if not re.fullmatch(r"[a-z0-9.\-]{1,100}(:\d{1,5})?", ip):
+        raise ValueError("Die Server-Adresse ist ungueltig (z. B. play.beispiel.net oder beispiel.net:25566).")
+    if any(server_slug(s["ip"]) == server_slug(ip) for s in all_servers(cfg)):
+        raise ValueError("Diesen Server gibt es schon in deiner Liste.")
+    s = {"name": name, "ip": ip}
+    cfg.servers.append(s)
+    cfg.save()
+    return s
+
+
+def remove_server(cfg: Config, ip: str) -> None:
+    cfg.servers = [s for s in cfg.servers if server_slug(s["ip"]) != server_slug(ip)]
+    remove_banner(ip)
+    cfg.save()
+
+
+def set_banner(ip: str, source: Path) -> Path:
+    """Eigenes Bild als Server-Banner: wird auf 610x72 zugeschnitten (ausfuellend) und gespeichert."""
+    from PIL import Image
+    source = Path(source)
+    if source.suffix.lower() not in _BANNER_EXT:
+        raise ValueError("Bitte ein Bild waehlen (PNG, JPG, GIF, WEBP).")
+    if source.stat().st_size > 15_000_000:
+        raise ValueError("Das Bild ist zu gross (mehr als 15 MB).")
+    try:
+        img = Image.open(source)
+        img.load()
+    except Exception as e:  # noqa: BLE001
+        raise ValueError("Das Bild konnte nicht gelesen werden.") from e
+    img = img.convert("RGB")
+    w, h = BANNER_SIZE
+    scale = max(w / img.width, h / img.height)
+    img = img.resize((max(w, round(img.width * scale)), max(h, round(img.height * scale))), Image.LANCZOS)
+    left, top = (img.width - w) // 2, (img.height - h) // 2
+    img = img.crop((left, top, left + w, top + h))
+    target = banners_dir() / f"{server_slug(ip)}.png"
+    img.save(target)
+    return target
+
+
+def banner_path(ip: str) -> Path | None:
+    p = banners_dir() / f"{server_slug(ip)}.png"
+    return p if p.exists() else None
+
+
+def remove_banner(ip: str) -> None:
+    p = banners_dir() / f"{server_slug(ip)}.png"
+    try:
+        p.unlink()
+    except OSError:
+        pass
+
+
+def sync_servers(cfg: Config, instance: Path) -> None:
+    """Vor dem Start: eigene Server in die Serverliste und Banner in den Ordner fuer den Mod kopieren."""
+    for s in reversed(cfg.servers):
+        try:
+            pin_official_server(instance, {"name": s["name"], "ip": s["ip"]}, verified=False)
+        except Exception as e:  # noqa: BLE001
+            append_log(f"[Server] {s.get('ip')}: {e!r}")
+    pin_official_server(instance)
+    target = instance / "legendeninsel" / "banners"
+    target.mkdir(parents=True, exist_ok=True)
+    wanted = set()
+    for s in all_servers(cfg):
+        src = banner_path(s["ip"])
+        if src:
+            dst = target / f"{server_slug(s['ip'])}.png"
+            wanted.add(dst.name)
+            shutil.copyfile(src, dst)
+    for f in target.glob("*.png"):          # entfernte Banner auch im Spiel loeschen
+        if f.name not in wanted:
+            f.unlink()

@@ -78,3 +78,7 @@ net.minecraft.client.gui.screens.multiplayer.ServerSelectionList$NetworkServerEn
 net.minecraft.client.multiplayer.ServerData
 net.minecraft.client.gui.components.ObjectSelectionList
 net.minecraft.client.gui.components.AbstractSelectionList$Entry
+net.minecraft.client.renderer.texture.DynamicTexture
+net.minecraft.client.renderer.texture.TextureManager
+com.mojang.blaze3d.platform.NativeImage
+net.minecraft.client.renderer.texture.AbstractTexture

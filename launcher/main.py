@@ -13,6 +13,7 @@ import tkinter as tk
 import webbrowser
 
 import io
+from pathlib import Path
 from tkinter import filedialog
 
 import customtkinter as ctk
@@ -179,6 +180,7 @@ class App(ctk.CTk):
         self._build_sidebar()
         self._build_play()
         self._build_profiles()
+        self._build_servers()
         self._build_mods()
         self._build_friends()
         self._build_cosmetics()
@@ -231,7 +233,7 @@ class App(ctk.CTk):
             fill="x")
         ctk.CTkLabel(title, text="INSEL", font=("Segoe UI", 17, "bold"), text_color=GOLD, anchor="w").pack(fill="x")
         self.nav_ind: dict[str, ctk.CTkFrame] = {}
-        groups = (("SPIELEN", (("play", "Spielen", "\u25b6"), ("profiles", "Profile", "\u25c6"),
+        groups = (("SPIELEN", (("play", "Spielen", "\u25b6"), ("servers", "Server", "\u25a3"), ("profiles", "Profile", "\u25c6"),
                                ("mods", "Mods", "\u25a6"))),
                   ("COMMUNITY", (("friends", "Freunde", "\u2665"), ("cosmetics", "Kosmetik", "\u2605"),
                                  ("bedrock", "Bedrock", "\u25c8"))),
@@ -313,6 +315,134 @@ class App(ctk.CTk):
         self.after(900, self._srv_check)
         self.chips = ctk.CTkLabel(low, text="", text_color=AQUA, anchor="w", font=("Segoe UI", 12))
         self.chips.grid(row=3, column=0, columnspan=2, sticky="ew", padx=20, pady=(0, 10))
+
+    # ------------------------------------------------------------- Server & Banner
+    def _build_servers(self):
+        p = self._page("servers")
+        ctk.CTkLabel(p, text="Server", font=("Georgia", 26, "bold"), text_color=GOLD).pack(
+            anchor="w", padx=28, pady=(24, 0))
+        ctk.CTkLabel(p, text="Deine Server mit eigenem Banner-Bild. Die Server und Banner erscheinen auch in der "
+                             "Serverliste im Spiel.", text_color=MUTED, wraplength=720, justify="left").pack(
+            anchor="w", padx=28, pady=(2, 8))
+        bar = ctk.CTkFrame(p, fg_color=PANEL, corner_radius=14)
+        bar.pack(fill="x", padx=28, pady=(0, 8))
+        self.sv_name = ctk.CTkEntry(bar, width=170, placeholder_text="Name", fg_color=BG, border_color=PANEL_HI)
+        self.sv_name.pack(side="left", padx=(14, 8), pady=12)
+        self.sv_ip = ctk.CTkEntry(bar, width=240, placeholder_text="Adresse, z. B. play.beispiel.net", fg_color=BG,
+                                  border_color=PANEL_HI)
+        self.sv_ip.pack(side="left", padx=(0, 8))
+        ctk.CTkButton(bar, text="+ Server hinzufuegen", width=170, corner_radius=10, fg_color=AQUA,
+                      text_color="#FFFFFF", hover_color=HOVER, command=self._sv_add).pack(side="left")
+        self.sv_msg = ctk.CTkLabel(p, text="", text_color=MUTED, anchor="w")
+        self.sv_msg.pack(fill="x", padx=30)
+        self.sv_list = ctk.CTkScrollableFrame(p, fg_color=BG)
+        self.sv_list.pack(fill="both", expand=True, padx=22, pady=(0, 14))
+        self.sv_images: list = []
+        self._render_servers()
+
+    def _sv_say(self, text, color=MUTED):
+        self.sv_msg.configure(text=text, text_color=color)
+
+    def _render_servers(self):
+        for w in self.sv_list.winfo_children():
+            w.destroy()
+        self.sv_images.clear()
+        for s in be.all_servers(self.cfg):
+            card = ctk.CTkFrame(self.sv_list, fg_color=PANEL, corner_radius=16, border_width=1,
+                                border_color=PANEL_HI)
+            card.pack(fill="x", padx=6, pady=6)
+            banner = ctk.CTkLabel(card, text="", height=64, corner_radius=12, fg_color=PANEL_HI)
+            path = be.banner_path(s["ip"])
+            if path:
+                try:
+                    from PIL import Image as _I
+                    im = _I.open(path)
+                    im.load()
+                    ci = ctk.CTkImage(light_image=im, dark_image=im, size=(536, 63))
+                    self.sv_images.append(ci)
+                    banner.configure(image=ci)
+                except Exception:  # noqa: BLE001
+                    pass
+            else:
+                banner.configure(text="Kein Banner - klicke auf 'Banner waehlen'", text_color=MUTED)
+            banner.pack(fill="x", padx=8, pady=(8, 4))
+            row = ctk.CTkFrame(card, fg_color="transparent")
+            row.pack(fill="x", padx=12, pady=(0, 10))
+            col = ctk.CTkFrame(row, fg_color="transparent")
+            col.pack(side="left", fill="x", expand=True)
+            ctk.CTkLabel(col, text=s["name"] + ("  \u2714" if s["official"] else ""), anchor="w",
+                         font=("Segoe UI", 15, "bold"), text_color=GOLD if s["official"] else CREAM).pack(fill="x")
+            status = ctk.CTkLabel(col, text=s["ip"], anchor="w", text_color=MUTED, font=("Segoe UI", 11))
+            status.pack(fill="x")
+            threading.Thread(target=self._sv_ping, args=(status, s["ip"]), daemon=True).start()
+            if not s["official"]:
+                ctk.CTkButton(row, text="\u2715", width=34, fg_color=PANEL_HI, hover_color=CORAL,
+                              command=lambda i=s["ip"]: self._sv_remove(i)).pack(side="right", padx=(6, 0))
+            if path:
+                ctk.CTkButton(row, text="Banner entfernen", width=130, fg_color=PANEL_HI, hover_color=HOVER,
+                              command=lambda i=s["ip"]: self._sv_banner_clear(i)).pack(side="right", padx=6)
+            ctk.CTkButton(row, text="Banner waehlen", width=130, fg_color=PANEL_HI, hover_color=HOVER,
+                          command=lambda i=s["ip"]: self._sv_banner_pick(i)).pack(side="right", padx=6)
+            ctk.CTkButton(row, text="Beitreten", width=100, fg_color=GOLD, text_color="#1A1204",
+                          hover_color="#FFD27A", command=lambda i=s["ip"]: self._sv_join(i)).pack(side="right", padx=6)
+
+    def _sv_ping(self, label, ip):
+        host, _, port = ip.partition(":")
+        st = be.server_status(host, int(port) if port.isdigit() else 25565)
+        txt = (f"{ip}   \u25cf {st['players']}/{st['max']} online" if st["online"]
+               else f"{ip}   \u25cb nicht erreichbar")
+        self.ui(lambda: label.configure(text=txt, text_color="#4ADE80" if st["online"] else MUTED))
+
+    def _sv_add(self):
+        try:
+            be.add_server(self.cfg, self.sv_name.get(), self.sv_ip.get())
+        except ValueError as e:
+            self._sv_say(str(e), CORAL)
+            return
+        self.sv_name.delete(0, "end")
+        self.sv_ip.delete(0, "end")
+        self._sv_say("Server hinzugefuegt. Er steht beim naechsten Start in der Serverliste im Spiel.", AQUA)
+        self._render_servers()
+
+    def _sv_remove(self, ip):
+        be.remove_server(self.cfg, ip)
+        self._render_servers()
+
+    def _sv_banner_pick(self, ip):
+        try:
+            from tkinter import filedialog
+            f = filedialog.askopenfilename(title="Bild fuer das Server-Banner waehlen", parent=self,
+                                           filetypes=[("Bilder", "*.png *.jpg *.jpeg *.gif *.webp *.bmp")])
+        except Exception:  # noqa: BLE001
+            return
+        if not f:
+            return
+        try:
+            be.set_banner(ip, Path(f))
+        except ValueError as e:
+            self._sv_say(str(e), CORAL)
+            return
+        self._sv_say("Banner gespeichert - im Spiel siehst du es nach dem naechsten Start.", AQUA)
+        self._render_servers()
+
+    def _sv_banner_clear(self, ip):
+        be.remove_banner(ip)
+        self._render_servers()
+
+    def _sv_join(self, ip):
+        self.show("play")
+        self.on_play_server(ip)
+
+    def on_play_server(self, ip):
+        if self.busy:
+            return
+        if not be.has_account(self.cfg):
+            self.login(then_play=True)
+            return
+        self._join_host = ip
+        self.busy = True
+        self.play_btn.configure(state="disabled", text="BITTE WARTEN ...")
+        threading.Thread(target=self._play_worker, daemon=True).start()
 
     # ------------------------------------------------------------- Profile
     def _build_profiles(self):
@@ -1848,8 +1978,11 @@ class App(ctk.CTk):
                 be.append_log(f"[Profil] Tasten/HUD konnten nicht gesetzt werden: {e!r}")
             if be.apply_pending_preset(self.cfg):
                 logf("  Voreinstellung: Grafik-Optionen gesetzt.")
-            if be.pin_official_server(be.profile_dir(self.cfg.profile)):
-                logf("  Offizieller Server in die Serverliste eingetragen.")
+            try:
+                be.sync_servers(self.cfg, be.profile_dir(self.cfg.profile))
+                logf("  Serverliste und Server-Banner aktualisiert.")
+            except Exception as e:  # noqa: BLE001
+                logf(f"  Serverliste konnte nicht aktualisiert werden: {e!r}")
             status("Spiel startet ...")
             t_start = time.time()
             proc = be.launch(self.cfg, account, version_id, java, join=getattr(self, "_join_host", None))
