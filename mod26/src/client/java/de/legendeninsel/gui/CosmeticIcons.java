@@ -52,6 +52,31 @@ public final class CosmeticIcons {
         put("gg", "yyy..yyy", "y....y..", "y.yy.y.y", "y..y.y..", "yyy..yyy", "........", "........", "........");
         put("cheer", "..y..y..", ".yy..yy.", "..y..y..", ".www.ww.", "wwwwwwww", ".wwwwww.", "..wwww..", "........");
         put("sleep", "........", ".....ww.", "....w...", "...ww...", "..w.ww..", ".w.w....", "w.ww....", "........");
+
+        // Grundformen fuer die neuen 3D-Teile (a = Farbe des Items)
+        String[] cape = {".aaaaaa.", ".aaaaaa.", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", ".aaaaaa.", "..aaaa.."};
+        String[] band = {"........", "........", "..dddd..", ".aaaaaa.", "aaaaaaaa", ".aaaaaa.", "..dddd..", "........"};
+        String[] hat = {"...aa...", "..aaaa..", "..aaaa..", "..aaaa..", "aaaaaaaa", "........", "........", "........"};
+        String[] wizard = {"....a...", "...aa...", "...aa...", "..aaaa..", "..aaaa..", ".aaaaaa.", "aaaaaaaa", "........"};
+        String[] horns = {"a......a", "a......a", "aa....aa", ".dddddd.", ".dddddd.", "........", "........", "........"};
+        String[] wingsA = {"aa....aa", "aaa..aaa", "aaaaaaaa", ".aaaaaa.", "..aaaa..", "...aa...", "........", "........"};
+        String[] pack = {"..aaaa..", ".aaaaaa.", ".aaddaa.", ".aaaaaa.", ".aaddaa.", ".aaaaaa.", "..aaaa..", "........"};
+        String[] pet = {"........", "........", "..aaaa..", ".aaaaaa.", ".adaada.", ".aaaaaa.", "..aaaa..", "........"};
+        String[] face = {"........", "........", "........", "dddddddd", ".daddad.", "..dddd..", "........", "........"};
+        for (String id : new String[] {"cape_galaxy", "cape_flame", "cape_aurora", "cape_ocean", "cape_matrix",
+                "cape_rainbow", "cape_lava", "cape_sakura", "cape_ice", "cape_royal"}) put(id, cape);
+        for (String id : new String[] {"band_red", "band_blue", "band_gold", "band_pink", "band_ninja",
+                "band_rainbow", "band_flame"}) put(id, band);
+        for (String id : new String[] {"hat_top", "hat_straw", "hat_viking", "hat_cowboy", "bunny_ears",
+                "antlers"}) put(id, hat);
+        put("hat_wizard", wizard);
+        put("hat_santa", wizard);
+        put("horns_devil", horns);
+        for (String id : new String[] {"eyepatch", "mustache", "mask_ninja", "visor"}) put(id, face);
+        for (String id : new String[] {"wings_butterfly", "wings_bat", "wings_fairy", "wings_aurora"}) put(id, wingsA);
+        put("backpack", pack);
+        put("jetpack", pack);
+        for (String id : new String[] {"pet_slime", "pet_ghost", "pet_chick", "pet_crystal"}) put(id, pet);
     }
 
     private CosmeticIcons() {}

@@ -38,7 +38,7 @@ public class CosmeticLayer extends RenderLayer<AvatarRenderState, PlayerModel> {
             if (m.onHead) this.getParentModel().head.translateAndRotate(poses);
             else this.getParentModel().body.translateAndRotate(poses);
             if (m.animator != null) m.animator.apply(m.part, state.ageInTicks, state.walkAnimationSpeed, state.isCrouching);
-            collector.submitModelPart(m.part, poses, RenderTypes.entityCutout(m.texture), light,
+            collector.submitModelPart(m.part, poses, RenderTypes.entityCutout(m.textureAt(state.ageInTicks)), light,
                     OverlayTexture.NO_OVERLAY, null);
             poses.popPose();
         }
