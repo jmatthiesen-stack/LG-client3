@@ -173,12 +173,11 @@ public class ModMenuScreen extends Screen {
         // Seitenleiste
         txt(ctx, "LEGENDEN", px + 12, py + 10, Theme.GOLD);
         txt(ctx, "INSEL", px + 12, py + 21, Theme.accent);
-        boolean plus = de.legendeninsel.net.PlusSync.active();
-        ctx.fill(px + 8, py + 32 - 0, px + SIDEBAR - 8, py + 33, Theme.withAlpha(plus ? Theme.GOLD : Theme.MUTED, 0.5f));
-        txt(ctx, plus ? "* PLUS aktiv" : "Plus: aus", px + 12, py + ph - 108, plus ? Theme.GOLD : Theme.MUTED);
         drawCategory(ctx, "Alle", null, 0, mouseX, mouseY, speed);
         Category[] cats = Category.values();
         for (int i = 0; i < cats.length; i++) drawCategory(ctx, cats[i].displayName, cats[i], i + 1, mouseX, mouseY, speed);
+        button(ctx, de.legendeninsel.net.PlusSync.active() ? "* Plus aktiv" : "Legenden Plus", px + 10, py + ph - 116,
+                SIDEBAR - 20, 18, mouseX, mouseY, speed);
         button(ctx, "Freunde", px + 10, py + ph - 94, SIDEBAR - 20, 18, mouseX, mouseY, speed);
         button(ctx, "Kosmetik", px + 10, py + ph - 74, SIDEBAR - 20, 18, mouseX, mouseY, speed);
         button(ctx, "Module verschieben", px + 10, py + ph - 52, SIDEBAR - 20, 18, mouseX, mouseY, speed);
@@ -379,6 +378,11 @@ public class ModMenuScreen extends Screen {
                 scroll = 0;
                 return true;
             }
+        }
+        if (inRect(mx, my, px + 10, py + ph - 116, SIDEBAR - 20, 18)) {
+            ModConfig.save(LegendenInselClient.getModuleManager());
+            this.minecraft.setScreenAndShow(new PlusScreen(this));
+            return true;
         }
         if (inRect(mx, my, px + 10, py + ph - 94, SIDEBAR - 20, 18)) {
             ModConfig.save(LegendenInselClient.getModuleManager());

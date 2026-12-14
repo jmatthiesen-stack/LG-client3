@@ -57,9 +57,10 @@ public final class PlusSync {
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> plus = false);
     }
 
-    public static boolean active() { return plus; }
+    /** Plus aktiv: vom Server gemeldet oder per Creator-Code freigeschaltet. */
+    public static boolean active() { return plus || PlusRedeem.redeemed(); }
 
     public static boolean isPlusItem(String id) { return PLUS_IDS.contains(id); }
 
-    public static boolean locked(String id) { return isPlusItem(id) && !plus; }
+    public static boolean locked(String id) { return isPlusItem(id) && !active(); }
 }
