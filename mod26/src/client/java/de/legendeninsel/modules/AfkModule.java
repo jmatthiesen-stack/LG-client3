@@ -36,6 +36,9 @@ public class AfkModule extends LogicModule {
     private final Setting seconds = add(Setting.integer("seconds", "AFK nach", 60, 15, 300, 15, " s"));
     private final Setting particles = add(Setting.bool("particles", "Schlaf-Wolken zeigen", true));
     private final Setting tag = add(Setting.bool("tag", "[AFK] im Nametag", true));
+    private final Setting afkEmote = add(Setting.choice("afkemote", "Eigenes AFK-Emote (Plus)", 0,
+            "Aus", "Sitzen auf Stuhl", "Meditieren", "Legenden-Insel", "Schlafen"));
+    private boolean afkPlayed;
     private final Map<UUID, State> states = new HashMap<>();
     private final Random rnd = new Random();
     private int ticks;
@@ -79,6 +82,17 @@ public class AfkModule extends LogicModule {
                 double a = rnd.nextDouble() * Math.PI * 2;
                 mc().level.addParticle(ParticleTypes.CLOUD, p.getX() + Math.cos(a) * 0.3, p.getY() + p.getBbHeight() + 0.3,
                         p.getZ() + Math.sin(a) * 0.3, 0.0, 0.04, 0.0);
+            }
+        }
+        // Legenden Insel Plus: eigenes AFK-Emote automatisch abspielen
+        State me = mc().player == null ? null : states.get(mc().player.getUUID());
+        if (me != null) {
+            if (me.still == 0) afkPlayed = false;
+            if (!afkPlayed && afkEmote.asInt() > 0 && de.legendeninsel.net.PlusSync.active()
+                    && me.still >= seconds.asInt() * 20) {
+                afkPlayed = true;
+                CosmeticsModule c = CosmeticsModule.get();
+                if (c != null) c.playEmote(new String[] {"", "sit", "meditate", "island", "sleep"}[afkEmote.asInt()]);
             }
         }
         // Spieler, die nicht mehr in der Welt sind, vergessen

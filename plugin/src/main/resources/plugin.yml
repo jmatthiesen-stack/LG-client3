@@ -9,3 +9,7 @@ commands:
     description: Oeffnet das Kosmetik-Menue (Huete, Capes, Fluegel, Begleiter)
     aliases: [cosmetics, lc, kosmetic]
     usage: /kosmetik
+permissions:
+  legendeninsel.plus:
+    description: Legenden Insel Plus (eigener Nametag, Plus-Kosmetik, AFK-Emote im Client)
+    default: false

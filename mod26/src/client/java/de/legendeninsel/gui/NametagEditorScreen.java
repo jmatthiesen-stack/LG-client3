@@ -71,6 +71,7 @@ public class NametagEditorScreen extends Screen {
             close();
             return;
         }
+        if (!de.legendeninsel.net.PlusSync.active()) return;   // ohne Plus nur ansehen
         if (in(x, y, L + 380, 10, 80, 18)) {
             m.reset();
             return;
@@ -169,6 +170,13 @@ public class NametagEditorScreen extends Screen {
         btn(c, L + 112, 336, 24, 20, "+", false, in(x, y, L + 112, 336, 24, 20));
         btn(c, L + 160, 336, 100, 20, "Fettschrift", m.boldSetting().asBool(), in(x, y, L + 160, 336, 100, 20));
         btn(c, L + 266, 336, 120, 20, "Abzeichen »", m.badgeSetting().asBool(), in(x, y, L + 266, 336, 120, 20));
+        if (!de.legendeninsel.net.PlusSync.active()) {
+            c.fill(L - 6, 30, L + 466, 376, 0xB0000000);
+            c.centeredText(this.font, "* LEGENDEN INSEL PLUS *", this.width / 2, 150, Theme.GOLD);
+            c.centeredText(this.font, "Den eigenen Nametag (Effekte, Verlauf, Wackeln ...) gibt es mit Plus.",
+                    this.width / 2, 170, Theme.CREAM);
+            c.centeredText(this.font, "Plus bekommst du auf dem Legenden-Insel-Server.", this.width / 2, 186, Theme.MUTED);
+        }
         c.centeredText(this.font, "Gilt fuer alle Spielernamen auf deinem Bildschirm. Wackeln/Wellen bewegen das Namensschild.",
                 this.width / 2, 366, Theme.MUTED);
         super.extractRenderState(c, mouseX, mouseY, delta);

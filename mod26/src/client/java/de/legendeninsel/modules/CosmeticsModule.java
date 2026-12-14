@@ -51,9 +51,9 @@ public class CosmeticsModule extends LogicModule {
 
     public static final List<Item> CATALOG = List.of(
             model("wings_angel", "Engelsfluegel (3D)", "Weisse Federfluegel, die sanft schlagen.", 0xFFF4F1E8, "back"),
-            model("wings_dragon", "Drachenfluegel (3D)", "Grosse dunkelrote Drachenfluegel.", 0xFFB02A5A, "back"),
+            model("wings_dragon", "Drachenfluegel (3D) [Plus]", "Grosse dunkelrote Drachenfluegel.", 0xFFB02A5A, "back"),
             model("cape", "Insel-Cape (3D)", "Ein Cape mit der Legenden Insel darauf.", 0xFF0B2A4E, "cape"),
-            model("crown", "Goldkrone (3D)", "Eine Krone mit Edelsteinen.", 0xFFF2B84B, "head"),
+            model("crown", "Goldkrone (3D) [Plus]", "Eine Krone mit Edelsteinen.", 0xFFF2B84B, "head"),
             model("ears", "Katzenohren (3D)", "Schwarze Katzenohren.", 0xFF303040, "head"),
             model("glasses", "Sonnenbrille (3D)", "Cool bleiben.", 0xFF101018, "face"),
 
@@ -69,18 +69,18 @@ public class CosmeticsModule extends LogicModule {
             model("cape_ice", "Eis-Cape (animiert)", "Glitzernde Eiskristalle.", 0xFF8CD2FF, "cape"),
             model("cape_royal", "Koenigs-Cape (3D)", "Purpur mit goldenem Rand und Wappen.", 0xFF8C143C, "cape"),
             model("cape_sunset", "Sonnenuntergang-Cape", "Orange bis Violett wie ein Abendhimmel.", 0xFFE8703A, "cape"),
-            model("cape_neon", "Neon-Cape (animiert)", "Pulsierender Neon-Rand.", 0xFFFF28C8, "cape"),
+            model("cape_neon", "Neon-Cape (animiert) [Plus]", "Pulsierender Neon-Rand.", 0xFFFF28C8, "cape"),
             model("cape_pirate", "Piraten-Cape", "Totenkopf auf schwarzem Tuch.", 0xFF2A2A34, "cape"),
-            model("cape_dragon", "Drachen-Cape (animiert)", "Gruene Schuppen mit Glut.", 0xFF3C9E48, "cape"),
+            model("cape_dragon", "Drachen-Cape (animiert) [Plus]", "Gruene Schuppen mit Glut.", 0xFF3C9E48, "cape"),
             model("cape_checker", "Schachbrett-Cape (animiert)", "Schwarz-weiss im Wechsel.", 0xFFE6E6E6, "cape"),
             model("cape_snow", "Schnee-Cape (animiert)", "Schneeflocken fallen herab.", 0xFFA8C6EC, "cape"),
             model("cape_thunder", "Gewitter-Cape (animiert)", "Blitze in dunklen Wolken.", 0xFF4A4F78, "cape"),
             model("cape_forest", "Wald-Cape (animiert)", "Gruenes Laub mit Gluehwuermchen.", 0xFF3C8C3C, "cape"),
             model("cape_candy", "Zuckerstangen-Cape (animiert)", "Rot-weisse Streifen.", 0xFFE62846, "cape"),
-            model("cape_shadow", "Schatten-Cape (animiert)", "Dunkle Nebel mit violetten Augen.", 0xFF321E50, "cape"),
-            model("cape_gold", "Gold-Cape (animiert)", "Glaenzendes Gold mit Lichtreflex.", 0xFFFAD250, "cape"),
-            model("cape_nebula", "Nebel-Cape (animiert)", "Ein Sternennebel in Rosa und Violett.", 0xFFC83CA0, "cape"),
-            model("cape_legend", "Legenden-Insel-Cape (animiert)", "Das gelbe L ueber dem Meer.", 0xFFFACC28, "cape"),
+            model("cape_shadow", "Schatten-Cape (animiert) [Plus]", "Dunkle Nebel mit violetten Augen.", 0xFF321E50, "cape"),
+            model("cape_gold", "Gold-Cape (animiert) [Plus]", "Glaenzendes Gold mit Lichtreflex.", 0xFFFAD250, "cape"),
+            model("cape_nebula", "Nebel-Cape (animiert) [Plus]", "Ein Sternennebel in Rosa und Violett.", 0xFFC83CA0, "cape"),
+            model("cape_legend", "Legenden-Insel-Cape (animiert) [Plus]", "Das gelbe L ueber dem Meer.", 0xFFFACC28, "cape"),
             model("cape_heart", "Herz-Cape (animiert)", "Ein schlagendes Herz.", 0xFFFF6AA0, "cape"),
             // ---- Stirnbaender ----
             model("band_red", "Stirnband Rot", "Klassisch und sportlich.", 0xFFD22832, "band"),
@@ -111,13 +111,13 @@ public class CosmeticsModule extends LogicModule {
             model("jetpack", "Jetpack", "Zwei Tanks mit Duesen.", 0xFF8C94A0, "pack"),
             model("wings_butterfly", "Schmetterlingsfluegel (animiert)", "Orange und flatternd.", 0xFFFF9628, "back"),
             model("wings_bat", "Fledermausfluegel", "Dunkle Fluegel der Nacht.", 0xFF282037, "back"),
-            model("wings_fairy", "Feenfluegel (animiert)", "Zarte, glitzernde Fluegel.", 0xFF96E6FF, "back"),
-            model("wings_aurora", "Polarlicht-Fluegel (animiert)", "Gruen-violette Lichtfluegel.", 0xFF28C896, "back"),
+            model("wings_fairy", "Feenfluegel (animiert) [Plus]", "Zarte, glitzernde Fluegel.", 0xFF96E6FF, "back"),
+            model("wings_aurora", "Polarlicht-Fluegel (animiert) [Plus]", "Gruen-violette Lichtfluegel.", 0xFF28C896, "back"),
             // ---- Begleiter ----
             model("pet_slime", "Mini-Schleim", "Huepft neben deiner Schulter.", 0xFF5AD25A, "pet"),
             model("pet_ghost", "Mini-Geist", "Ein freundlicher kleiner Geist.", 0xFFF0F4FF, "pet"),
             model("pet_chick", "Kueken", "Piep!", 0xFFFFE05A, "pet"),
-            model("pet_crystal", "Schwebender Kristall (animiert)", "Ein funkelnder Kristall.", 0xFF28A0E6, "pet"),
+            model("pet_crystal", "Schwebender Kristall (animiert) [Plus]", "Ein funkelnder Kristall.", 0xFF28A0E6, "pet"),
             new Item("flame_ring", "Flammenring", "Ein Ring aus Flammen um deine Fuesse.", Type.EFFECT, 0xFFFF8A3D),
             new Item("halo", "Heiligenschein", "Ein leuchtender Ring ueber dem Kopf.", Type.EFFECT, 0xFFF2E6A0),
             new Item("hearts", "Herzchen", "Kleine Herzen schweben um dich.", Type.EFFECT, 0xFFFF6B9A),
@@ -126,11 +126,11 @@ public class CosmeticsModule extends LogicModule {
             new Item("rain", "Regenwolke", "Eine kleine Wolke ueber dir, es regnet.", Type.EFFECT, 0xFF8FA3BF),
             new Item("firework", "Feuerwerk-Spur", "Beim Laufen funkelt eine Spur hinter dir.", Type.EFFECT, 0xFFFF5A5F),
             new Item("notes", "Notenwolke", "Bunte Noten tanzen um deinen Kopf.", Type.EFFECT, 0xFF9AE66E),
-            new Item("dragon", "Drachenatem", "Violetter Drachenatem wirbelt um dich.", Type.EFFECT, 0xFFA78BFA),
+            new Item("dragon", "Drachenatem [Plus]", "Violetter Drachenatem wirbelt um dich.", Type.EFFECT, 0xFFA78BFA),
             new Item("snow", "Schneewolke", "Schneeflocken rieseln ueber dir.", Type.EFFECT, 0xFFDDEBFF),
-            new Item("galaxy", "Galaxie-Aura", "Portal-Partikel kreisen wie Sterne um dich.", Type.EFFECT,
+            new Item("galaxy", "Galaxie-Aura [Plus]", "Portal-Partikel kreisen wie Sterne um dich.", Type.EFFECT,
                     0xFF7A4DFF),
-            new Item("royal", "Funkelkrone", "Eine funkelnde Krone ueber deinem Kopf.", Type.EFFECT, 0xFFF2B84B),
+            new Item("royal", "Funkelkrone [Plus]", "Eine funkelnde Krone ueber deinem Kopf.", Type.EFFECT, 0xFFF2B84B),
             new Item("lightning", "Blitzaura", "Funken zucken ueber deinen Koerper.", Type.EFFECT, 0xFF2DE2E6),
             new Item("sakura", "Kirschbluete", "Rosa Blaetter fallen sanft herab.", Type.EFFECT, 0xFFFFB3D1),
             new Item("soul", "Seelenwirbel", "Blaue Seelenflammen steigen um dich auf.", Type.EFFECT, 0xFF2DE2E6),
@@ -196,11 +196,22 @@ public class CosmeticsModule extends LogicModule {
     public static CosmeticsModule get() { return instance; }
 
     // ----------------------------------------------------------------- Shop-Zugriff
-    public boolean isEquipped(String id) { return equipped.contains(id); }
+    public boolean isEquipped(String id) { return equipped.contains(id) && !de.legendeninsel.net.PlusSync.locked(id); }
 
-    public Set<String> equippedIds() { return equipped; }
+    /** Getragene Teile (ohne die, die Legenden Insel Plus brauchen, solange Plus nicht aktiv ist). */
+    public Set<String> equippedIds() {
+        Set<String> out = new java.util.LinkedHashSet<>();
+        for (String id : equipped) if (!de.legendeninsel.net.PlusSync.locked(id)) out.add(id);
+        return out;
+    }
 
     public void equip(String id) {
+        if (!equipped.contains(id) && de.legendeninsel.net.PlusSync.locked(id)) {
+            if (mc().player != null) {
+                mc().player.sendOverlayMessage(Component.literal("Das gibt es nur mit Legenden Insel Plus"));
+            }
+            return;
+        }
         if (!equipped.remove(id)) {
             Item it = find(id);
             if (it != null && it.type == Type.MODEL) {   // pro Platz (Ruecken/Kopf/Gesicht) nur ein Teil

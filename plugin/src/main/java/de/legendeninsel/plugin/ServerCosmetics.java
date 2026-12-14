@@ -64,6 +64,10 @@ public final class ServerCosmetics {
             {"IRON_BLOCK", 220, 220, 220}, {"STONE", 125, 125, 125}, {"SNOW_BLOCK", 249, 254, 254},
             {"MAGMA_BLOCK", 180, 80, 20}, {"AMETHYST_BLOCK", 134, 97, 191}};
 
+    /** Teile, die Legenden Insel Plus brauchen (gleich wie im Client). */
+    static final Set<String> PLUS_IDS = Set.of("wings_dragon", "wings_aurora", "wings_fairy", "crown", "pet_crystal",
+            "cape_legend", "cape_gold", "cape_nebula", "cape_dragon", "cape_neon", "cape_shadow");
+
     private final LegendenInselPlugin plugin;
     private final Map<String, Item> items = new LinkedHashMap<>();
     private final Map<UUID, Rig> rigs = new HashMap<>();

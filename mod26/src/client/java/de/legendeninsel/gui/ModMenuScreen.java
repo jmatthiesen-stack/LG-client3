@@ -86,17 +86,50 @@ public class ModMenuScreen extends Screen {
         List<Module> list = new ArrayList<>();
         for (Module m : LegendenInselClient.getModuleManager().getModules()) {
             if (selected != null && m.getCategory() != selected) continue;
-            if (!q.isEmpty() && !(m.getName() + " " + m.getDescription()).toLowerCase(Locale.ROOT).contains(q)) {
+            if (!q.isEmpty() && !(m.getName() + " " + m.getDescription() + " " + m.getId() + " "
+                    + m.getCategory().displayName).toLowerCase(Locale.ROOT).contains(q)) {
                 continue;
             }
             list.add(m);
         }
+        final String fq = q;
+        if (q.isEmpty()) {
+            list.sort((a, b) -> a.getCategory() != b.getCategory()
+                    ? Integer.compare(a.getCategory().ordinal(), b.getCategory().ordinal())
+                    : a.getName().compareToIgnoreCase(b.getName()));
+        } else {   // Treffer im Namen zuerst, Namen die mit der Suche beginnen ganz oben
+            list.sort((a, b) -> {
+                int ra = rank(a, fq), rb = rank(b, fq);
+                return ra != rb ? Integer.compare(ra, rb) : a.getName().compareToIgnoreCase(b.getName());
+            });
+        }
         return list;
+    }
+
+    private static int rank(Module m, String q) {
+        String n = m.getName().toLowerCase(Locale.ROOT);
+        return n.startsWith(q) ? 0 : n.contains(q) ? 1 : 2;
+    }
+
+    /** Zeilen der Liste: Module, in "Alle" ohne Suche mit Kategorie-Ueberschriften. */
+    private List<Object> rows() {
+        List<Module> mods = visible();
+        List<Object> out = new ArrayList<>();
+        boolean headers = selected == null && (search == null || search.getValue().trim().isEmpty());
+        Category last = null;
+        for (Module m : mods) {
+            if (headers && m.getCategory() != last) {
+                last = m.getCategory();
+                out.add(last);
+            }
+            out.add(m);
+        }
+        return out;
     }
 
     private int contentHeight() {
         if (open != null) return (open.getSettings().size() + (open.isToggleable() ? 1 : 0)) * SET_H;
-        return visible().size() * ROW_H;
+        return rows().size() * ROW_H;
     }
 
     private double maxScroll() {
@@ -109,6 +142,12 @@ public class ModMenuScreen extends Screen {
         lastMx = mouseX;
         lastMy = mouseY;
         layout();
+        try {
+            pollClick(this.minecraft.mouseHandler.getScaledXPos(this.minecraft.getWindow()),
+                    this.minecraft.mouseHandler.getScaledYPos(this.minecraft.getWindow()));
+        } catch (Throwable ignored) {
+            // dann gilt nur das normale Klick-Ereignis
+        }
         long now = Util.getMillis();
         float k = Mth.clamp((now - openedAt) / 180f, 0f, 1f);
         float ease = 1f - (1f - k) * (1f - k) * (1f - k);
@@ -134,6 +173,9 @@ public class ModMenuScreen extends Screen {
         // Seitenleiste
         txt(ctx, "LEGENDEN", px + 12, py + 10, Theme.GOLD);
         txt(ctx, "INSEL", px + 12, py + 21, Theme.accent);
+        boolean plus = de.legendeninsel.net.PlusSync.active();
+        ctx.fill(px + 8, py + 32 - 0, px + SIDEBAR - 8, py + 33, Theme.withAlpha(plus ? Theme.GOLD : Theme.MUTED, 0.5f));
+        txt(ctx, plus ? "* PLUS aktiv" : "Plus: aus", px + 12, py + ph - 108, plus ? Theme.GOLD : Theme.MUTED);
         drawCategory(ctx, "Alle", null, 0, mouseX, mouseY, speed);
         Category[] cats = Category.values();
         for (int i = 0; i < cats.length; i++) drawCategory(ctx, cats[i].displayName, cats[i], i + 1, mouseX, mouseY, speed);
@@ -171,7 +213,7 @@ public class ModMenuScreen extends Screen {
             int barY = cy0 + (int) ((trackH - barH) * (scroll / ms));
             ctx.fill(cx1 + 3, barY, cx1 + 5, barY + barH, Theme.withAlpha(Theme.accent, 0.7f));
         }
-        if (open == null && visible().isEmpty()) {
+        if (open == null && rows().isEmpty()) {
             ctx.centeredText(this.font, "Keine Module gefunden.", (cx0 + cx1) / 2,
                     cy0 + 30, Theme.MUTED);
         }
@@ -212,11 +254,18 @@ public class ModMenuScreen extends Screen {
     }
 
     private void drawModules(GuiGraphicsExtractor ctx, int mx, int my, float speed) {
-        List<Module> list = visible();
+        List<Object> list = rows();
         for (int i = 0; i < list.size(); i++) {
-            Module m = list.get(i);
             int y = cy0 + i * ROW_H - (int) scroll;
             if (y + ROW_H < cy0 || y > cy1) continue;
+            if (list.get(i) instanceof Category cat) {
+                int n = 0;
+                for (Module mm : LegendenInselClient.getModuleManager().getModules()) if (mm.getCategory() == cat) n++;
+                txt(ctx, cat.displayName.toUpperCase(Locale.ROOT) + "  (" + n + ")", cx0 + 4, y + 14, Theme.GOLD);
+                ctx.fill(cx0 + 4, y + 25, cx1, y + 26, Theme.withAlpha(Theme.accent, 0.35f));
+                continue;
+            }
+            Module m = (Module) list.get(i);
             boolean hov = inRect(mx, my, cx0, y, cx1 - cx0, ROW_H - 4) && my >= cy0 && my < cy1;
             float h = anim("row" + m.getId(), hov ? 1f : 0f, speed);
             float on = anim("on" + m.getId(), m.isEnabled() ? 1f : 0f, speed);
@@ -290,6 +339,7 @@ public class ModMenuScreen extends Screen {
     // ------------------------------------------------------------------ Eingaben
     @Override
     public boolean mouseClicked(MouseButtonEvent ev, boolean dbl) {
+        lastClickMs = Util.getMillis();
         double mx = lastMx, my = lastMy;
         int button = ev.button();
         if (open == null && inRect(mx, my, cx0, py + 10, cx1 - cx0, 20)) {
@@ -297,6 +347,28 @@ public class ModMenuScreen extends Screen {
         }
         search.setFocused(false);
         if (button != 0 && button != 1) return super.mouseClicked(ev, dbl);
+        return handleClick(mx, my, button);
+    }
+
+    private long lastClickMs;
+    private boolean wasDown;
+
+    /** Notausgang: Wenn das Spiel keine Klick-Ereignisse liefert, den Mausknopf selbst abfragen. */
+    private void pollClick(double mx, double my) {
+        boolean down = this.minecraft.mouseHandler.isLeftPressed();
+        if (down && !wasDown && Util.getMillis() - lastClickMs > 150) {
+            if (open == null && inRect(mx, my, cx0, py + 10, cx1 - cx0, 20)) {
+                search.setFocused(true);
+                this.setFocused(search);
+            } else {
+                search.setFocused(false);
+                handleClick(mx, my, 0);
+            }
+        }
+        wasDown = down;
+    }
+
+    private boolean handleClick(double mx, double my, int button) {
 
         // Seitenleiste
         Category[] cats = Category.values();
@@ -336,11 +408,11 @@ public class ModMenuScreen extends Screen {
             }
             return clickSettings(mx, my, button);
         }
-        if (my < cy0 || my >= cy1 || mx < cx0 || mx >= cx1) return super.mouseClicked(ev, dbl);
-        List<Module> list = visible();
+        if (my < cy0 || my >= cy1 || mx < cx0 || mx >= cx1) return false;
+        List<Object> list = rows();
         int idx = (int) ((my - cy0 + scroll) / ROW_H);
-        if (idx < 0 || idx >= list.size()) return true;
-        Module m = list.get(idx);
+        if (idx < 0 || idx >= list.size() || !(list.get(idx) instanceof Module)) return true;
+        Module m = (Module) list.get(idx);
         int sx = cx1 - 36;
         if (!m.getSettings().isEmpty() && (inRect(mx, my, sx - 22, cy0 + idx * ROW_H - (int) scroll + 4, 18, 18)
                 || button == 1 || !m.isToggleable())) {

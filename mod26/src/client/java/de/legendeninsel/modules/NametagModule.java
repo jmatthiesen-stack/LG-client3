@@ -56,6 +56,8 @@ public class NametagModule extends LogicModule {
 
     public static NametagModule get() { return instance; }
 
+    private boolean plus() { return de.legendeninsel.net.PlusSync.active(); }
+
     public void reset() {
         mode.set(0); count.set(0); c1.set(0); c2.set(1); c3.set(11); speed.set(5);
         for (Setting e : effectSettings()) e.set(0);
@@ -65,7 +67,7 @@ public class NametagModule extends LogicModule {
     /** Verschiebung des Namensschilds (shake/wave/sway) in Bloecken. */
     public static double[] offset() {
         NametagModule m = instance;
-        if (m == null || !m.isEnabled()) return null;
+        if (m == null || !m.isEnabled() || !de.legendeninsel.net.PlusSync.active()) return null;
         double t = System.currentTimeMillis() / 1000.0 * (0.6 + m.speed.asInt() * 0.25);
         double dx = 0, dy = 0;
         if (m.shake.asBool()) {
@@ -78,7 +80,7 @@ public class NametagModule extends LogicModule {
     }
 
     public NametagModule() {
-        super("nametag", "Nametag-Stil", "Farbverlauf und Fettschrift fuer Spielernamen.", Category.VISUAL, true);
+        super("nametag", "Nametag-Stil (Plus)", "Eigener Namensstil mit Effekten und Farbverlauf - mit Legenden Insel Plus.", Category.VISUAL, true);
         instance = this;
     }
 
@@ -172,6 +174,7 @@ public class NametagModule extends LogicModule {
     }
 
     private Component build(String s, boolean friend) {
+        if (!plus()) return basic(s, friend);
         double tm = System.currentTimeMillis() / 1000.0 * (0.6 + speed.asInt() * 0.25);
         if (blink.asBool() && !friend && (tm * 0.9) % 1.0 > 0.6) {
             return Component.literal("");
@@ -179,8 +182,25 @@ public class NametagModule extends LogicModule {
         return buildStyled(s, friend, tm);
     }
 
+    /** Ohne Plus: der feste Insel-Verlauf (Cyan - Gold), keine Effekte. */
+    private Component basic(String s, boolean friend) {
+        MutableComponent root = Component.literal("");
+        if (badge.asBool()) {
+            root.append(Component.literal("» ").setStyle(Style.EMPTY.withColor(TextColor.fromRgb(0xF2B84B)).withBold(true)));
+        }
+        int n = s.length();
+        for (int i = 0; i < n; i++) {
+            float pos = n <= 1 ? 0f : i / (float) (n - 1);
+            int col = friend ? mix(0x4ADE80, 0x2DE2E6, pos) : mix(0x2DE2E6, 0xF2B84B, pos);
+            root.append(Component.literal(String.valueOf(s.charAt(i))).setStyle(
+                    Style.EMPTY.withColor(TextColor.fromRgb(col)).withBold(true)));
+        }
+        return root;
+    }
+
     /** Auch fuer die Vorschau im Editor (ohne Blinken). */
     public Component preview(String s) {
+        if (!plus()) return basic(s, false);
         return buildStyled(s, false, System.currentTimeMillis() / 1000.0 * (0.6 + speed.asInt() * 0.25));
     }
 

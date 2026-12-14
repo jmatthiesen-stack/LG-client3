@@ -57,7 +57,8 @@ public final class CosmeticMenu implements Listener {
             ItemMeta m = st.getItemMeta();
             if (m instanceof LeatherArmorMeta lm) lm.setColor(Color.fromRGB(it.color[0], it.color[1], it.color[2]));
             m.setDisplayName((worn ? ChatColor.GREEN : ChatColor.WHITE) + it.name);
-            m.setLore(List.of(ChatColor.GRAY + groupName(it.group), worn ? ChatColor.GREEN + "Angelegt - klicken zum Ablegen"
+            boolean locked = ServerCosmetics.PLUS_IDS.contains(it.id) && !p.hasPermission("legendeninsel.plus");
+            m.setLore(List.of(ChatColor.GRAY + groupName(it.group), locked ? ChatColor.GOLD + "Nur mit Legenden Insel Plus" : worn ? ChatColor.GREEN + "Angelegt - klicken zum Ablegen"
                     : ChatColor.YELLOW + "Klicken zum Anlegen"));
             m.setEnchantmentGlintOverride(worn);
             m.addItemFlags(org.bukkit.inventory.ItemFlag.values());
@@ -107,7 +108,10 @@ public final class CosmeticMenu implements Listener {
         } else if (slot < PER_PAGE) {
             int idx = h.page * PER_PAGE + slot;
             List<ServerCosmetics.Item> all = new ArrayList<>(cosmetics.items().values());
-            if (idx < all.size()) {
+            if (idx < all.size() && ServerCosmetics.PLUS_IDS.contains(all.get(idx).id) && !p.hasPermission("legendeninsel.plus")
+                    && !plugin.selectionOf(p.getUniqueId()).contains(all.get(idx).id)) {
+                p.sendMessage(ChatColor.GOLD + "Das gibt es nur mit Legenden Insel Plus.");
+            } else if (idx < all.size()) {
                 plugin.setSelection(p.getUniqueId(), cosmetics.toggle(plugin.selectionOf(p.getUniqueId()), all.get(idx).id), true);
                 open(p, h.page);
             }

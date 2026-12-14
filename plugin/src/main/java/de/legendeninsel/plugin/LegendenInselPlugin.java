@@ -32,6 +32,8 @@ public class LegendenInselPlugin extends JavaPlugin implements Listener, PluginM
      * Server -> Client: "uuid;id;partnerUuid|-" oder "uuid;stop" (nur an Spieler in der Naehe).
      */
     public static final String EMOTE = "legendeninsel:emote";
+    /** Legenden Insel Plus: Server -> Client "1" oder "0" (Berechtigung legendeninsel.plus). */
+    public static final String PLUS = "legendeninsel:plus";
     private static final double EMOTE_RANGE = 64.0;
     private static final int MAX_IDS = 64;
     private static final int MAX_LEN = 24;
@@ -40,7 +42,12 @@ public class LegendenInselPlugin extends JavaPlugin implements Listener, PluginM
     private final Set<UUID> modded = new HashSet<>();
     private final Set<UUID> emoters = new HashSet<>();
     private final Map<UUID, Long> lastEmote = new HashMap<>();
+    private final Set<UUID> plusAware = new HashSet<>();
     private ServerCosmetics serverCosmetics;
+
+    private void sendPlus(Player p) {
+        p.sendPluginMessage(this, PLUS, (p.hasPermission("legendeninsel.plus") ? "1" : "0").getBytes(StandardCharsets.UTF_8));
+    }
     private CosmeticMenu menu;
 
     boolean isModded(UUID id) { return modded.contains(id); }
@@ -61,6 +68,10 @@ public class LegendenInselPlugin extends JavaPlugin implements Listener, PluginM
         Bukkit.getMessenger().registerOutgoingPluginChannel(this, RULES);
         Bukkit.getMessenger().registerIncomingPluginChannel(this, EMOTE, this);
         Bukkit.getMessenger().registerOutgoingPluginChannel(this, EMOTE);
+        Bukkit.getMessenger().registerOutgoingPluginChannel(this, PLUS);
+        Bukkit.getScheduler().runTaskTimer(this, () -> {
+            for (Player p : Bukkit.getOnlinePlayers()) if (plusAware.contains(p.getUniqueId())) sendPlus(p);
+        }, 100L, 200L);
         saveDefaultConfig();
         serverCosmetics = new ServerCosmetics(this);
         menu = new CosmeticMenu(this, serverCosmetics);
@@ -113,6 +124,11 @@ public class LegendenInselPlugin extends JavaPlugin implements Listener, PluginM
             emoters.add(e.getPlayer().getUniqueId());
             return;
         }
+        if (PLUS.equals(e.getChannel())) {
+            plusAware.add(e.getPlayer().getUniqueId());
+            sendPlus(e.getPlayer());
+            return;
+        }
         if (!CHANNEL.equals(e.getChannel())) return;
         Player joiner = e.getPlayer();
         modded.add(joiner.getUniqueId());
@@ -152,6 +168,7 @@ public class LegendenInselPlugin extends JavaPlugin implements Listener, PluginM
         UUID id = e.getPlayer().getUniqueId();
         modded.remove(id);
         serverCosmetics.forget(id);
+        plusAware.remove(id);
         if (emoters.remove(id)) emoteBroadcast(e.getPlayer(), id + ";stop");
         lastEmote.remove(id);
         if (selections.remove(id) != null) broadcast(id, "");
