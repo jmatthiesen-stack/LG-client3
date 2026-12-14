@@ -68,6 +68,20 @@ public class CosmeticsModule extends LogicModule {
             model("cape_sakura", "Kirschblueten-Cape (animiert)", "Rosa mit fallenden Blueten.", 0xFFFFA6C9, "cape"),
             model("cape_ice", "Eis-Cape (animiert)", "Glitzernde Eiskristalle.", 0xFF8CD2FF, "cape"),
             model("cape_royal", "Koenigs-Cape (3D)", "Purpur mit goldenem Rand und Wappen.", 0xFF8C143C, "cape"),
+            model("cape_sunset", "Sonnenuntergang-Cape", "Orange bis Violett wie ein Abendhimmel.", 0xFFE8703A, "cape"),
+            model("cape_neon", "Neon-Cape (animiert)", "Pulsierender Neon-Rand.", 0xFFFF28C8, "cape"),
+            model("cape_pirate", "Piraten-Cape", "Totenkopf auf schwarzem Tuch.", 0xFF2A2A34, "cape"),
+            model("cape_dragon", "Drachen-Cape (animiert)", "Gruene Schuppen mit Glut.", 0xFF3C9E48, "cape"),
+            model("cape_checker", "Schachbrett-Cape (animiert)", "Schwarz-weiss im Wechsel.", 0xFFE6E6E6, "cape"),
+            model("cape_snow", "Schnee-Cape (animiert)", "Schneeflocken fallen herab.", 0xFFA8C6EC, "cape"),
+            model("cape_thunder", "Gewitter-Cape (animiert)", "Blitze in dunklen Wolken.", 0xFF4A4F78, "cape"),
+            model("cape_forest", "Wald-Cape (animiert)", "Gruenes Laub mit Gluehwuermchen.", 0xFF3C8C3C, "cape"),
+            model("cape_candy", "Zuckerstangen-Cape (animiert)", "Rot-weisse Streifen.", 0xFFE62846, "cape"),
+            model("cape_shadow", "Schatten-Cape (animiert)", "Dunkle Nebel mit violetten Augen.", 0xFF321E50, "cape"),
+            model("cape_gold", "Gold-Cape (animiert)", "Glaenzendes Gold mit Lichtreflex.", 0xFFFAD250, "cape"),
+            model("cape_nebula", "Nebel-Cape (animiert)", "Ein Sternennebel in Rosa und Violett.", 0xFFC83CA0, "cape"),
+            model("cape_legend", "Legenden-Insel-Cape (animiert)", "Das gelbe L ueber dem Meer.", 0xFFFACC28, "cape"),
+            model("cape_heart", "Herz-Cape (animiert)", "Ein schlagendes Herz.", 0xFFFF6AA0, "cape"),
             // ---- Stirnbaender ----
             model("band_red", "Stirnband Rot", "Klassisch und sportlich.", 0xFFD22832, "band"),
             model("band_blue", "Stirnband Blau", "Cool und ruhig.", 0xFF285AD2, "band"),
@@ -149,6 +163,8 @@ public class CosmeticsModule extends LogicModule {
 
     private final KeyMapping emoteKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
             "key.legendeninsel.emotes", InputConstants.Type.KEYBOARD, InputConstants.KEY_V, LegendenInselClient.CATEGORY));
+    private final KeyMapping cosmeWheelKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+            "key.legendeninsel.cosmewheel", InputConstants.Type.KEYBOARD, InputConstants.KEY_G, LegendenInselClient.CATEGORY));
     private final KeyMapping shopKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
             "key.legendeninsel.shop", InputConstants.Type.KEYBOARD, InputConstants.KEY_J, LegendenInselClient.CATEGORY));
     private final Setting intensity = add(Setting.integer("intensity", "Effekt-Staerke", 2, 1, 3, 1, ""));
@@ -277,6 +293,8 @@ public class CosmeticsModule extends LogicModule {
         ticks++;
         if (mc().gui.screen() == null) {
             while (emoteKey.consumeClick()) mc().setScreenAndShow(new de.legendeninsel.gui.EmoteWheelScreen());
+            while (cosmeWheelKey.consumeClick())
+                mc().setScreenAndShow(new de.legendeninsel.gui.EmoteWheelScreen(de.legendeninsel.gui.EmoteWheel.COSMETICS));
             while (shopKey.consumeClick()) mc().setScreenAndShow(new de.legendeninsel.gui.ShopScreen(null, Type.EFFECT));
         }
         boolean show = firstPerson.asBool() || !mc().options.getCameraType().isFirstPerson();

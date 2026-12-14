@@ -99,11 +99,113 @@ def cape_royal(x, y, f):
     return mix((90, 10, 40), (140, 20, 60), y / 15)
 
 
+# ---------------------------------------------------------------- weitere Capes
+def cape_sunset(x, y, f):
+    base = mix((255, 200, 90), (150, 40, 120), y / 15)
+    return mix(base, (255, 255, 220), 0.5) if y in (4, 5) and 3 <= x <= 6 else base
+
+
+def cape_neon(x, y, f):
+    edge = x in (0, 9) or y in (0, 15)
+    pulse = 0.5 + 0.5 * math.sin(f / FRAMES * 2 * math.pi + (x + y) * 0.35)
+    if edge:
+        return mix((255, 40, 200), (40, 240, 255), pulse)
+    return mix((14, 8, 30), (40, 14, 70), pulse * 0.6) if (x + y) % 4 else mix((60, 20, 110), (20, 60, 120), pulse)
+
+
+def cape_pirate(x, y, f):
+    base = mix((22, 22, 28), (44, 44, 54), y / 15)
+    skull = ["..xxxxxx..", ".xxxxxxxx.", ".x..xx..x.", ".x..xx..x.", ".xxxxxxxx.", "..xx..xx..", "..xxxxxx..", "..x.xx.x.."]
+    if 3 <= y < 11 and skull[y - 3][x] == "x":
+        return (236, 232, 218, 255) if not (y in (5, 6) and skull[y - 3][x] != "x") else base
+    return base
+
+
+def cape_dragon(x, y, f):
+    sc = (x + (y % 2) * 1) % 3
+    base = mix((14, 70, 36), (60, 170, 70), 0.3 + 0.35 * sc / 2)
+    if (x * 2 + y + f) % 17 == 0:
+        return (255, 190, 60, 255)
+    return base
+
+
+def cape_checker(x, y, f):
+    on = ((x // 2) + (y // 2) + (f // 4)) % 2 == 0
+    return (240, 240, 240, 255) if on else (30, 30, 36, 255)
+
+
+def cape_snow(x, y, f):
+    base = mix((190, 215, 245), (110, 150, 205), y / 15)
+    fx = (x * 3 + 1) % 10
+    if (y + f * 2 + fx * 2) % 16 in (0, 1) and fx % 2 == 0:
+        return (255, 255, 255, 255)
+    return base
+
+
+def cape_thunder(x, y, f):
+    base = mix((30, 34, 60), (70, 76, 110), (math.sin(x * 0.6 + y * 0.3 + f) + 1) / 2)
+    bolt = 4 + int(2 * math.sin(y * 0.9)) + (f % 3 - 1)
+    if f % 4 < 2 and x == bolt:
+        return (255, 244, 140, 255)
+    return base
+
+
+def cape_forest(x, y, f):
+    n = math.sin(x * 1.1 + y * 0.6) + math.sin(y * 1.7 - x * 0.4 + f / FRAMES * 6.28) * 0.5
+    base = mix((16, 70, 30), (80, 160, 60), (n + 1.5) / 3)
+    return (240, 200, 60, 255) if (x * 7 + y * 11) % 37 == 0 and f % 2 == 0 else base
+
+
+def cape_candy(x, y, f):
+    return (255, 255, 255, 255) if ((x + y + f) // 2) % 2 == 0 else (230, 40, 70, 255)
+
+
+def cape_shadow(x, y, f):
+    n = (math.sin(x * 0.7 + f / FRAMES * 6.28) + math.sin(y * 0.5 - f / FRAMES * 6.28) + 2) / 4
+    base = mix((6, 6, 12), (50, 30, 80), n)
+    return (200, 60, 255, 255) if (x == 3 or x == 6) and y == 5 + (f % 2) else base
+
+
+def cape_gold(x, y, f):
+    shine = (x + y * 0.5 - f * 2.5) % 16
+    base = mix((176, 126, 20), (250, 210, 80), (math.sin(x * 0.9 + y * 0.4) + 1) / 2)
+    return mix(base, (255, 255, 235), 0.7) if shine < 1.6 else base
+
+
+def cape_nebula(x, y, f):
+    rnd = random.Random(x * 13 + y * 29)
+    n = math.sin(x * 0.5 + f / FRAMES * 6.28) + math.cos(y * 0.45 + x * 0.2) + 2
+    base = mix((20, 10, 60), (200, 60, 160), n / 4)
+    return (255, 255, 255, 255) if rnd.random() < 0.07 else base
+
+
+def cape_legend(x, y, f):
+    wave = math.sin(x * 0.9 + y * 0.35 - f / FRAMES * 6.28) * 0.5 + 0.5
+    base = mix((16, 70, 150), (40, 150, 220), wave) if y > 9 else mix((70, 160, 235), (190, 230, 250), y / 9)
+    L = (x in (3, 4) and 3 <= y <= 11) or (y in (10, 11) and 3 <= x <= 7)
+    return (250, 204, 40, 255) if L else base
+
+
+def cape_heart(x, y, f):
+    base = mix((120, 20, 70), (255, 120, 170), y / 15)
+    heart = ["..xx..xx..", ".xxxxxxxx.", ".xxxxxxxx.", "..xxxxxx..", "...xxxx...", "....xx...."]
+    beat = 1 if f % 4 < 2 else 0
+    yy = y - 4
+    if 0 <= yy < 6 and heart[yy][x] == "x":
+        return (255, 255, 255, 255) if beat else (255, 210, 225, 255)
+    return base
+
+
 CAPES = {  # id -> (Muster, animiert?)
     "cape_galaxy": (cape_galaxy, True), "cape_flame": (cape_flame, True), "cape_aurora": (cape_aurora, True),
     "cape_ocean": (cape_ocean, True), "cape_matrix": (cape_matrix, True), "cape_rainbow": (cape_rainbow, True),
     "cape_lava": (cape_lava, True), "cape_sakura": (cape_sakura, True), "cape_ice": (cape_ice, True),
     "cape_royal": (cape_royal, False),
+    "cape_sunset": (cape_sunset, False), "cape_neon": (cape_neon, True), "cape_pirate": (cape_pirate, False),
+    "cape_dragon": (cape_dragon, True), "cape_checker": (cape_checker, True), "cape_snow": (cape_snow, True),
+    "cape_thunder": (cape_thunder, True), "cape_forest": (cape_forest, True), "cape_candy": (cape_candy, True),
+    "cape_shadow": (cape_shadow, True), "cape_gold": (cape_gold, True), "cape_nebula": (cape_nebula, True),
+    "cape_legend": (cape_legend, True), "cape_heart": (cape_heart, True),
 }
 
 

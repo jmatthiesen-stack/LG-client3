@@ -24,8 +24,15 @@ public class EmoteWheelScreen extends Screen {
     private double lastMx, lastMy;
     private int listScroll;
 
+    private final EmoteWheel wheel;
+
     public EmoteWheelScreen() {
-        super(Component.literal("Emote-Rad"));
+        this(EmoteWheel.EMOTES);
+    }
+
+    public EmoteWheelScreen(EmoteWheel wheel) {
+        super(Component.literal(wheel.title + "-Rad"));
+        this.wheel = wheel;
     }
 
     private double mouseGuiX() {
@@ -63,7 +70,11 @@ public class EmoteWheelScreen extends Screen {
 
     private int listX() { return this.width - 190; }
 
-    private List<CosmeticsModule.Item> all() { return CosmeticsModule.of(CosmeticsModule.Type.EMOTE); }
+    private List<CosmeticsModule.Item> all() {
+        List<CosmeticsModule.Item> out = new java.util.ArrayList<>();
+        for (CosmeticsModule.Item i : CosmeticsModule.CATALOG) if (wheel.filter.test(i)) out.add(i);
+        return out;
+    }
 
     private int listRows() { return Math.max(4, (this.height - 80) / 16); }
 
@@ -80,7 +91,16 @@ public class EmoteWheelScreen extends Screen {
         if (id == null || id.isEmpty()) return;
         this.minecraft.setScreenAndShow((Screen) null);
         CosmeticsModule c = CosmeticsModule.get();
-        if (c != null) c.playEmote(id);
+        if (c == null) return;
+        if (wheel.cosmetic) {
+            c.equip(id);
+            CosmeticsModule.Item it = CosmeticsModule.find(id);
+            if (it != null && this.minecraft.player != null) {
+                this.minecraft.player.sendOverlayMessage(Component.literal(it.name + (c.isEquipped(id) ? ": an" : ": aus")));
+            }
+        } else {
+            c.playEmote(id);
+        }
     }
 
     private void handleClick(double mx, double my) {
@@ -97,9 +117,9 @@ public class EmoteWheelScreen extends Screen {
         int s = hoverSlot(mx, my);
         if (s >= 0) {
             if (edit) {
-                if (!armed.isEmpty()) EmoteWheel.set(s, armed);
+                if (!armed.isEmpty()) wheel.set(s, armed);
             } else {
-                play(EmoteWheel.get(s));
+                play(wheel.get(s));
             }
         } else if (!edit) {
             this.onClose();
@@ -122,7 +142,7 @@ public class EmoteWheelScreen extends Screen {
     public boolean keyPressed(KeyEvent ev) {
         int k = ev.key();
         if (k >= 49 && k <= 56 && !edit) {   // Zahlen 1-8
-            play(EmoteWheel.get(k - 49));
+            play(wheel.get(k - 49));
             return true;
         }
         if (k == 69) {   // E
@@ -132,7 +152,7 @@ public class EmoteWheelScreen extends Screen {
         }
         if (k == 257 || k == 32) {   // Enter / Leertaste
             int s = hoverSlot(lastMx, lastMy);
-            if (s >= 0 && !edit) play(EmoteWheel.get(s));
+            if (s >= 0 && !edit) play(wheel.get(s));
             return true;
         }
         return super.keyPressed(ev);
@@ -154,26 +174,31 @@ public class EmoteWheelScreen extends Screen {
         int hover = hoverSlot(mx, my);
         for (int i = 0; i < EmoteWheel.SLOTS; i++) {
             int x = tileX(i), y = tileY(i);
-            String id = EmoteWheel.get(i);
+            String id = wheel.get(i);
             CosmeticsModule.Item it = CosmeticsModule.find(id);
             boolean hot = i == hover;
             int col = it == null ? 0xFF3A4458 : it.color;
             ctx.fill(x - 1, y - 1, x + TW + 1, y + TH + 1, hot ? Theme.GOLD : 0xFF2A3347);
             ctx.fill(x, y, x + TW, y + TH, hot ? 0xFF1B2A44 : 0xFF111C2E);
             ctx.fill(x, y, x + 4, y + TH, col);
-            String name = it == null ? "(leer)" : it.name.replace(" (Doppel)", "");
+            String name = it == null ? "(leer)" : it.name.replace(" (Doppel)", "").replace(" (animiert)", "").replace(" (3D)", "");
             if (name.length() > 12) name = name.substring(0, 12);
             ctx.text(this.font, (i + 1) + " " + name, x + 8, y + 4, hot ? Theme.GOLD : Theme.CREAM, true);
+            if (wheel.cosmetic && it != null) {
+                CosmeticsModule cm = CosmeticsModule.get();
+                boolean on = cm != null && cm.isEquipped(it.id);
+                ctx.text(this.font, on ? "an" : "aus", x + 8, y + 15, on ? Theme.AQUA : Theme.MUTED, false);
+            }
             if (it != null && EmoteInfo.isDouble(it.id)) ctx.text(this.font, "Doppel", x + 8, y + 15, Theme.AQUA, false);
         }
         // Mitte
         ctx.fill(cx() - 24, cy() - 24, cx() + 24, cy() + 24, 0xCC0B1A2E);
         Theme.outline(ctx, cx() - 24, cy() - 24, 48, 48, Theme.accent);
-        ctx.centeredText(this.font, "Emotes", cx(), cy() - 4, Theme.CREAM);
-        CosmeticsModule.Item hi = hover >= 0 ? CosmeticsModule.find(EmoteWheel.get(hover)) : null;
+        ctx.centeredText(this.font, wheel.title, cx(), cy() - 4, Theme.CREAM);
+        CosmeticsModule.Item hi = hover >= 0 ? CosmeticsModule.find(wheel.get(hover)) : null;
         if (hi != null) ctx.centeredText(this.font, hi.desc, cx(), cy() + RADIUS + 44, Theme.MUTED);
         if (edit) {
-            ctx.centeredText(this.font, armed.isEmpty() ? "Rechts ein Emote waehlen, dann einen Platz anklicken"
+            ctx.centeredText(this.font, armed.isEmpty() ? "Rechts etwas waehlen, dann einen Platz anklicken"
                     : "Jetzt einen Platz im Rad anklicken", cx(), cy() - RADIUS - 52, Theme.GOLD);
             int lx = listX();
             Theme.panel(ctx, lx, 40, 180, listRows() * 16);
@@ -189,7 +214,7 @@ public class EmoteWheelScreen extends Screen {
                 ctx.text(this.font, it.name, lx + 14, y + 3, sel ? Theme.GOLD : Theme.CREAM, true);
             }
         } else {
-            ctx.centeredText(this.font, "Klick / Zahl 1-8 = abspielen   |   E = Bearbeiten   |   ESC = zu",
+            ctx.centeredText(this.font, (wheel.cosmetic ? "Klick / Zahl 1-8 = an/aus   |" : "Klick / Zahl 1-8 = abspielen   |"   E = Bearbeiten   |   ESC = zu"),
                     this.width / 2, this.height - 18, Theme.MUTED);
         }
         // Knopf

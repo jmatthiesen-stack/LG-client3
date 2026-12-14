@@ -135,6 +135,20 @@ public final class CosmeticModels {
             MODELS.put(c, capeModel(c, 8));
         }
         MODELS.put("cape_royal", capeModel("cape_royal", 1));
+        MODELS.put("cape_sunset", capeModel("cape_sunset", 1));
+        MODELS.put("cape_neon", capeModel("cape_neon", 8));
+        MODELS.put("cape_pirate", capeModel("cape_pirate", 1));
+        MODELS.put("cape_dragon", capeModel("cape_dragon", 8));
+        MODELS.put("cape_checker", capeModel("cape_checker", 8));
+        MODELS.put("cape_snow", capeModel("cape_snow", 8));
+        MODELS.put("cape_thunder", capeModel("cape_thunder", 8));
+        MODELS.put("cape_forest", capeModel("cape_forest", 8));
+        MODELS.put("cape_candy", capeModel("cape_candy", 8));
+        MODELS.put("cape_shadow", capeModel("cape_shadow", 8));
+        MODELS.put("cape_gold", capeModel("cape_gold", 8));
+        MODELS.put("cape_nebula", capeModel("cape_nebula", 8));
+        MODELS.put("cape_legend", capeModel("cape_legend", 8));
+        MODELS.put("cape_heart", capeModel("cape_heart", 8));
 
         // ---- Stirnbaender ----
         for (String b : new String[] {"band_red", "band_blue", "band_gold", "band_pink"}) {

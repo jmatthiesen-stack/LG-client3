@@ -89,7 +89,18 @@ by_id = {it["id"]: it for it in items}
 for i, d in data.items():
     base = by_id.get(i, {}).get("color", (200, 200, 200))
     d["color"] = avg_color(i, base)
-    d.pop("sides", None) if False else None
+    if i.startswith("cape"):   # Muster der Aussenseite (10 x 16) fuer die Vorschau im Launcher
+        frames = []
+        for f in (0, 2, 4, 6):
+            fp = TEX / (f"{i}_f{f}.png" if (TEX / f"{i}_f0.png").exists() else f"{i}.png")
+            if not fp.exists():
+                continue
+            im = Image.open(fp).convert("RGB")
+            frames.append("".join("%02x%02x%02x" % im.getpixel((12 + x, 1 + y)) for y in range(16) for x in range(10)))
+            if not (TEX / f"{i}_f0.png").exists():
+                break
+        if frames:
+            d["frames"] = frames
 
 out = ["\"\"\"AUTOMATISCH ERZEUGT von tools/gen_cosmetics3d.py - nicht von Hand aendern.\"\"\"", "", "CATALOG = ["]
 for it in items:

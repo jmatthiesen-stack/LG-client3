@@ -131,6 +131,16 @@ def _extras(item_id: str, t: float, pose: dict) -> list:
     par = d["parent"]
     if par in ("head", "body"):
         return [{"boxes": d["boxes"], "color": col, "parent": par}]
+    if par == "cape" and d.get("frames"):
+        sway = 7 + 4 * math.sin(t * 2.0)
+        fr = d["frames"][int(t * 5) % len(d["frames"])]
+        groups: dict = {}
+        for y in range(16):
+            for x in range(10):
+                c = fr[(y * 10 + x) * 6:(y * 10 + x) * 6 + 6]
+                groups.setdefault(c, []).append((5.0 - (x + 1), 24.0 - y - 1, -3.2, 5.0 - x, 24.0 - y, -2.2))
+        return [{"boxes": bx, "color": tuple(int(c[k:k + 2], 16) for k in (0, 2, 4)), "parent": "body",
+                 "rot": (sway, 0, 0), "pivot": (0, 24, -2.2)} for c, bx in groups.items()]
     if par == "cape":
         sway = 7 + 4 * math.sin(t * 2.0)
         return [{"boxes": d["boxes"], "color": col, "parent": "body", "rot": (sway, 0, 0), "pivot": (0, 24, -2.2)}]
