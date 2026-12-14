@@ -488,3 +488,14 @@ class EmoteTests(unittest.TestCase):
             im = avatar.render_avatar(sk, size=(120, 160), emote=i, t=0.9)
             self.assertEqual(im.size, (120, 160))
 
+
+
+class ShopTests(unittest.TestCase):
+    def test_bundle_items_exist(self):
+        import shop
+        import cosmetics3d
+        ids = {c["id"] for c in cosmetics3d.CATALOG}
+        for b in shop.BUNDLES + shop.CREATOR_BUNDLES:
+            self.assertTrue(b["items"])
+            for x in b["items"]:
+                self.assertIn(x, ids)

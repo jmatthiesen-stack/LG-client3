@@ -103,6 +103,11 @@ CATALOG = [
     {'id': 'fistbump', 'name': 'Faustgruss (Doppel)', 'desc': 'Zwei Spieler stossen die Faeuste zusammen.', 'type': 'emote', 'slot': '', 'animated': False, 'color': (255, 122, 89)},
     {'id': 'hug', 'name': 'Umarmung (Doppel)', 'desc': 'Zwei Spieler umarmen sich.', 'type': 'emote', 'slot': '', 'animated': False, 'color': (255, 107, 154)},
     {'id': 'duodance', 'name': 'Paartanz (Doppel)', 'desc': 'Zwei Spieler tanzen zusammen.', 'type': 'emote', 'slot': '', 'animated': False, 'color': (167, 139, 250)},
+    {'id': 'floss', 'name': 'Zahnseide-Tanz', 'desc': 'Arme schwingen quer zur Huefte - ein Klassiker.', 'type': 'emote', 'slot': '', 'animated': False, 'color': (76, 201, 240)},
+    {'id': 'robot', 'name': 'Roboter-Tanz', 'desc': 'Eckige Roboter-Bewegungen.', 'type': 'emote', 'slot': '', 'animated': False, 'color': (154, 165, 177)},
+    {'id': 'lpose', 'name': 'L-Pose', 'desc': 'Ein grosses L - fuer Legende!', 'type': 'emote', 'slot': '', 'animated': False, 'color': (250, 204, 40)},
+    {'id': 'windmill', 'name': 'Windmuehle', 'desc': 'Die Arme kreisen wie Windmuehlenfluegel.', 'type': 'emote', 'slot': '', 'animated': False, 'color': (128, 237, 153)},
+    {'id': 'hype', 'name': 'Hype-Sprung', 'desc': 'Huepfen mit hochgerissenen Armen.', 'type': 'emote', 'slot': '', 'animated': False, 'color': (255, 93, 143)},
 ]
 
 MODELS = {

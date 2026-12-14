@@ -74,6 +74,26 @@ def emote_pose(name: str | None, t: float) -> dict:
     if name == "duodance":
         return {"root_yaw": 28 * s2, "rarm": (-115 + 35 * s, 0, -17), "larm": (-115 - 35 * s, 0, 17),
                 "rleg": (28 * s, 0, 0), "lleg": (-28 * s, 0, 0), "head": (0, -14 * s2, 0), "dy": abs(math.sin(t * 6)) * 0.9}
+    if name == "floss":
+        sw = math.sin(t * 11)
+        return {"rarm": (-20, 0, -54 * sw), "larm": (-20, 0, -54 * sw), "root_yaw": 26 * sw, "head": (9, 0, 0),
+                "rleg": (14 * sw, 0, 0), "lleg": (-14 * sw, 0, 0), "dy": -1.2}
+    if name == "robot":
+        ph = int(t * 3) % 4
+        return {"rarm": (-90 if ph in (0, 3) else 0, 0, -69 if ph == 2 else 0),
+                "larm": (-90 if ph in (1, 2) else 0, 0, 69 if ph == 3 else 0),
+                "head": (0, 34 if ph % 2 == 0 else -34, 0), "body": (0, 14 if ph < 2 else -14, 0),
+                "rleg": (20 if ph % 2 == 0 else -20, 0, 0), "lleg": (-20 if ph % 2 == 0 else 20, 0, 0)}
+    if name == "lpose":
+        return {"rarm": (-172, 0, 0), "larm": (-90, 0, 6), "head": (-9, 0, 5 * math.sin(t * 4))}
+    if name == "windmill":
+        a = t * 7 * 57.3
+        return {"rarm": (-a, 0, -6), "larm": (-a + 180, 0, 6), "body": (0, 14 * math.sin(t * 3.5), 0),
+                "rleg": (23 * math.sin(t * 7), 0, 0), "lleg": (-23 * math.sin(t * 7), 0, 0)}
+    if name == "hype":
+        j = abs(math.sin(t * 6))
+        return {"dy": j * 5, "rarm": (-166 + 20 * math.sin(t * 12), 0, -17), "larm": (-166 - 20 * math.sin(t * 12), 0, 17),
+                "head": (-14, 0, 0), "rleg": (-29 * j, 0, 0), "lleg": (-29 * j, 0, 0)}
     return idle_pose(t)
 
 

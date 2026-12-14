@@ -23,6 +23,7 @@ import appicon
 from ui_anim import AnimButton, fade_border, slide_in
 import avatar
 import cosmetics3d
+import shop
 import mascot
 import news
 import scene
@@ -208,6 +209,7 @@ class App(ctk.CTk):
         self._build_mods()
         self._build_friends()
         self._build_cosmetics()
+        self._build_shop()
         self._build_skins()
         self._build_capes()
         self._build_bedrock()
@@ -262,7 +264,7 @@ class App(ctk.CTk):
         groups = (("SPIELEN", (("play", "Spielen", "\u25b6"), ("servers", "Server", "\u25a3"), ("profiles", "Profile", "\u25c6"),
                                ("mods", "Mods", "\u25a6"), ("shots", "Screenshots", "\u25a4"))),
                   ("COMMUNITY", (("friends", "Freunde", "\u2665"), ("skins", "Skins", "\u263a"), ("capes", "Capes", "\u25ac"),
-                                 ("cosmetics", "Kosmetik", "\u2605"),
+                                 ("cosmetics", "Kosmetik", "\u2605"), ("shop", "Shop", "\u2756"),
                                  ("bedrock", "Bedrock", "\u25c8"))),
                   ("LAUNCHER", (("settings", "Einstellungen", "\u2699"),)))
         for gname, items in groups:
@@ -1258,6 +1260,119 @@ class App(ctk.CTk):
         self._cos_tab("Emotes")
         self._av_autoload_done = False
 
+    # ------------------------------------------------------------------ Shop
+    def _build_shop(self):
+        p = self._page("shop")
+        self._title(p, "Shop")
+        body = ctk.CTkFrame(p, fg_color="transparent")
+        body.pack(fill="both", expand=True, padx=28, pady=10)
+        body.grid_columnconfigure(1, weight=1)
+        body.grid_rowconfigure(0, weight=1)
+        left = ctk.CTkFrame(body, fg_color=PANEL, corner_radius=16, border_width=1, border_color=PANEL_HI)
+        left.grid(row=0, column=0, sticky="ns", padx=(0, 16))
+        self.sh_canvas = tk.Canvas(left, width=300, height=400, bg=PANEL, highlightthickness=0, bd=0)
+        self.sh_canvas.pack(padx=14, pady=(14, 2))
+        self.sh_canvas.bind("<ButtonPress-1>", self._sk_press)
+        self.sh_canvas.bind("<B1-Motion>", self._sk_drag)
+        self.sh_canvas.bind("<ButtonRelease-1>", lambda e: setattr(self, "sk_dragging", False))
+        self.sh_label = ctk.CTkLabel(left, text="Vorschau: Waehle ein Bundle", font=("Segoe UI", 13, "bold"),
+                                     text_color=AQUA, wraplength=290)
+        self.sh_label.pack(padx=10)
+        ctk.CTkLabel(left, text="Alles im Shop ist kostenlos.\n[Plus]-Teile brauchen Legenden Insel Plus.",
+                     text_color=MUTED, font=("Segoe UI", 11)).pack(pady=(2, 12))
+        right = ctk.CTkFrame(body, fg_color="transparent")
+        right.grid(row=0, column=1, sticky="nsew")
+        right.grid_rowconfigure(1, weight=1)
+        right.grid_columnconfigure(0, weight=1)
+        self.sh_tab = ctk.CTkSegmentedButton(right, values=["Bundles", "Creator-Bundles", "Alle Items"],
+                                             selected_color=AQUA, selected_hover_color=AQUA, unselected_color=PANEL,
+                                             text_color="#FFFFFF", command=lambda v: self._render_shop())
+        self.sh_tab.grid(row=0, column=0, sticky="w", pady=(0, 8))
+        self.sh_box = ctk.CTkScrollableFrame(right, fg_color="transparent")
+        self.sh_box.grid(row=1, column=0, sticky="nsew")
+        self.sh_preview = []
+        self.sh_photo = None
+        self.sh_tab.set("Bundles")
+        self._render_shop()
+
+    def _render_shop(self):
+        for w in self.sh_box.winfo_children():
+            w.destroy()
+        tab = self.sh_tab.get()
+        if tab == "Alle Items":
+            self._render_shop_items()
+            return
+        self.sh_box.grid_columnconfigure(0, weight=1, uniform="sh")
+        self.sh_box.grid_columnconfigure(1, weight=1, uniform="sh")
+        lst = shop.BUNDLES if tab == "Bundles" else shop.CREATOR_BUNDLES
+        for i, b in enumerate(lst):
+            hexcol = "#%02x%02x%02x" % b["color"]
+            worn = all(x in self.av_equipped for x in b["items"])
+            card = ctk.CTkFrame(self.sh_box, fg_color=PANEL, corner_radius=16, border_width=2,
+                                border_color=hexcol if worn else PANEL_HI)
+            card.grid(row=i // 2, column=i % 2, padx=6, pady=6, sticky="nsew")
+            banner = ctk.CTkFrame(card, height=54, corner_radius=12, fg_color=hexcol)
+            banner.pack(fill="x", padx=10, pady=(10, 6))
+            ctk.CTkLabel(banner, text=b["name"], font=("Segoe UI", 17, "bold"), text_color="#FFFFFF").pack(
+                expand=True)
+            if b.get("creator"):
+                ctk.CTkLabel(card, text="von " + b["creator"], text_color=GOLD, font=("Segoe UI", 11, "bold"),
+                             anchor="w").pack(anchor="w", padx=14)
+            ctk.CTkLabel(card, text=b["desc"], text_color=MUTED, font=("Segoe UI", 11), wraplength=210,
+                         justify="left", anchor="w").pack(anchor="w", padx=14, pady=(2, 4))
+            names = ", ".join(shop.name_of(x) for x in b["items"])
+            ctk.CTkLabel(card, text=names, text_color=CREAM, font=("Segoe UI", 10), wraplength=210,
+                         justify="left", anchor="w").pack(anchor="w", padx=14, pady=(0, 6))
+            row = ctk.CTkFrame(card, fg_color="transparent")
+            row.pack(fill="x", padx=12, pady=(0, 12))
+            AnimButton(row, text="Ansehen", height=28, width=80, corner_radius=8, fg_color=PANEL_HI,
+                       hover_color=HOVER, command=lambda x=b: self._shop_view(x)).pack(side="left")
+            AnimButton(row, text="Ablegen" if worn else "Alles anlegen", height=28, corner_radius=8,
+                       fg_color=CORAL if worn else AQUA, text_color="#FFFFFF", hover_color=HOVER,
+                       command=lambda x=b: self._shop_wear(x)).pack(side="left", fill="x", expand=True, padx=(8, 0))
+
+    def _render_shop_items(self):
+        cols = 3
+        for c in range(cols):
+            self.sh_box.grid_columnconfigure(c, weight=1, uniform="si")
+        for i, it in enumerate(i for i in cosmetics3d.CATALOG if i["type"] != "emote"):
+            on = it["id"] in self.av_equipped
+            hexcol = "#%02x%02x%02x" % tuple(it["color"])
+            card = ctk.CTkFrame(self.sh_box, fg_color=PANEL, corner_radius=14, border_width=2,
+                                border_color=hexcol if on else PANEL_HI)
+            card.grid(row=i // cols, column=i % cols, padx=6, pady=6, sticky="nsew")
+            ctk.CTkFrame(card, height=30, corner_radius=8, fg_color=hexcol).pack(fill="x", padx=10, pady=(10, 6))
+            ctk.CTkLabel(card, text=it["name"], font=("Segoe UI", 12, "bold"), text_color=CREAM, wraplength=140,
+                         justify="left", anchor="w").pack(anchor="w", padx=12)
+            AnimButton(card, text="Ablegen" if on else "Anziehen", height=26, corner_radius=8,
+                       fg_color=CORAL if on else AQUA, text_color="#FFFFFF", hover_color=HOVER,
+                       command=lambda x=it["id"]: self._shop_item(x)).pack(fill="x", padx=12, pady=(6, 10))
+
+    def _shop_view(self, b):
+        self.sh_preview = list(b["items"])
+        self.sh_label.configure(text="Vorschau: " + b["name"])
+        self._sk_draw()
+
+    def _shop_wear(self, b):
+        if all(x in self.av_equipped for x in b["items"]):
+            self.av_equipped = [x for x in self.av_equipped if x not in b["items"]]
+        else:
+            for x in b["items"]:
+                if x not in self.av_equipped:
+                    self.av_equipped = avatar.toggle(self.av_equipped, x)
+        self._cos_save()
+        self.sh_preview = list(b["items"])
+        self.sh_label.configure(text="Angezogen: " + b["name"])
+        self._render_shop()
+        self._render_cos()
+
+    def _shop_item(self, item_id):
+        self.av_equipped = avatar.toggle(self.av_equipped, item_id)
+        self._cos_save()
+        self.sh_preview = list(self.av_equipped)
+        self._render_shop()
+        self._render_cos()
+
     def _cos_tab(self, which):
         for k, f in self.cos_pages.items():
             if k == which:
@@ -1405,6 +1520,9 @@ class App(ctk.CTk):
         try:
             if self.page == "skins":
                 self.sk2_photo = self._draw_figure(self.sk2_canvas, (300, 400), self.sk_yaw, None, [])
+            elif self.page == "shop":
+                self.sh_photo = self._draw_figure(self.sh_canvas, (300, 400), self.sk_yaw, self.av_emote,
+                                                  self.sh_preview)
             elif self.page == "capes":
                 caps = [i for i in self.av_equipped if self._slot_of(i) == "cape"]
                 self.cp_photo = self._draw_figure(self.cp_canvas, (300, 400), self.sk_yaw + 180 + 0, None, caps, False)
@@ -1429,7 +1547,7 @@ class App(ctk.CTk):
 
     def _spin(self):
         try:
-            if self.page in ("cosmetics", "skins", "capes") and self.cfg.animations:
+            if self.page in ("cosmetics", "skins", "capes", "shop") and self.cfg.animations:
                 if not getattr(self, "_av_autoload_done", True):
                     self._av_autoload_done = True
                     self._av_autoload()

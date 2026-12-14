@@ -159,7 +159,12 @@ public class CosmeticsModule extends LogicModule {
             new Item("highfive", "Handklatsch (Doppel)", "Zwei Spieler klatschen ab. Stell dich neben jemanden.", Type.EMOTE, 0xFFF2B84B),
             new Item("fistbump", "Faustgruss (Doppel)", "Zwei Spieler stossen die Faeuste zusammen.", Type.EMOTE, 0xFFFF7A59),
             new Item("hug", "Umarmung (Doppel)", "Zwei Spieler umarmen sich.", Type.EMOTE, 0xFFFF6B9A),
-            new Item("duodance", "Paartanz (Doppel)", "Zwei Spieler tanzen zusammen.", Type.EMOTE, 0xFFA78BFA));
+            new Item("duodance", "Paartanz (Doppel)", "Zwei Spieler tanzen zusammen.", Type.EMOTE, 0xFFA78BFA),
+            new Item("floss", "Zahnseide-Tanz", "Arme schwingen quer zur Huefte - ein Klassiker.", Type.EMOTE, 0xFF4CC9F0),
+            new Item("robot", "Roboter-Tanz", "Eckige Roboter-Bewegungen.", Type.EMOTE, 0xFF9AA5B1),
+            new Item("lpose", "L-Pose", "Ein grosses L - fuer Legende!", Type.EMOTE, 0xFFFACC28),
+            new Item("windmill", "Windmuehle", "Die Arme kreisen wie Windmuehlenfluegel.", Type.EMOTE, 0xFF80ED99),
+            new Item("hype", "Hype-Sprung", "Huepfen mit hochgerissenen Armen.", Type.EMOTE, 0xFFFF5D8F));
 
     private final KeyMapping emoteKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
             "key.legendeninsel.emotes", InputConstants.Type.KEYBOARD, InputConstants.KEY_V, LegendenInselClient.CATEGORY));
@@ -583,12 +588,21 @@ public class CosmeticsModule extends LogicModule {
                 }
                 if (t > 60) endEmote();
                 break;
+            case "floss":
+            case "robot":
+            case "lpose":
+            case "windmill":
             case "sit":
             case "flex":
             case "salute":
             case "bow":
             case "shrug":
             case "thumbs":
+                break;
+            case "hype":
+                if (t % 10 == 0) {
+                    spawn(ParticleTypes.FIREWORK, x, y + 2.1, z, (rnd.nextDouble() - 0.5) * 0.1, 0.1, (rnd.nextDouble() - 0.5) * 0.1);
+                }
                 break;
             case "meditate":
                 if (t % 10 == 0) {

@@ -227,6 +227,60 @@ public final class EmotePose {
                 m.leftLeg.xRot = -sn * 0.6f * side;
                 break;
             }
+            case "floss": {
+                float sw = (float) Math.sin(t * 11);
+                m.rightArm.xRot = m.leftArm.xRot = -0.35f;
+                m.rightArm.zRot = 0.95f * sw;
+                m.leftArm.zRot = 0.95f * sw;
+                m.body.yRot = -sw * 0.45f;
+                m.head.xRot = 0.15f;
+                m.rightLeg.xRot = sw * 0.25f;
+                m.leftLeg.xRot = -sw * 0.25f;
+                shift(m, 1.2f);
+                break;
+            }
+            case "robot": {
+                int ph = (int) Math.floor(t * 3) % 4;
+                m.rightArm.xRot = ph == 0 || ph == 3 ? -1.57f : 0f;
+                m.leftArm.xRot = ph == 1 || ph == 2 ? -1.57f : 0f;
+                m.rightArm.zRot = ph == 2 ? 1.2f : 0f;
+                m.leftArm.zRot = ph == 3 ? -1.2f : 0f;
+                m.head.yRot = ph % 2 == 0 ? 0.6f : -0.6f;
+                m.body.yRot = ph < 2 ? 0.25f : -0.25f;
+                m.rightLeg.xRot = ph % 2 == 0 ? 0.35f : -0.35f;
+                m.leftLeg.xRot = -m.rightLeg.xRot;
+                break;
+            }
+            case "lpose":
+                m.rightArm.xRot = -3.0f;
+                m.leftArm.xRot = -1.57f;
+                m.leftArm.zRot = -0.1f;
+                m.head.xRot = -0.15f;
+                m.head.zRot = (float) Math.sin(t * 4) * 0.08f;
+                break;
+            case "windmill": {
+                float a = (float) (t * 7);
+                m.rightArm.xRot = -a;
+                m.leftArm.xRot = -a + (float) Math.PI;
+                m.rightArm.zRot = 0.1f;
+                m.leftArm.zRot = -0.1f;
+                m.body.yRot = (float) Math.sin(t * 3.5) * 0.25f;
+                m.rightLeg.xRot = (float) Math.sin(t * 7) * 0.4f;
+                m.leftLeg.xRot = -(float) Math.sin(t * 7) * 0.4f;
+                break;
+            }
+            case "hype": {
+                float jump = (float) Math.abs(Math.sin(t * 6));
+                shift(m, -jump * 5f);
+                m.rightArm.xRot = -2.9f + (float) Math.sin(t * 12) * 0.35f;
+                m.leftArm.xRot = -2.9f - (float) Math.sin(t * 12) * 0.35f;
+                m.rightArm.zRot = 0.3f;
+                m.leftArm.zRot = -0.3f;
+                m.head.xRot = -0.25f;
+                m.rightLeg.xRot = -jump * 0.5f;
+                m.leftLeg.xRot = -jump * 0.5f;
+                break;
+            }
             default:
                 m.rightArm.zRot = 0.6f + sn * 0.3f;
                 m.leftArm.zRot = -0.6f - sn * 0.3f;

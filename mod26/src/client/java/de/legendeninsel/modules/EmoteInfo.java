@@ -17,7 +17,9 @@ public final class EmoteInfo {
             Map.entry("sleep", 60), Map.entry("sit", 0), Map.entry("meditate", 0), Map.entry("island", 0),
             Map.entry("flex", 60), Map.entry("salute", 50), Map.entry("bow", 50), Map.entry("shrug", 40),
             Map.entry("thumbs", 40), Map.entry("highfive", 52), Map.entry("fistbump", 40),
-            Map.entry("hug", 80), Map.entry("duodance", 100));
+            Map.entry("hug", 80), Map.entry("duodance", 100),
+            Map.entry("floss", 100), Map.entry("robot", 100), Map.entry("lpose", 60), Map.entry("windmill", 80),
+            Map.entry("hype", 80));
 
     public static boolean isDouble(String id) { return DOUBLE.contains(id); }
 
