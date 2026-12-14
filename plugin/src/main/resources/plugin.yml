@@ -4,3 +4,8 @@ main: de.legendeninsel.plugin.LegendenInselPlugin
 api-version: '26.1'
 author: Legenden Insel
 description: Synchronisiert die Kosmetik (Fluegel, Capes, Effekte) des Legenden-Insel-Clients, damit alle Spieler sie sehen.
+commands:
+  kosmetik:
+    description: Oeffnet das Kosmetik-Menue (Huete, Capes, Fluegel, Begleiter)
+    aliases: [cosmetics, lc, kosmetic]
+    usage: /kosmetik

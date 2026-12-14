@@ -40,6 +40,19 @@ public class LegendenInselPlugin extends JavaPlugin implements Listener, PluginM
     private final Set<UUID> modded = new HashSet<>();
     private final Set<UUID> emoters = new HashSet<>();
     private final Map<UUID, Long> lastEmote = new HashMap<>();
+    private ServerCosmetics serverCosmetics;
+    private CosmeticMenu menu;
+
+    boolean isModded(UUID id) { return modded.contains(id); }
+
+    String selectionOf(UUID id) { return selections.getOrDefault(id, ""); }
+
+    /** Auswahl setzen (Menue oder Client) und den Clients mitteilen; Menue-Auswahl wird gespeichert. */
+    void setSelection(UUID id, String csv, boolean fromMenu) {
+        selections.put(id, csv);
+        if (fromMenu) serverCosmetics.saveSelection(id, csv);
+        broadcast(id, csv);
+    }
 
     @Override
     public void onEnable() {
@@ -49,12 +62,16 @@ public class LegendenInselPlugin extends JavaPlugin implements Listener, PluginM
         Bukkit.getMessenger().registerIncomingPluginChannel(this, EMOTE, this);
         Bukkit.getMessenger().registerOutgoingPluginChannel(this, EMOTE);
         saveDefaultConfig();
+        serverCosmetics = new ServerCosmetics(this);
+        menu = new CosmeticMenu(this, serverCosmetics);
+        getServer().getPluginManager().registerEvents(menu, this);
         Bukkit.getPluginManager().registerEvents(this, this);
         getLogger().info("Legenden Insel: Kosmetik-Synchronisierung aktiv.");
     }
 
     @Override
     public void onDisable() {
+        if (serverCosmetics != null) serverCosmetics.removeAll();
         Bukkit.getMessenger().unregisterIncomingPluginChannel(this);
         Bukkit.getMessenger().unregisterOutgoingPluginChannel(this);
     }
@@ -81,6 +98,7 @@ public class LegendenInselPlugin extends JavaPlugin implements Listener, PluginM
         modded.add(player.getUniqueId());
         selections.put(player.getUniqueId(), csv);
         broadcast(player.getUniqueId(), csv);
+        serverCosmetics.refreshVisibility();
     }
 
     /** Ein Client meldet den Kanal an: ihm alle bisherigen Auswahlen schicken. */
@@ -98,6 +116,7 @@ public class LegendenInselPlugin extends JavaPlugin implements Listener, PluginM
         if (!CHANNEL.equals(e.getChannel())) return;
         Player joiner = e.getPlayer();
         modded.add(joiner.getUniqueId());
+        serverCosmetics.refreshVisibility();
         for (Map.Entry<UUID, String> en : selections.entrySet()) {
             if (!en.getValue().isEmpty() && !en.getKey().equals(joiner.getUniqueId())) {
                 send(joiner, en.getKey(), en.getValue());
@@ -106,9 +125,33 @@ public class LegendenInselPlugin extends JavaPlugin implements Listener, PluginM
     }
 
     @EventHandler
+    public void onJoin(org.bukkit.event.player.PlayerJoinEvent e) {
+        UUID id = e.getPlayer().getUniqueId();
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            String saved = serverCosmetics.savedSelection(id);
+            if (!saved.isEmpty() && !selections.containsKey(id)) {
+                selections.put(id, saved);
+                broadcast(id, saved);
+            }
+        }, 40L);   // erst abwarten, ob ein Client seine eigene Auswahl meldet
+    }
+
+    @Override
+    public boolean onCommand(org.bukkit.command.CommandSender sender, org.bukkit.command.Command cmd, String label,
+                             String[] args) {
+        if (!(sender instanceof Player p)) {
+            sender.sendMessage("Nur im Spiel.");
+            return true;
+        }
+        menu.open(p, 0);
+        return true;
+    }
+
+    @EventHandler
     public void onQuit(PlayerQuitEvent e) {
         UUID id = e.getPlayer().getUniqueId();
         modded.remove(id);
+        serverCosmetics.forget(id);
         if (emoters.remove(id)) emoteBroadcast(e.getPlayer(), id + ";stop");
         lastEmote.remove(id);
         if (selections.remove(id) != null) broadcast(id, "");

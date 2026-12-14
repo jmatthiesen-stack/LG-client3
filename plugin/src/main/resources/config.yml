@@ -3,3 +3,6 @@
 # beim Verlassen wieder so, wie sie vorher eingestellt waren.
 # Beispiele: combat (Combo & Reichweite), cps, keystrokes, itemcount, zoom, waypoints
 disabled-modules: []
+
+# Eigene Kosmetik auch selbst in der Ego-Sicht sehen (Block-Anzeigen). Aus = nur andere sehen sie.
+show-own-cosmetics: false
