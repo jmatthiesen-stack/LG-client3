@@ -1,2 +1,4 @@
-net.minecraft.client.MouseHandler
-net.minecraft.client.model.HumanoidModel
+net.minecraft.client.renderer.entity.EntityRenderer
+net.minecraft.client.renderer.entity.LivingEntityRenderer
+net.minecraft.client.renderer.entity.player.AvatarRenderer
+net.minecraft.client.renderer.SubmitNodeCollector
