@@ -4,6 +4,7 @@ from __future__ import annotations
 import threading
 
 import customtkinter as ctk
+from ui_anim import AnimButton
 from PIL import Image
 
 import backend as be
@@ -40,13 +41,13 @@ class ModBrowser(ctk.CTkFrame):
         self.sort = ctk.CTkOptionMenu(bar, values=[s[0] for s in mb.SORTS], width=170, fg_color=PANEL,
                                       button_color=PANEL_HI, command=lambda _v: self.search())
         self.sort.pack(side="left", padx=(0, 8))
-        ctk.CTkButton(bar, text="Suchen", width=90, fg_color=AQUA, text_color=BG, hover_color=CREAM,
+        AnimButton(bar, text="Suchen", width=90, fg_color=AQUA, text_color=BG, hover_color=CREAM,
                       command=self.search).pack(side="left")
         self.info = ctk.CTkLabel(self, text="", text_color=MUTED, anchor="w")
         self.info.pack(fill="x", padx=10)
         self.list = ctk.CTkScrollableFrame(self, fg_color=BG)
         self.list.pack(fill="both", expand=True, padx=0, pady=(2, 0))
-        self.more = ctk.CTkButton(self.list, text="Mehr laden", fg_color=PANEL_HI, hover_color=HOVER,
+        self.more = AnimButton(self.list, text="Mehr laden", fg_color=PANEL_HI, hover_color=HOVER,
                                   command=self.load_more)
         self._started = False
 
@@ -125,7 +126,7 @@ class ModBrowser(ctk.CTkFrame):
                      wraplength=430).pack(fill="x")
         ctk.CTkLabel(mid, text=f"von {h['author']}  •  {mb.human_count(h['downloads'])} Downloads",
                      text_color=AQUA, font=("Segoe UI", 11), anchor="w").pack(fill="x")
-        btn = ctk.CTkButton(row, width=120, command=lambda x=h: self._toggle(x))
+        btn = AnimButton(row, width=120, command=lambda x=h: self._toggle(x))
         btn.pack(side="right", padx=12)
         self.buttons[h["slug"]] = btn
         self._style(h["slug"])

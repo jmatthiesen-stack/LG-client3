@@ -11,6 +11,7 @@ import time
 import tkinter as tk
 
 import customtkinter as ctk
+from ui_anim import AnimButton
 
 import backend as be
 import logo as logo_mod
@@ -167,9 +168,9 @@ class UpdateSplash(ctk.CTk):
         be.append_log(f"Update fehlgeschlagen: {msg}")
         self._say("Update nicht moeglich", CORAL, msg)
         self._clear_buttons()
-        ctk.CTkButton(self.buttons, text="Nochmal versuchen", width=150, fg_color=GOLD, text_color=BG,
+        AnimButton(self.buttons, text="Nochmal versuchen", width=150, fg_color=GOLD, text_color=BG,
                       hover_color=CREAM, command=self._start_check).pack(side="left", padx=4)
-        ctk.CTkButton(self.buttons, text="Ohne Update starten", width=150, fg_color=PANEL, text_color=CREAM,
+        AnimButton(self.buttons, text="Ohne Update starten", width=150, fg_color=PANEL, text_color=CREAM,
                       hover_color="#1B3A5C", command=self._finish_ok).pack(side="left", padx=4)
 
 

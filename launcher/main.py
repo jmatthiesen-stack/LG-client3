@@ -20,6 +20,7 @@ import customtkinter as ctk
 from PIL import Image, ImageTk
 
 import appicon
+from ui_anim import AnimButton, fade_border, slide_in
 import avatar
 import cosmetics3d
 import mascot
@@ -40,6 +41,48 @@ from theme import (AQUA, BG, CORAL, CREAM, GOLD, GRASS, HOVER, MUTED, PANEL, PAN
 ctk.set_appearance_mode("dark")
 
 
+class Renderer:
+    """Berechnet Bilder in einem Hintergrund-Thread (immer nur der neueste Auftrag), damit die Oberflaeche nicht ruckelt."""
+
+    def __init__(self, fps: float = 24.0):
+        self._job = None
+        self._result = None
+        self._lock = threading.Lock()
+        self._ev = threading.Event()
+        self._min = 1.0 / fps
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def submit(self, fn):
+        with self._lock:
+            self._job = fn
+        self._ev.set()
+
+    def take(self):
+        with self._lock:
+            r, self._result = self._result, None
+        return r
+
+    def _run(self):
+        while True:
+            self._ev.wait()
+            self._ev.clear()
+            with self._lock:
+                fn, self._job = self._job, None
+            if fn is None:
+                continue
+            t0 = time.monotonic()
+            try:
+                img = fn()
+            except Exception:  # noqa: BLE001 - ein Fehler beim Zeichnen darf den Thread nicht beenden
+                img = None
+            if img is not None:
+                with self._lock:
+                    self._result = img
+            dt = time.monotonic() - t0
+            if dt < self._min:
+                time.sleep(self._min - dt)
+
+
 class Hero(tk.Canvas):
     """Animierte Szene: Nachthimmel, schwebende Insel, Wasserfall, Glueehwuermchen."""
 
@@ -50,6 +93,11 @@ class Hero(tk.Canvas):
         self.skin_slim = False
         self.player_name = ""
         self._photo = None
+        self._photo_size = None
+        self._rend = None
+        self._title_key = None
+        self._texts = []
+        self._t0 = time.time()
         rnd = random.Random(7)
         self.t = 0.0
         self.stars = [(rnd.random(), rnd.random() * 0.55, rnd.random() * 6.28, rnd.choice((1, 1, 2)))
@@ -72,10 +120,9 @@ class Hero(tk.Canvas):
 
     def _tick(self):
         try:
-            self.t += 0.06
             self._draw()
         finally:  # ein Zeichenfehler darf die Animation nicht dauerhaft stoppen
-            self.after(60, self._tick)
+            self.after(45, self._tick)
 
     def _draw(self):
         if not self.winfo_ismapped():  # Seite nicht sichtbar: keine CPU verschwenden
@@ -83,24 +130,52 @@ class Hero(tk.Canvas):
         w, h = self.winfo_width(), self.winfo_height()
         if w < 80 or h < 80:
             return
-        self.delete("all")
+        if self._rend is None:
+            self._rend = Renderer(24.0)
+            self._img_item = self.create_image(0, 0, anchor="nw")
         skin = self.skin if self.skin is not None else skin3d.default_skin()
-        try:
-            img = scene.render_scene(int(w), int(h), self.t, skin, self.skin_slim)
-            self._photo = ImageTk.PhotoImage(img)  # Referenz halten
-            self.create_image(0, 0, image=self._photo, anchor="nw")
-        except ValueError:
-            self.skin = None
-        cx = w / 2
+        slim = self.skin_slim
+        t = time.time() - self._t0
+        W, H = int(w), int(h)
 
+        def job():
+            k = 0.62 if W > 640 else 1.0   # kleiner rechnen, dann hochskalieren: viel schneller
+            try:
+                small = scene.render_scene(max(80, int(W * k)), max(80, int(H * k)), t, skin, slim)
+            except ValueError:   # kaputter Skin: Standardfigur zeigen
+                small = scene.render_scene(max(80, int(W * k)), max(80, int(H * k)), t, skin3d.default_skin(), False)
+            return small.resize((W, H), Image.BILINEAR) if k < 1.0 else small
+
+        if self.animated and self._photo is not None:
+            self._rend.submit(job)
+            img = self._rend.take()
+        else:   # erstes Bild (und Sparmodus) sofort zeichnen
+            img = job()
+        if img is not None and img.size == (W, H):
+            if self._photo is not None and self._photo_size == (W, H) and hasattr(self._photo, "paste"):
+                self._photo.paste(img.convert("RGB"))
+            else:
+                self._photo = ImageTk.PhotoImage(img.convert("RGB"))
+                self._photo_size = (W, H)
+                self.itemconfigure(self._img_item, image=self._photo)
+        self._title_texts(w, h)
+
+    def _title_texts(self, w, h):
+        key = (int(w), int(h), self.player_name)
+        if self._title_key == key:
+            return
+        self._title_key = key
+        for it in self._texts:
+            self.delete(it)
+        self._texts = []
         size = max(26, int(w / 20))
-        self.create_text(w / 2 + 2, h * 0.09 + 2, text="LEGENDEN INSEL", fill="#05101E",
-                         font=("Georgia", size, "bold"))
-        self.create_text(w / 2, h * 0.09, text="LEGENDEN INSEL", fill="#FFFFFF", font=("Georgia", size, "bold"))
         sub = (f"Willkommen zurueck, {self.player_name}" if self.player_name
                else "Dein Weg zur Legende beginnt auf der Insel")
-        self.create_text(w / 2 + 1, h * 0.09 + size * 1.3 + 1, text=sub, fill="#05101E", font=("Georgia", 12, "italic"))
-        self.create_text(w / 2, h * 0.09 + size * 1.3, text=sub, fill="#FFFFFF", font=("Georgia", 12, "italic"))
+        for dx, col in ((2, "#05101E"), (0, "#FFFFFF")):
+            self._texts.append(self.create_text(w / 2 + dx, h * 0.09 + dx, text="LEGENDEN INSEL", fill=col,
+                                                font=("Georgia", size, "bold")))
+            self._texts.append(self.create_text(w / 2 + dx / 2, h * 0.09 + size * 1.3 + dx / 2, text=sub, fill=col,
+                                                font=("Georgia", 12, "italic")))
 
 
 class App(ctk.CTk):
@@ -198,7 +273,7 @@ class App(ctk.CTk):
                 row.pack(fill="x", padx=(10, 10), pady=1)
                 ind = ctk.CTkFrame(row, width=4, height=22, corner_radius=2, fg_color="transparent")
                 ind.pack(side="left", padx=(2, 4))
-                b = ctk.CTkButton(row, text=f"{icon}   {label}", anchor="w", height=38, corner_radius=10,
+                b = AnimButton(row, text=f"{icon}   {label}", anchor="w", height=38, corner_radius=10,
                                   fg_color="transparent", hover_color=PANEL_HI, text_color=CREAM,
                                   font=("Segoe UI", 14), command=lambda k=key: self.show(k))
                 b.pack(side="left", fill="x", expand=True)
@@ -224,7 +299,7 @@ class App(ctk.CTk):
         self.acc_label.pack(fill="x")
         self.acc_sub = ctk.CTkLabel(col, text="", font=("Segoe UI", 11), text_color=MUTED, anchor="w")
         self.acc_sub.pack(fill="x")
-        self.acc_btn = ctk.CTkButton(box, text="", height=32, corner_radius=10, fg_color=BG, hover_color=HOVER,
+        self.acc_btn = AnimButton(box, text="", height=32, corner_radius=10, fg_color=BG, hover_color=HOVER,
                                      command=self.on_account)
         self.acc_btn.pack(fill="x", padx=12, pady=(10, 8))
         ctk.CTkLabel(box, text=f"Build {be.current_build()}  \u00b7  Minecraft {be.MC_VERSION}",
@@ -268,7 +343,7 @@ class App(ctk.CTk):
         bar.place(x=14, y=14)
         for txt, key in (("Screenshots", "shots"), ("Freunde", "friends"), ("Server", "servers"),
                          ("Einstellungen", "settings")):
-            ctk.CTkButton(bar, text=txt, width=96, height=30, corner_radius=10, fg_color="transparent",
+            AnimButton(bar, text=txt, width=96, height=30, corner_radius=10, fg_color="transparent",
                           hover_color=HOVER, text_color=CREAM, font=("Segoe UI", 12),
                           command=lambda k=key: self.show(k)).pack(side="left", padx=3, pady=4)
         low = ctk.CTkFrame(p, fg_color=PANEL, corner_radius=18, border_width=1, border_color=PANEL_HI)
@@ -282,11 +357,11 @@ class App(ctk.CTk):
         self.log = ctk.CTkTextbox(low, height=96, fg_color=BG, text_color=MUTED, font=("Consolas", 11))
         self.log.grid(row=2, column=0, sticky="ew", padx=20, pady=12)
         self.log.configure(state="disabled")
-        self.play_btn = ctk.CTkButton(low, text="INSEL BETRETEN", width=240, height=58, corner_radius=16,
+        self.play_btn = AnimButton(low, text="INSEL BETRETEN", width=240, height=58, corner_radius=16,
                                       fg_color=GOLD, hover_color="#FFD27A", text_color="#1A1204",
                                       font=("Georgia", 18, "bold"), command=self.on_play)
         self.play_btn.grid(row=0, column=1, rowspan=2, padx=22)
-        self.join_btn = ctk.CTkButton(low, text="Direkt auf legendeninsel.net", width=240, height=30,
+        self.join_btn = AnimButton(low, text="Direkt auf legendeninsel.net", width=240, height=30,
                                       corner_radius=10, fg_color=PANEL_HI, hover_color=HOVER, text_color=CREAM,
                                       command=lambda: self.on_play(join=True))
         self.join_btn.grid(row=2, column=1, padx=22)
@@ -305,9 +380,9 @@ class App(ctk.CTk):
         top = ctk.CTkFrame(p, fg_color="transparent")
         top.grid(row=0, column=0, sticky="ew", padx=24, pady=(22, 6))
         self._title(top, "Screenshots", inline=True)
-        ctk.CTkButton(top, text="Ordner oeffnen", width=140, fg_color=PANEL_HI, hover_color=HOVER,
+        AnimButton(top, text="Ordner oeffnen", width=140, fg_color=PANEL_HI, hover_color=HOVER,
                       command=self._shots_folder).pack(side="right")
-        ctk.CTkButton(top, text="Neu laden", width=110, fg_color=PANEL_HI, hover_color=HOVER,
+        AnimButton(top, text="Neu laden", width=110, fg_color=PANEL_HI, hover_color=HOVER,
                       command=self._render_shots).pack(side="right", padx=8)
         self.shots_list = ctk.CTkScrollableFrame(p, fg_color="transparent")
         self.shots_list.grid(row=1, column=0, sticky="nsew", padx=18, pady=(0, 14))
@@ -362,7 +437,7 @@ class App(ctk.CTk):
                 lbl.bind("<Button-1>", lambda e, p=f: self._shot_open(p))
                 when = time.strftime("%d.%m.%Y, %H:%M", time.localtime(f.stat().st_mtime))
                 ctk.CTkLabel(card, text=when, font=("Segoe UI", 10), text_color=MUTED).pack()
-                ctk.CTkButton(card, text="Loeschen", height=24, fg_color=PANEL_HI, hover_color=CORAL,
+                AnimButton(card, text="Loeschen", height=24, fg_color=PANEL_HI, hover_color=CORAL,
                               command=lambda p=f: self._shot_delete(p)).pack(pady=(2, 8))
             row += (len(items) + cols - 1) // cols
 
@@ -393,7 +468,7 @@ class App(ctk.CTk):
         self.sv_ip = ctk.CTkEntry(bar, width=240, placeholder_text="Adresse, z. B. play.beispiel.net", fg_color=BG,
                                   border_color=PANEL_HI)
         self.sv_ip.pack(side="left", padx=(0, 8))
-        ctk.CTkButton(bar, text="+ Server hinzufuegen", width=170, corner_radius=10, fg_color=AQUA,
+        AnimButton(bar, text="+ Server hinzufuegen", width=170, corner_radius=10, fg_color=AQUA,
                       text_color="#FFFFFF", hover_color=HOVER, command=self._sv_add).pack(side="left")
         self.sv_msg = ctk.CTkLabel(p, text="", text_color=MUTED, anchor="w")
         self.sv_msg.pack(fill="x", padx=30)
@@ -438,14 +513,14 @@ class App(ctk.CTk):
             status.pack(fill="x")
             threading.Thread(target=self._sv_ping, args=(status, s["ip"]), daemon=True).start()
             if not s["official"]:
-                ctk.CTkButton(row, text="\u2715", width=34, fg_color=PANEL_HI, hover_color=CORAL,
+                AnimButton(row, text="\u2715", width=34, fg_color=PANEL_HI, hover_color=CORAL,
                               command=lambda i=s["ip"]: self._sv_remove(i)).pack(side="right", padx=(6, 0))
             if path:
-                ctk.CTkButton(row, text="Banner entfernen", width=130, fg_color=PANEL_HI, hover_color=HOVER,
+                AnimButton(row, text="Banner entfernen", width=130, fg_color=PANEL_HI, hover_color=HOVER,
                               command=lambda i=s["ip"]: self._sv_banner_clear(i)).pack(side="right", padx=6)
-            ctk.CTkButton(row, text="Banner waehlen", width=130, fg_color=PANEL_HI, hover_color=HOVER,
+            AnimButton(row, text="Banner waehlen", width=130, fg_color=PANEL_HI, hover_color=HOVER,
                           command=lambda i=s["ip"]: self._sv_banner_pick(i)).pack(side="right", padx=6)
-            ctk.CTkButton(row, text="Beitreten", width=100, fg_color=GOLD, text_color="#1A1204",
+            AnimButton(row, text="Beitreten", width=100, fg_color=GOLD, text_color="#1A1204",
                           hover_color="#FFD27A", command=lambda i=s["ip"]: self._sv_join(i)).pack(side="right", padx=6)
 
     def _sv_ping(self, label, ip):
@@ -528,15 +603,15 @@ class App(ctk.CTk):
                                             button_color=HOVER, corner_radius=10)
         self.pf_kit_new.set("Leeres Profil")
         self.pf_kit_new.pack(side="left", padx=(0, 8))
-        ctk.CTkButton(bar, text="+ Neues Profil", width=130, corner_radius=10, fg_color=AQUA, text_color="#FFFFFF",
+        AnimButton(bar, text="+ Neues Profil", width=130, corner_radius=10, fg_color=AQUA, text_color="#FFFFFF",
                       hover_color=HOVER, command=lambda: self._pf_create(False)).pack(side="left", padx=(0, 8))
-        ctk.CTkButton(bar, text="Kopie des aktiven", width=140, corner_radius=10, fg_color=PANEL_HI,
+        AnimButton(bar, text="Kopie des aktiven", width=140, corner_radius=10, fg_color=PANEL_HI,
                       hover_color=HOVER, command=lambda: self._pf_create(True)).pack(side="left")
         self.pf_search = ctk.CTkEntry(bar, width=190, placeholder_text="Profile durchsuchen ...", fg_color=BG,
                                       border_color=PANEL_HI)
         self.pf_search.pack(side="right", padx=14)
         self.pf_search.bind("<KeyRelease>", lambda e: self._refresh_profile_widgets())
-        self.pf_list = ctk.CTkScrollableFrame(body, fg_color="transparent", height=196, orientation="horizontal")
+        self.pf_list = ctk.CTkScrollableFrame(body, fg_color="transparent", height=268, orientation="horizontal")
         self.pf_list.pack(fill="x", pady=(0, 10))
 
         right = ctk.CTkScrollableFrame(body, fg_color=PANEL, corner_radius=14, border_width=1,
@@ -548,7 +623,7 @@ class App(ctk.CTk):
         nm.pack(fill="x", padx=20)
         self.pf_name = ctk.CTkEntry(nm, width=240, fg_color=BG, border_color=PANEL_HI)
         self.pf_name.pack(side="left", padx=(0, 8))
-        ctk.CTkButton(nm, text="Umbenennen", width=110, fg_color=PANEL_HI, hover_color=HOVER,
+        AnimButton(nm, text="Umbenennen", width=110, fg_color=PANEL_HI, hover_color=HOVER,
                       command=self._pf_rename).pack(side="left")
         ctk.CTkLabel(right, text="Arbeitsspeicher", text_color=CREAM, font=("Segoe UI", 14, "bold")).pack(
             anchor="w", padx=20, pady=(16, 0))
@@ -577,7 +652,7 @@ class App(ctk.CTk):
         self.pf_kit_menu = ctk.CTkOptionMenu(krow, values=[v["name"] for v in kits.KITS.values()], width=200,
                                              fg_color=PANEL_HI, button_color=HOVER)
         self.pf_kit_menu.pack(side="left", padx=(0, 8))
-        ctk.CTkButton(krow, text="Kit anwenden", width=120, fg_color=AQUA, text_color=BG, hover_color=CREAM,
+        AnimButton(krow, text="Kit anwenden", width=120, fg_color=AQUA, text_color=BG, hover_color=CREAM,
                       command=self._pf_apply_kit).pack(side="left")
         self.pf_kit_info.pack(fill="x", padx=20, pady=(2, 8))
         ctk.CTkLabel(right, text="Anzeigen im Spiel (HUD)", text_color=CREAM, font=("Segoe UI", 14, "bold")).pack(
@@ -607,26 +682,26 @@ class App(ctk.CTk):
             self.hk_entries[key] = e
         hrow = ctk.CTkFrame(right, fg_color="transparent")
         hrow.pack(fill="x", padx=20, pady=(4, 6))
-        ctk.CTkButton(hrow, text="Tasten speichern", width=140, fg_color=AQUA, text_color=BG, hover_color=CREAM,
+        AnimButton(hrow, text="Tasten speichern", width=140, fg_color=AQUA, text_color=BG, hover_color=CREAM,
                       command=self._pf_save_hotkeys).pack(side="left", padx=(0, 8))
-        ctk.CTkButton(hrow, text="Aus dem Spiel uebernehmen", width=190, fg_color=PANEL_HI, hover_color=HOVER,
+        AnimButton(hrow, text="Aus dem Spiel uebernehmen", width=190, fg_color=PANEL_HI, hover_color=HOVER,
                       command=self._pf_read_hotkeys).pack(side="left", padx=(0, 8))
-        ctk.CTkButton(hrow, text="Standard", width=90, fg_color=PANEL_HI, hover_color=HOVER,
+        AnimButton(hrow, text="Standard", width=90, fg_color=PANEL_HI, hover_color=HOVER,
                       command=self._pf_default_hotkeys).pack(side="left")
         row2 = ctk.CTkFrame(right, fg_color="transparent")
         row2.pack(fill="x", padx=20, pady=(4, 4))
-        ctk.CTkButton(row2, text="Ordner oeffnen", width=140, fg_color=PANEL_HI, hover_color=HOVER,
+        AnimButton(row2, text="Ordner oeffnen", width=140, fg_color=PANEL_HI, hover_color=HOVER,
                       command=self._open_folder).pack(side="left", padx=(0, 8))
-        ctk.CTkButton(row2, text="Profil loeschen", width=140, fg_color=PANEL_HI, hover_color=CORAL,
+        AnimButton(row2, text="Profil loeschen", width=140, fg_color=PANEL_HI, hover_color=CORAL,
                       command=self._pf_delete).pack(side="left")
         row3 = ctk.CTkFrame(right, fg_color="transparent")
         row3.pack(fill="x", padx=20, pady=(4, 4))
-        ctk.CTkButton(row3, text="Profil-Code kopieren (teilen)", width=210, fg_color=PANEL_HI, hover_color=HOVER,
+        AnimButton(row3, text="Profil-Code kopieren (teilen)", width=210, fg_color=PANEL_HI, hover_color=HOVER,
                       command=self._pf_export).pack(side="left", padx=(0, 8))
         self.pf_code = ctk.CTkEntry(row3, width=170, placeholder_text="Code einfuegen (LI1:...)", fg_color=BG,
                                     border_color=PANEL_HI)
         self.pf_code.pack(side="left", padx=(0, 6))
-        ctk.CTkButton(row3, text="Importieren", width=100, fg_color=AQUA, text_color=BG, hover_color=CREAM,
+        AnimButton(row3, text="Importieren", width=100, fg_color=AQUA, text_color=BG, hover_color=CREAM,
                       command=self._pf_import).pack(side="left")
         self.pf_msg = ctk.CTkLabel(right, text="", text_color=MUTED, wraplength=460, justify="left", anchor="w")
         self.pf_msg.pack(fill="x", padx=20, pady=(8, 14))
@@ -671,40 +746,47 @@ class App(ctk.CTk):
             active = x["id"] == pr["id"]
             kit = kits.KITS.get(x.get("kit", ""))
             color = x.get("color") or HOVER
-            card = ctk.CTkFrame(self.pf_list, width=214, height=186, fg_color=PANEL, corner_radius=16,
-                                border_width=2, border_color=color if active else PANEL_HI)
-            card.pack(side="left", padx=6, pady=4)
+            base_border = color if active else PANEL_HI
+            card = ctk.CTkFrame(self.pf_list, width=252, height=252, fg_color=PANEL, corner_radius=18,
+                                border_width=2, border_color=base_border)
+            card.pack(side="left", padx=7, pady=6)
             card.pack_propagate(False)
-            banner = ctk.CTkFrame(card, height=78, corner_radius=12, fg_color=color)
+            banner = ctk.CTkFrame(card, height=118, corner_radius=14, fg_color=color)
             banner.pack(fill="x", padx=6, pady=(6, 0))
             banner.pack_propagate(False)
             try:
-                art = scene.profile_art(404, 148, color if str(color).startswith("#") else "#2DE2E6",
+                art = scene.profile_art(480, 224, color if str(color).startswith("#") else "#2DE2E6",
                                         sum(map(ord, x["id"])))
-                ci = ctk.CTkImage(light_image=art, dark_image=art, size=(202, 74))
-                ctk.CTkLabel(banner, text="", image=ci, corner_radius=12).place(relx=0, rely=0, relwidth=1, relheight=1)
+                ci = ctk.CTkImage(light_image=art, dark_image=art, size=(240, 112))
+                ctk.CTkLabel(banner, text="", image=ci, corner_radius=14).place(relx=0, rely=0, relwidth=1, relheight=1)
             except Exception:  # noqa: BLE001
                 pass
-            ctk.CTkLabel(banner, text=x.get("icon") or "\u25cf", font=("Segoe UI", 28, "bold"),
+            ctk.CTkLabel(banner, text=x.get("icon") or "\u25cf", font=("Segoe UI", 34, "bold"),
                          text_color="#FFFFFF", fg_color="transparent").place(relx=0.5, rely=0.5, anchor="center")
             if active:
-                ctk.CTkLabel(banner, text=" AKTIV ", font=("Segoe UI", 10, "bold"), text_color="#1A1204",
-                             fg_color=GOLD, corner_radius=6).place(relx=0.96, rely=0.08, anchor="ne")
+                ctk.CTkLabel(banner, text=" \u2605 AKTIV ", font=("Segoe UI", 10, "bold"), text_color="#1A1204",
+                             fg_color=GOLD, corner_radius=8).place(relx=0.96, rely=0.09, anchor="ne")
             ctk.CTkLabel(card, text=x["name"], anchor="w", text_color=GOLD if active else CREAM,
-                         font=("Segoe UI", 15, "bold")).pack(fill="x", padx=12, pady=(6, 0))
+                         font=("Segoe UI", 17, "bold")).pack(fill="x", padx=14, pady=(8, 0))
             n_mods = sum(1 for mod in be.CATALOG if x["mods"].get(mod.slug, mod.default)) \
                 + len(x.get("extra_mods", [])) + 2
-            ctk.CTkLabel(card, text=f"{kit['name'] if kit else 'Eigenes Profil'}  \u00b7  {x['ram_gb']} GB  \u00b7  "
-                                    f"{n_mods} Mods", anchor="w", text_color=MUTED,
-                         font=("Segoe UI", 11)).pack(fill="x", padx=12)
+            chips = ctk.CTkFrame(card, fg_color="transparent")
+            chips.pack(fill="x", padx=12, pady=(2, 0))
+            for txt in (kit["name"] if kit else "Eigenes Profil", f"{x['ram_gb']} GB", f"{n_mods} Mods"):
+                ctk.CTkLabel(chips, text=f" {txt} ", font=("Segoe UI", 10, "bold"), text_color=CREAM,
+                             fg_color=PANEL_HI, corner_radius=7).pack(side="left", padx=(2, 3))
             btns = ctk.CTkFrame(card, fg_color="transparent")
-            btns.pack(fill="x", padx=10, pady=(8, 0))
-            ctk.CTkButton(btns, text="Spielen", width=92, height=28, corner_radius=8, fg_color=GOLD,
-                          text_color="#1A1204", hover_color="#FFD27A",
-                          command=lambda i=x["id"]: self._pf_play(i)).pack(side="left")
-            ctk.CTkButton(btns, text="Bearbeiten" if not active else "\u2714 Aktiv", width=92, height=28,
-                          corner_radius=8, fg_color=PANEL_HI, hover_color=HOVER,
-                          command=lambda i=x["id"]: self._select_profile(i)).pack(side="right")
+            btns.pack(fill="x", padx=10, pady=(10, 0))
+            AnimButton(btns, text="\u25b6  SPIELEN", width=118, height=34, corner_radius=10, fg_color=GOLD,
+                       text_color="#1A1204", hover_color="#FFD27A", font=("Segoe UI", 13, "bold"),
+                       command=lambda i=x["id"]: self._pf_play(i)).pack(side="left")
+            AnimButton(btns, text="Bearbeiten" if not active else "\u2714 Aktiv", width=102, height=34,
+                       corner_radius=10, fg_color=PANEL_HI, hover_color=HOVER, font=("Segoe UI", 12),
+                       command=lambda i=x["id"]: self._select_profile(i)).pack(side="right")
+            # Hover: Rahmen leuchtet sanft in der Profilfarbe auf
+            glow = color if str(color).startswith("#") else AQUA
+            card.bind("<Enter>", lambda e, c=card, g=glow: fade_border(c, PANEL_HI, g, 5, 16), add="+")
+            card.bind("<Leave>", lambda e, c=card, b=base_border, g=glow: fade_border(c, g, b, 5, 16), add="+")
         self._fill_profile_details()
 
     def _fill_profile_details(self):
@@ -898,7 +980,7 @@ class App(ctk.CTk):
                 ctk.CTkLabel(row, text=m.get("title", m["slug"]), font=("Segoe UI", 14, "bold"),
                              text_color=CREAM).pack(side="left", padx=6)
                 ctk.CTkLabel(row, text=(m.get("desc") or "")[:70], text_color=MUTED).pack(side="left", padx=6)
-                ctk.CTkButton(row, text="Entfernen", width=100, fg_color=PANEL_HI, hover_color=CORAL,
+                AnimButton(row, text="Entfernen", width=100, fg_color=PANEL_HI, hover_color=CORAL,
                               command=lambda s=m["slug"]: self._remove_extra(s)).pack(side="right", padx=12)
         for cat in be.CATEGORIES:
             ctk.CTkLabel(sc, text=cat.upper(), text_color=AQUA, font=("Segoe UI", 12, "bold")).pack(
@@ -944,9 +1026,9 @@ class App(ctk.CTk):
         top.pack(fill="x", padx=28, pady=(10, 8))
         self.dc_status = ctk.CTkLabel(top, text="Discord: nicht geprueft", text_color=MUTED)
         self.dc_status.pack(side="left", padx=14, pady=12)
-        ctk.CTkButton(top, text="Discord-Server beitreten", width=190, fg_color=PANEL_HI,
+        AnimButton(top, text="Discord-Server beitreten", width=190, fg_color=PANEL_HI,
                       hover_color=HOVER, command=self._open_invite).pack(side="right", padx=(6, 12))
-        ctk.CTkButton(top, text="Verbindung testen", width=150, fg_color=PANEL_HI, hover_color=HOVER,
+        AnimButton(top, text="Verbindung testen", width=150, fg_color=PANEL_HI, hover_color=HOVER,
                       command=self._test_discord).pack(side="right", padx=6)
         addc = ctk.CTkFrame(p, fg_color=PANEL, corner_radius=14, border_width=1, border_color=PANEL_HI)
         addc.pack(fill="x", padx=28, pady=(4, 6))
@@ -962,7 +1044,7 @@ class App(ctk.CTk):
                                     border_color=PANEL_HI)
         for w in (self.fr_mc, self.fr_dc, self.fr_note):
             w.pack(side="left", padx=(0, 8))
-        ctk.CTkButton(add, text="Hinzufuegen", width=110, fg_color=AQUA, hover_color="#7FF0F2",
+        AnimButton(add, text="Hinzufuegen", width=110, fg_color=AQUA, hover_color="#7FF0F2",
                       text_color="#04202A", command=self._add_friend).pack(side="left")
         self.fr_msg = ctk.CTkLabel(p, text="", text_color=MUTED, anchor="w")
         self.fr_msg.pack(fill="x", padx=30)
@@ -980,7 +1062,7 @@ class App(ctk.CTk):
             ctk.CTkLabel(row, text="\u2714 " + team["name"], font=("Segoe UI", 14, "bold"), text_color=GOLD,
                          anchor="w").pack(side="left", padx=14, pady=10)
             ctk.CTkLabel(row, text="Hilfe, Fragen, Ideen", text_color=MUTED).pack(side="left", padx=6)
-            ctk.CTkButton(row, text="In Discord oeffnen", width=140, fg_color="#5865F2", hover_color="#7983F5",
+            AnimButton(row, text="In Discord oeffnen", width=140, fg_color="#5865F2", hover_color="#7983F5",
                           command=lambda i=team["discord_id"]: self._open_dc(i)).pack(side="right", padx=10)
         if not self.cfg.friends:
             ctk.CTkLabel(self.fr_list, text="Noch keine Freunde. Trage oben Minecraft-Name und Discord-ID ein.\n"
@@ -1003,14 +1085,14 @@ class App(ctk.CTk):
             ctk.CTkLabel(col, text=f.get("note") or ("Discord verknuepft" if f.get("discord_id")
                                                     else "Keine Discord-ID - Chat/Anruf nicht moeglich"),
                          text_color=MUTED, anchor="w", font=("Segoe UI", 11)).pack(fill="x")
-            ctk.CTkButton(row, text="\u2715", width=34, fg_color=PANEL_HI, hover_color=CORAL,
+            AnimButton(row, text="\u2715", width=34, fg_color=PANEL_HI, hover_color=CORAL,
                           command=lambda n=f["mc"]: self._del_friend(n)).pack(side="right", padx=(4, 12))
-            ctk.CTkButton(row, text="Name", width=60, fg_color=PANEL_HI, hover_color=HOVER,
+            AnimButton(row, text="Name", width=60, fg_color=PANEL_HI, hover_color=HOVER,
                           command=lambda n=f["mc"]: self._copy(n)).pack(side="right", padx=4)
             if f.get("discord_id"):
-                ctk.CTkButton(row, text="Anrufen", width=90, fg_color="#3BA55D", hover_color="#57C77A",
+                AnimButton(row, text="Anrufen", width=90, fg_color="#3BA55D", hover_color="#57C77A",
                               command=lambda i=f["discord_id"]: self._call_friend(i)).pack(side="right", padx=4)
-                ctk.CTkButton(row, text="Chat", width=80, fg_color="#5865F2", hover_color="#7983F5",
+                AnimButton(row, text="Chat", width=80, fg_color="#5865F2", hover_color="#7983F5",
                               command=lambda i=f["discord_id"]: self._open_dc(i)).pack(side="right", padx=4)
 
     def _friend_head(self, label, name):
@@ -1113,7 +1195,7 @@ class App(ctk.CTk):
         self.sk_name.pack(side="left", fill="x", expand=True, padx=(0, 8))
         if self.cfg.account.get("name"):
             self.sk_name.insert(0, self.cfg.account["name"])
-        ctk.CTkButton(nrow, text="Skin laden", width=96, fg_color=AQUA, text_color="#FFFFFF", hover_color=HOVER,
+        AnimButton(nrow, text="Skin laden", width=96, fg_color=AQUA, text_color="#FFFFFF", hover_color=HOVER,
                       command=self._sk_load_name).pack(side="left")
         self.cos_msg = ctk.CTkLabel(left, text="", text_color=MUTED, wraplength=300, justify="left", anchor="w")
         self.cos_msg.pack(fill="x", padx=18)
@@ -1153,7 +1235,7 @@ class App(ctk.CTk):
         self.cos_filter = ctk.CTkOptionMenu(top, values=list(self.cos_slots), width=170, fg_color=PANEL_HI,
                                             button_color=HOVER, command=lambda v: self._render_cos())
         self.cos_filter.pack(side="left")
-        ctk.CTkButton(top, text="Alles ablegen", width=120, fg_color=PANEL_HI, hover_color=CORAL,
+        AnimButton(top, text="Alles ablegen", width=120, fg_color=PANEL_HI, hover_color=CORAL,
                       command=self._cos_clear).pack(side="right")
         self.cos_info = ctk.CTkLabel(top, text="", text_color=MUTED)
         self.cos_info.pack(side="left", padx=14)
@@ -1164,6 +1246,7 @@ class App(ctk.CTk):
         self.sk_sel = None
         self.av_emote = "wave"
         self.av_t0 = time.time()
+        self._fig = {}
         self.av_equipped = [i for i in self.cfg.profile.get("cosmetics", []) if i in cosmetics3d.MODELS
                             or any(c["id"] == i for c in cosmetics3d.CATALOG)]
         buf = io.BytesIO()
@@ -1198,7 +1281,7 @@ class App(ctk.CTk):
                 anchor="w", padx=14)
             ctk.CTkLabel(card, text=it["desc"], font=("Segoe UI", 11), text_color=MUTED, wraplength=150,
                          justify="left", anchor="w").pack(anchor="w", padx=14, pady=(2, 8))
-            ctk.CTkButton(card, text="Stopp" if on else "Abspielen", height=28, corner_radius=8,
+            AnimButton(card, text="Stopp" if on else "Abspielen", height=28, corner_radius=8,
                           fg_color=CORAL if on else AQUA, text_color="#FFFFFF", hover_color=HOVER,
                           command=lambda e=it["id"]: self._av_play(e)).pack(fill="x", padx=14, pady=(0, 14))
 
@@ -1246,7 +1329,7 @@ class App(ctk.CTk):
             kind = "Effekt (nur im Spiel)" if it["type"] == "effect" else avatar.SLOT_LABEL.get(it["slot"], "")
             ctk.CTkLabel(card, text=kind, font=("Segoe UI", 10), text_color=MUTED, anchor="w").pack(
                 anchor="w", padx=12)
-            ctk.CTkButton(card, text="Ablegen" if on else "Anziehen", height=26, corner_radius=8,
+            AnimButton(card, text="Ablegen" if on else "Anziehen", height=26, corner_radius=8,
                           fg_color=CORAL if on else AQUA, text_color="#FFFFFF", hover_color=HOVER,
                           command=lambda x=it["id"]: self._cos_toggle(x)).pack(fill="x", padx=12, pady=(6, 12))
         n = len(self.av_equipped)
@@ -1294,12 +1377,29 @@ class App(ctk.CTk):
         t = time.time() - self.av_t0
         yaw = yaw_base + (16 * math.sin(t * 0.8) if sway and self.sk_spin.get() and not self.sk_dragging else 0.0)
         shown = [i for i in equipped if i in cosmetics3d.MODELS]
-        img = avatar.render_avatar(self.sk_img, yaw, self.sk_pitch, slim=bool(self.sk_slim.get()), size=size, bg=bg,
-                                   overlay=bool(self.sk_layer.get()), emote=emote, t=t, equipped=shown)
-        photo = ImageTk.PhotoImage(img)
-        canvas.delete("all")
-        canvas.create_image(size[0] // 2, size[1] // 2, image=photo)
-        return photo
+        skin, pitch, slim, layer = self.sk_img, self.sk_pitch, bool(self.sk_slim.get()), bool(self.sk_layer.get())
+
+        def job():
+            return avatar.render_avatar(skin, yaw, pitch, slim=slim, size=size, bg=bg, overlay=layer,
+                                        emote=emote, t=t, equipped=shown).convert("RGB")
+
+        st = self._fig.setdefault(str(canvas), {"photo": None, "item": None, "rend": Renderer(30.0)})
+        if st["photo"] is None:
+            img = job()          # erstes Bild sofort (ValueError bei kaputtem Skin wird oben gemeldet)
+        else:
+            st["rend"].submit(job)
+            img = st["rend"].take()
+        if img is not None:
+            if st["photo"] is not None and hasattr(st["photo"], "paste") and st.get("size") == img.size:
+                st["photo"].paste(img)
+            else:
+                st["photo"] = ImageTk.PhotoImage(img)
+                st["size"] = img.size
+                if st["item"] is None:
+                    st["item"] = canvas.create_image(size[0] // 2, size[1] // 2, image=st["photo"])
+                else:
+                    canvas.itemconfigure(st["item"], image=st["photo"])
+        return st["photo"]
 
     def _sk_draw(self):
         try:
@@ -1335,7 +1435,7 @@ class App(ctk.CTk):
                     self._av_autoload()
                 self._sk_draw()
         finally:
-            self.after(80, self._spin)
+            self.after(40, self._spin)
 
     def _av_autoload(self):
         """Beim ersten Oeffnen den Skin des angemeldeten Spielers holen (ohne Klick)."""
@@ -1353,9 +1453,9 @@ class App(ctk.CTk):
         top = ctk.CTkFrame(p, fg_color="transparent")
         top.grid(row=0, column=0, columnspan=2, sticky="ew", padx=28, pady=(22, 6))
         self._title(top, "Skins", inline=True)
-        ctk.CTkButton(top, text="PNG hinzufuegen", width=140, fg_color=AQUA, text_color="#FFFFFF", hover_color=HOVER,
+        AnimButton(top, text="PNG hinzufuegen", width=140, fg_color=AQUA, text_color="#FFFFFF", hover_color=HOVER,
                       command=self._sk_add_file).pack(side="right")
-        ctk.CTkButton(top, text="Meinen Skin laden", width=150, fg_color=PANEL_HI, hover_color=HOVER,
+        AnimButton(top, text="Meinen Skin laden", width=150, fg_color=PANEL_HI, hover_color=HOVER,
                       command=self._sk_load_mine).pack(side="right", padx=8)
         self.sk_search = ctk.CTkEntry(top, width=200, placeholder_text="Skins durchsuchen ...", fg_color=PANEL,
                                       border_color=PANEL_HI)
@@ -1373,15 +1473,15 @@ class App(ctk.CTk):
         self.sk2_canvas.bind("<ButtonRelease-1>", lambda e: setattr(self, "sk_dragging", False))
         self.sk2_name = ctk.CTkLabel(side, text="", font=("Segoe UI", 15, "bold"), text_color=CREAM)
         self.sk2_name.pack()
-        self.sk_apply = ctk.CTkButton(side, text="ANWENDEN", height=42, corner_radius=12, fg_color=AQUA,
+        self.sk_apply = AnimButton(side, text="ANWENDEN", height=42, corner_radius=12, fg_color=AQUA,
                                       text_color="#FFFFFF", hover_color=HOVER, font=("Segoe UI", 14, "bold"),
                                       command=self._sk_apply)
         self.sk_apply.pack(fill="x", padx=16, pady=(10, 4))
         row = ctk.CTkFrame(side, fg_color="transparent")
         row.pack(fill="x", padx=16)
-        ctk.CTkButton(row, text="Anprobieren", width=130, fg_color=PANEL_HI, hover_color=HOVER,
+        AnimButton(row, text="Anprobieren", width=130, fg_color=PANEL_HI, hover_color=HOVER,
                       command=lambda: self.show("cosmetics")).pack(side="left", padx=(0, 6))
-        ctk.CTkButton(row, text="Loeschen", width=100, fg_color=PANEL_HI, hover_color=CORAL,
+        AnimButton(row, text="Loeschen", width=100, fg_color=PANEL_HI, hover_color=CORAL,
                       command=self._sk_delete_selected).pack(side="left")
         self.sk_msg = ctk.CTkLabel(side, text="", text_color=MUTED, wraplength=290, justify="left", anchor="w")
         self.sk_msg.pack(fill="x", padx=16, pady=(8, 0))
@@ -1421,7 +1521,7 @@ class App(ctk.CTk):
         self.sk_new_name = ctk.CTkEntry(add, width=130, placeholder_text="Spielername", fg_color=BG,
                                         border_color=PANEL_HI)
         self.sk_new_name.pack(padx=10)
-        ctk.CTkButton(add, text="Holen", width=130, height=26, fg_color=AQUA, text_color="#FFFFFF",
+        AnimButton(add, text="Holen", width=130, height=26, fg_color=AQUA, text_color="#FFFFFF",
                       hover_color=HOVER, command=self._sk_fetch_new).pack(padx=10, pady=(4, 14))
         for i, s in enumerate(entries, start=1):
             sel = self.sk_sel is not None and self.sk_sel["file"] == s["file"]
@@ -1582,7 +1682,7 @@ class App(ctk.CTk):
             r.pack(fill="x", padx=6, pady=4)
             ctk.CTkLabel(r, text=c["alias"], font=("Segoe UI", 14, "bold"), text_color=CREAM).pack(side="left",
                                                                                                     padx=14, pady=12)
-            ctk.CTkButton(r, text="Aktiv" if c["active"] else "Anziehen", width=100, height=28,
+            AnimButton(r, text="Aktiv" if c["active"] else "Anziehen", width=100, height=28,
                           fg_color=PANEL_HI if c["active"] else AQUA, text_color="#FFFFFF", hover_color=HOVER,
                           command=lambda i=c["id"], t=token: self._cp_set_official(i, t)).pack(side="right", padx=12)
 
@@ -1704,16 +1804,16 @@ class App(ctk.CTk):
             row=1, column=1, padx=40, pady=(0, 10), sticky="w")
         btns = ctk.CTkFrame(card, fg_color="transparent")
         btns.pack(fill="x", padx=18, pady=(0, 16))
-        ctk.CTkButton(btns, text="Adresse kopieren", width=160, fg_color=GOLD, text_color=BG,
+        AnimButton(btns, text="Adresse kopieren", width=160, fg_color=GOLD, text_color=BG,
                       hover_color=CREAM, command=self._bd_copy).pack(side="left")
-        ctk.CTkButton(btns, text="Status pruefen", width=140, fg_color=PANEL_HI, hover_color=HOVER,
+        AnimButton(btns, text="Status pruefen", width=140, fg_color=PANEL_HI, hover_color=HOVER,
                       command=self._bd_check).pack(side="left", padx=8)
         sb = ctk.CTkFrame(p, fg_color="transparent")
         sb.pack(fill="x", padx=28, pady=(4, 2))
-        ctk.CTkButton(sb, text="Bedrock starten (mit Add-on)", width=220, height=38, fg_color=AQUA, text_color=BG,
+        AnimButton(sb, text="Bedrock starten (mit Add-on)", width=220, height=38, fg_color=AQUA, text_color=BG,
                       hover_color=CREAM, font=("Segoe UI", 14, "bold"),
                       command=lambda: self._bd_start(False)).pack(side="left", padx=(0, 8))
-        ctk.CTkButton(sb, text="Direkt auf Legenden Insel", width=200, height=38, fg_color=PANEL_HI,
+        AnimButton(sb, text="Direkt auf Legenden Insel", width=200, height=38, fg_color=PANEL_HI,
                       hover_color=HOVER, command=lambda: self._bd_start(True)).pack(side="left")
         self.bd_msg = ctk.CTkLabel(p, text="Installiert das Add-on, schaltet es in deinen Welten ein und startet "
                                            "Minecraft Bedrock (Windows). Das Add-on wirkt in eigenen Welten; auf "
@@ -1833,7 +1933,7 @@ class App(ctk.CTk):
         sw.pack(anchor="w", pady=(4, 6))
         for i, col in enumerate(("#00B8E6", "#4F8DFF", "#9B5CFF", "#8B5CF6", "#EC4899", "#10B981", "#059669",
                                  "#14B8A6", "#F97316", "#F59E0B", "#EF4444", "#F43F5E", "#6366F1", "#64748B")):
-            ctk.CTkButton(sw, text="", width=30, height=30, corner_radius=8, fg_color=col, hover_color=col,
+            AnimButton(sw, text="", width=30, height=30, corner_radius=8, fg_color=col, hover_color=col,
                           command=lambda c=col: self._quick_accent(c)).grid(row=i // 7, column=i % 7, padx=3,
                                                                            pady=3)
         self._label(s, "Eigene Farben (optional)")
@@ -1843,21 +1943,21 @@ class App(ctk.CTk):
                                          border_color=PANEL_HI)
         self.accent_entry.insert(0, self.cfg.accent)
         self.accent_entry.pack(side="left", padx=(0, 6))
-        ctk.CTkButton(crow, text="Hauptfarbe waehlen", width=150, fg_color=PANEL_HI, hover_color=HOVER,
+        AnimButton(crow, text="Hauptfarbe waehlen", width=150, fg_color=PANEL_HI, hover_color=HOVER,
                       command=lambda: self._pick_color(self.accent_entry)).pack(side="left", padx=(0, 18))
         self.accent2_entry = ctk.CTkEntry(crow, width=110, placeholder_text="#F2B84B", fg_color=BG,
                                           border_color=PANEL_HI)
         self.accent2_entry.insert(0, self.cfg.accent2)
         self.accent2_entry.pack(side="left", padx=(0, 6))
-        ctk.CTkButton(crow, text="Zweitfarbe waehlen", width=150, fg_color=PANEL_HI, hover_color=HOVER,
+        AnimButton(crow, text="Zweitfarbe waehlen", width=150, fg_color=PANEL_HI, hover_color=HOVER,
                       command=lambda: self._pick_color(self.accent2_entry)).pack(side="left")
         brow = ctk.CTkFrame(s, fg_color="transparent")
         brow.pack(anchor="w", pady=(8, 0))
-        ctk.CTkButton(brow, text="Farben speichern", width=150, fg_color=AQUA, text_color=BG, hover_color=CREAM,
+        AnimButton(brow, text="Farben speichern", width=150, fg_color=AQUA, text_color=BG, hover_color=CREAM,
                       command=self._save_colors).pack(side="left", padx=(0, 8))
-        ctk.CTkButton(brow, text="Farben zuruecksetzen", width=160, fg_color=PANEL_HI, hover_color=HOVER,
+        AnimButton(brow, text="Farben zuruecksetzen", width=160, fg_color=PANEL_HI, hover_color=HOVER,
                       command=self._reset_colors).pack(side="left", padx=(0, 8))
-        ctk.CTkButton(brow, text="Launcher neu starten", width=170, fg_color=GOLD, text_color=BG,
+        AnimButton(brow, text="Launcher neu starten", width=170, fg_color=GOLD, text_color=BG,
                       hover_color=CREAM, command=self._restart).pack(side="left")
         self.var_anim = ctk.BooleanVar(value=self.cfg.animations)
         ctk.CTkSwitch(s, text="Animationen im Launcher (aus = spart Prozessorleistung)", variable=self.var_anim,
@@ -1880,7 +1980,7 @@ class App(ctk.CTk):
                                        placeholder_text="z. B. -XX:+UseZGC")
         self.java_entry.insert(0, self.cfg.java_args)
         self.java_entry.pack(anchor="w", pady=(4, 6))
-        ctk.CTkButton(s, text="Speichern", width=140, fg_color=PANEL_HI, hover_color=HOVER,
+        AnimButton(s, text="Speichern", width=140, fg_color=PANEL_HI, hover_color=HOVER,
                       command=self._save_cid).pack(anchor="w", pady=(2, 0))
 
         # ---- Discord
@@ -1903,7 +2003,7 @@ class App(ctk.CTk):
         self.dc_id = ctk.CTkEntry(s, width=460, fg_color=BG, border_color=PANEL_HI)
         self.dc_id.insert(0, self.cfg.discord_app_id)
         self.dc_id.pack(anchor="w", pady=(4, 6))
-        ctk.CTkButton(s, text="Speichern", width=140, fg_color=PANEL_HI, hover_color=HOVER,
+        AnimButton(s, text="Speichern", width=140, fg_color=PANEL_HI, hover_color=HOVER,
                       command=self._save_cid).pack(anchor="w", pady=(2, 0))
 
         # ---- Analyse & Feedback
@@ -1911,20 +2011,20 @@ class App(ctk.CTk):
                                                    "den du Claude schicken kannst. Persoenliche Daten werden entfernt.")
         ar = ctk.CTkFrame(s, fg_color="transparent")
         ar.pack(anchor="w")
-        ctk.CTkButton(ar, text="Client analysieren", width=180, fg_color=AQUA, text_color=BG, hover_color=CREAM,
+        AnimButton(ar, text="Client analysieren", width=180, fg_color=AQUA, text_color=BG, hover_color=CREAM,
                       command=self._analyze).pack(side="left", padx=(0, 8))
-        ctk.CTkButton(ar, text="Feedback geben", width=170, fg_color=GOLD, text_color=BG, hover_color=CREAM,
+        AnimButton(ar, text="Feedback geben", width=170, fg_color=GOLD, text_color=BG, hover_color=CREAM,
                       command=self._feedback).pack(side="left")
 
         # ---- Hilfe
         s = self._section(p, "Hilfe & Dateien")
         hr = ctk.CTkFrame(s, fg_color="transparent")
         hr.pack(anchor="w")
-        ctk.CTkButton(hr, text="Spielordner oeffnen", width=170, fg_color=PANEL_HI, hover_color=HOVER,
+        AnimButton(hr, text="Spielordner oeffnen", width=170, fg_color=PANEL_HI, hover_color=HOVER,
                       command=self._open_folder).pack(side="left", padx=(0, 8))
-        ctk.CTkButton(hr, text="Protokoll oeffnen", width=170, fg_color=PANEL_HI, hover_color=HOVER,
+        AnimButton(hr, text="Protokoll oeffnen", width=170, fg_color=PANEL_HI, hover_color=HOVER,
                       command=self._open_log).pack(side="left", padx=(0, 8))
-        ctk.CTkButton(hr, text="Fehler melden (mit Protokoll)", width=220, fg_color=AQUA, text_color=BG,
+        AnimButton(hr, text="Fehler melden (mit Protokoll)", width=220, fg_color=AQUA, text_color=BG,
                       hover_color=CREAM,
                       command=lambda: self._report_error("Fehler gemeldet (Spiel/Launcher)",
                                                          "Vom Nutzer manuell gemeldet")).pack(side="left")
@@ -1954,13 +2054,13 @@ class App(ctk.CTk):
                 msg.configure(text="Kopiert - jetzt im Chat einfuegen.")
             except Exception:  # noqa: BLE001
                 msg.configure(text="Kopieren nicht moeglich - Text bitte markieren und Strg+C.", text_color=CORAL)
-        ctk.CTkButton(row, text="In Zwischenablage kopieren", width=210, fg_color=AQUA, text_color=BG,
+        AnimButton(row, text="In Zwischenablage kopieren", width=210, fg_color=AQUA, text_color=BG,
                       hover_color=CREAM, command=copy).pack(side="left")
         if extra:
-            ctk.CTkButton(row, text=extra[0], width=190, fg_color=PANEL_HI, hover_color=HOVER,
+            AnimButton(row, text=extra[0], width=190, fg_color=PANEL_HI, hover_color=HOVER,
                           command=lambda: extra[1](box.get("1.0", "end").strip())).pack(side="left", padx=8)
         msg.pack(side="left", padx=8)
-        ctk.CTkButton(row, text="Schliessen", width=100, fg_color=PANEL_HI, hover_color=HOVER,
+        AnimButton(row, text="Schliessen", width=100, fg_color=PANEL_HI, hover_color=HOVER,
                       command=win.destroy).pack(side="right")
         return win
 
@@ -2021,11 +2121,11 @@ class App(ctk.CTk):
 
         row = ctk.CTkFrame(win, fg_color="transparent")
         row.pack(fill="x", padx=20, pady=12)
-        ctk.CTkButton(row, text="Kopieren (fuer Claude)", width=190, fg_color=AQUA, text_color=BG,
+        AnimButton(row, text="Kopieren (fuer Claude)", width=190, fg_color=AQUA, text_color=BG,
                       hover_color=CREAM, command=copy).pack(side="left")
-        ctk.CTkButton(row, text="Als GitHub-Meldung", width=170, fg_color=PANEL_HI, hover_color=HOVER,
+        AnimButton(row, text="Als GitHub-Meldung", width=170, fg_color=PANEL_HI, hover_color=HOVER,
                       command=issue).pack(side="left", padx=8)
-        ctk.CTkButton(row, text="Schliessen", width=90, fg_color=PANEL_HI, hover_color=HOVER,
+        AnimButton(row, text="Schliessen", width=90, fg_color=PANEL_HI, hover_color=HOVER,
                       command=win.destroy).pack(side="right")
         msg.pack(anchor="w", padx=20)
 
@@ -2077,8 +2177,11 @@ class App(ctk.CTk):
 
     # ------------------------------------------------------------- Aktionen
     def show(self, key: str):
+        changed = key != getattr(self, "page", None)
         for k, f in self.pages.items():
             f.grid() if k == key else f.grid_remove()
+        if changed and self.cfg.animations and key in self.pages:
+            slide_in(self.pages[key])
         for k, b in self.nav.items():
             b.configure(fg_color=PANEL_HI if k == key else "transparent",
                         text_color=GOLD if k == key else CREAM)
@@ -2147,14 +2250,14 @@ class App(ctk.CTk):
                          wraplength=450).pack(fill="x", padx=14, pady=(2, 10))
         row = ctk.CTkFrame(win, fg_color="transparent")
         row.pack(fill="x", padx=22, pady=14)
-        ctk.CTkButton(row, text="Protokoll oeffnen", width=150, fg_color=PANEL_HI, hover_color=HOVER,
+        AnimButton(row, text="Protokoll oeffnen", width=150, fg_color=PANEL_HI, hover_color=HOVER,
                       command=lambda: be.open_path(str(be.log_path()))).pack(side="left")
         if summary.get("report"):
-            ctk.CTkButton(row, text="Absturzbericht", width=130, fg_color=PANEL_HI, hover_color=HOVER,
+            AnimButton(row, text="Absturzbericht", width=130, fg_color=PANEL_HI, hover_color=HOVER,
                           command=lambda: be.open_path(summary["report"])).pack(side="left", padx=8)
-        ctk.CTkButton(row, text="Schliessen", width=110, fg_color=GOLD, text_color=BG, hover_color=CREAM,
+        AnimButton(row, text="Schliessen", width=110, fg_color=GOLD, text_color=BG, hover_color=CREAM,
                       command=win.destroy).pack(side="right")
-        ctk.CTkButton(win, text="Fehler an den Entwickler melden", fg_color=AQUA, text_color=BG, hover_color=CREAM,
+        AnimButton(win, text="Fehler an den Entwickler melden", fg_color=AQUA, text_color=BG, hover_color=CREAM,
                       command=lambda: self._report_error(
                           "Spiel abgestuerzt (Code %s)" % code,
                           "\n".join(f["title"] for f in summary.get("findings", [])) or f"Code {code}")
@@ -2165,7 +2268,7 @@ class App(ctk.CTk):
             self.report_btn.destroy()
         except Exception:  # noqa: BLE001
             pass
-        self.report_btn = ctk.CTkButton(self, text="Fehler melden", width=130, height=28, fg_color=AQUA,
+        self.report_btn = AnimButton(self, text="Fehler melden", width=130, height=28, fg_color=AQUA,
                                         text_color=BG, hover_color=CREAM,
                                         command=lambda: self._report_error(kind, detail))
         self.report_btn.place(relx=0.5, rely=1.0, anchor="s", y=-70)
@@ -2192,9 +2295,9 @@ class App(ctk.CTk):
         self.update_bar = bar
         ctk.CTkLabel(bar, text=f"Update verfuegbar (Build {info['build']})", text_color=BG,
                      font=("Segoe UI", 13, "bold")).pack(side="left", padx=(14, 8), pady=8)
-        ctk.CTkButton(bar, text="Jetzt aktualisieren", width=140, height=28, fg_color=BG, text_color=GOLD,
+        AnimButton(bar, text="Jetzt aktualisieren", width=140, height=28, fg_color=BG, text_color=GOLD,
                       hover_color=PANEL_HI, command=lambda: self._do_update(info)).pack(side="left", padx=4)
-        ctk.CTkButton(bar, text="Spaeter", width=70, height=28, fg_color="transparent", text_color=BG,
+        AnimButton(bar, text="Spaeter", width=70, height=28, fg_color="transparent", text_color=BG,
                       hover_color=CREAM, command=bar.destroy).pack(side="left", padx=(0, 10))
 
     def _do_update(self, info: dict):
