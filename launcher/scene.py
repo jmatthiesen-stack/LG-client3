@@ -74,6 +74,9 @@ def _palm(d, x, base_y, height, lean, size, rnd):
     right = [(px + w0 * (1 - 0.5 * i / 8), py) for i, (px, py) in enumerate(pts)]
     d.polygon(left + right[::-1], fill=(104, 78, 52))
     tx, ty = pts[-1]
+    for dx_, dy_ in ((-0.05, 0.05), (0.05, 0.07), (0.0, 0.1)):
+        r_ = max(2.0, size * 0.045)
+        d.ellipse((tx + dx_ * size - r_, ty + dy_ * size - r_, tx + dx_ * size + r_, ty + dy_ * size + r_), fill=(92, 64, 38))
     for ang in (-170, -140, -105, -75, -40, -10, 20, 165):
         a = math.radians(ang)
         ln = size * (0.55 + 0.2 * rnd.random())
@@ -96,12 +99,29 @@ def background(w: int, h: int) -> Image.Image:
     d = ImageDraw.Draw(img)
     hor = int(h * 0.50)
     for y in range(hor + 1):
-        d.line([(0, y), (w, y)], fill=_lerp((58, 140, 224), (176, 222, 246), y / hor))
+        k = y / hor
+        col = _lerp((38, 112, 214), (150, 214, 246), k) if k < 0.7 else _lerp((150, 214, 246), (255, 226, 176), (k - 0.7) / 0.3)
+        d.line([(0, y), (w, y)], fill=col)
     for y in range(hor, h):
-        d.line([(0, y), (w, y)], fill=_lerp((70, 178, 214), (30, 120, 190), (y - hor) / (h - hor)))
+        d.line([(0, y), (w, y)], fill=_lerp((76, 190, 216), (24, 112, 186), (y - hor) / (h - hor)))
     rnd = random.Random(5)
-    for cx, cy, s in ((0.18, 0.12, 70), (0.45, 0.07, 55), (0.82, 0.14, 80), (0.62, 0.22, 50)):
-        _cloud(d, cx * w, cy * h, s * h / 700, (240, 247, 252))
+    # Sonne mit Schein und Strahlen
+    sun_x, sun_y, sr0 = w * 0.30, h * 0.17, h * 0.07
+    glow = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    gd = ImageDraw.Draw(glow)
+    for i in range(16, 0, -1):
+        r = sr0 * (1 + i * 0.55)
+        gd.ellipse((sun_x - r, sun_y - r, sun_x + r, sun_y + r), fill=(255, 238, 190, int(10 + (16 - i) * 1.2)))
+    for k in range(9):
+        a = math.radians(k * 40 + 10)
+        gd.polygon([(sun_x, sun_y), (sun_x + math.cos(a - 0.05) * w, sun_y + math.sin(a - 0.05) * w),
+                    (sun_x + math.cos(a + 0.05) * w, sun_y + math.sin(a + 0.05) * w)], fill=(255, 245, 210, 14))
+    gd.ellipse((sun_x - sr0, sun_y - sr0, sun_x + sr0, sun_y + sr0), fill=(255, 250, 225, 255))
+    img.paste(glow, (0, 0), glow)
+    d = ImageDraw.Draw(img)
+    for cx, cy, s_ in ((0.18, 0.12, 70), (0.45, 0.07, 55), (0.82, 0.14, 80), (0.62, 0.22, 50), (0.05, 0.28, 45), (0.93, 0.30, 40)):
+        _cloud(d, cx * w + 5, cy * h + 7, s_ * h / 700, (196, 214, 236))   # Schatten
+        _cloud(d, cx * w, cy * h, s_ * h / 700, (250, 252, 255))
     # ferne Insel am Horizont
     d.polygon([(0, hor), (w * 0.08, hor - h * 0.025), (w * 0.2, hor - h * 0.02), (w * 0.3, hor)], fill=(60, 120, 110))
     # Totenkopf-Berg (rechts, gross)
@@ -122,6 +142,11 @@ def background(w: int, h: int) -> Image.Image:
         v = 44 + rnd.randint(0, 26)
         rd.polygon([(x, y), (x + 16, y + 7), (x + 3, y + 26)], fill=(v, v, v + 10))
     img.paste(rock, (0, 0), mask)
+    lit = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    ImageDraw.Draw(lit).polygon([pts[0], pts[1], pts[2], pts[3], pts[4], pts[5], pts[6], (bx - bw * 0.02, by - h * 0.30),
+                                 (bx - bw * 0.2, by - h * 0.1), (bx - bw * 0.30, by)], fill=(255, 224, 170, 46))
+    lit.putalpha(Image.composite(lit.getchannel("A"), Image.new("L", (w, h), 0), mask))
+    img.paste(lit, (0, 0), lit)
     d = ImageDraw.Draw(img)
     sx, sy, sr = bx - bw * 0.08, by - h * 0.36, h * 0.085  # Totenkopf
     d.ellipse((sx - sr * 1.1, sy - sr, sx + sr * 1.1, sy + sr * 0.9), fill=(120, 120, 126))
@@ -151,10 +176,41 @@ def background(w: int, h: int) -> Image.Image:
     _palm(d, w * 0.08, h * 0.93, h * 0.72, 0.28, h * 0.30, rnd)
     _palm(d, w * 0.93, h * 0.90, h * 0.62, -0.25, h * 0.26, rnd)
     _palm(d, w * 0.60, h * 0.72, h * 0.30, 0.2, h * 0.14, rnd)
-    # Kiste
+    # Details am Strand: Muscheln, Seestern, Treibholz, Fussspuren
+    for k in range(7):
+        x, y = w * (0.12 + rnd.random() * 0.8), h * (0.80 + rnd.random() * 0.17)
+        d.ellipse((x, y, x + 9, y + 6), fill=(250, 214, 200), outline=(214, 170, 160))
+        d.arc((x + 1, y, x + 8, y + 5), 200, 340, fill=(214, 170, 160))
+    sx0, sy0 = w * 0.50, h * 0.90
+    for a in range(5):
+        ang = math.radians(a * 72 - 90)
+        d.polygon([(sx0, sy0), (sx0 + math.cos(ang - 0.35) * 8, sy0 + math.sin(ang - 0.35) * 8),
+                   (sx0 + math.cos(ang) * 17, sy0 + math.sin(ang) * 17),
+                   (sx0 + math.cos(ang + 0.35) * 8, sy0 + math.sin(ang + 0.35) * 8)], fill=(238, 120, 80))
+    d.rounded_rectangle((w * 0.80, h * 0.93, w * 0.80 + 84, h * 0.93 + 9), 4, fill=(150, 118, 84))
+    # Kiste mit Goldschimmer
     cx, cy = w * 0.70, h * 0.84
+    gl = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    gdr = ImageDraw.Draw(gl)
+    for i in range(10, 0, -1):
+        gdr.ellipse((cx + 27 - i * 8, cy + 10 - i * 5, cx + 27 + i * 8, cy + 10 + i * 5), fill=(255, 214, 90, 9))
+    img.paste(gl, (0, 0), gl)
+    d = ImageDraw.Draw(img)
     d.rectangle((cx, cy, cx + 54, cy + 36), fill=(120, 76, 40), outline=(60, 38, 20), width=3)
     d.rectangle((cx, cy + 10, cx + 54, cy + 16), fill=(222, 178, 60))
+    d.rectangle((cx + 23, cy + 8, cx + 31, cy + 20), fill=(250, 214, 90), outline=(120, 90, 30))
+    # Dunst am Berg
+    haze = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    hd = ImageDraw.Draw(haze)
+    for i in range(14):
+        hd.rectangle((0, hor - i * 3, w, hor - i * 3 + 3), fill=(255, 236, 200, 22 - i))
+    img.paste(haze, (0, 0), haze)
+    # Weicher Rand (Vignette) und warmer Farbton
+    vig = Image.new("L", (w, h), 0)
+    vd = ImageDraw.Draw(vig)
+    for i in range(24):
+        vd.rectangle((i, i, w - i, h - i), outline=int(70 * (1 - i / 24) ** 2))
+    img.paste(Image.new("RGB", (w, h), (10, 24, 44)), (0, 0), vig)
     _BG_CACHE.clear()
     _BG_CACHE[key] = img
     return img
@@ -168,6 +224,25 @@ def render_scene(w: int, h: int, t: float, skin, slim: bool = False) -> Image.Im
         y = hor + 8 + k * h * 0.035
         pts = [(x, y + math.sin(t * 1.6 + x * 0.02 + k) * 3) for x in range(0, w + 24, 24)]
         d.line(pts, fill=(200, 236, 248), width=2)
+    # Segelschiff am Horizont
+    sx = (t * 6) % (w + 200) - 100
+    sy = hor + 2 + math.sin(t * 1.2) * 2
+    d.polygon([(sx - 22, sy), (sx + 22, sy), (sx + 14, sy + 8), (sx - 14, sy + 8)], fill=(70, 46, 32))
+    d.line([(sx, sy), (sx, sy - 30)], fill=(60, 40, 28), width=2)
+    d.polygon([(sx + 2, sy - 28), (sx + 20, sy - 8), (sx + 2, sy - 8)], fill=(246, 240, 226))
+    d.polygon([(sx - 2, sy - 24), (sx - 16, sy - 8), (sx - 2, sy - 8)], fill=(226, 218, 200))
+    # Moewen
+    for i in range(3):
+        bx_ = (w * (0.15 + 0.28 * i) + t * (18 + 6 * i)) % (w + 60) - 30
+        by_ = h * (0.12 + 0.07 * i) + math.sin(t * 0.9 + i) * 8
+        fl = math.sin(t * 5 + i * 2) * 5
+        d.line([(bx_ - 12, by_ - fl), (bx_, by_), (bx_ + 12, by_ - fl)], fill=(250, 250, 250), width=2)
+    # Glitzern auf dem Wasser
+    for k in range(26):
+        gx = (k * 97 + 31) % w
+        gy = hor + 6 + (k * 53) % int(h * 0.14)
+        if math.sin(t * 3 + k * 1.7) > 0.55:
+            d.line([(gx - 5, gy), (gx + 5, gy)], fill=(255, 252, 235), width=2)
     # Schaumkante am Strand
     for x in range(0, int(w * 0.5), 18):
         yy = h * 0.74 - x * 0.05 + math.sin(t * 1.4 + x * 0.05) * 3
@@ -199,3 +274,38 @@ def render_scene(w: int, h: int, t: float, skin, slim: bool = False) -> Image.Im
 def skin3d_render(skin, yaw, slim, size, pose, extras):
     import skin3d
     return skin3d.render(skin, yaw, 4, slim=slim, size=size, pose=pose, extras=extras, span=(26.0, 44.0), mid=22.0)
+
+
+_ART_CACHE: dict = {}
+
+
+def profile_art(w: int, h: int, color: str, seed: int = 0) -> Image.Image:
+    """Kleines Inselbild fuer Profil-Karten in der Farbe des Profils."""
+    key = (w, h, color, seed)
+    if key in _ART_CACHE:
+        return _ART_CACHE[key]
+    c = tuple(int(color.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4))
+    rnd = random.Random(seed * 7 + sum(c))
+    img = Image.new("RGB", (w, h))
+    d = ImageDraw.Draw(img)
+    hor = int(h * 0.62)
+    top = _lerp(c, (10, 20, 44), 0.55)
+    low = _lerp(c, (255, 236, 200), 0.55)
+    for y in range(hor):
+        d.line([(0, y), (w, y)], fill=_lerp(top, low, y / hor))
+    for y in range(hor, h):
+        d.line([(0, y), (w, y)], fill=_lerp(_lerp(c, (20, 80, 130), 0.5), (14, 40, 90), (y - hor) / max(1, h - hor)))
+    sx = w * (0.2 + 0.6 * rnd.random())
+    r = h * 0.14
+    d.ellipse((sx - r * 2, hor - r * 2.6, sx + r * 2, hor + r * 1.4), fill=_lerp(low, (255, 255, 255), 0.2))
+    d.ellipse((sx - r, hor - r * 1.6, sx + r, hor + r * 0.4), fill=(255, 248, 224))
+    # Insel
+    ix = w * (0.25 + 0.5 * (1 - (sx / w)))
+    d.polygon([(ix - w * 0.3, hor + 2), (ix - w * 0.1, hor - h * 0.16), (ix, hor - h * 0.28), (ix + w * 0.12, hor - h * 0.14),
+               (ix + w * 0.3, hor + 2)], fill=_lerp(c, (10, 12, 24), 0.72))
+    _palm(d, ix + w * 0.12, hor, h * 0.34, -0.2, h * 0.3, rnd)
+    for k in range(4):
+        y = hor + 6 + k * (h - hor) / 4.5
+        d.line([(x, y + math.sin(x * 0.07 + k) * 2) for x in range(0, w + 8, 8)], fill=_lerp(low, (255, 255, 255), 0.4), width=1)
+    _ART_CACHE[key] = img
+    return img

@@ -675,11 +675,21 @@ class App(ctk.CTk):
                                 border_width=2, border_color=color if active else PANEL_HI)
             card.pack(side="left", padx=6, pady=4)
             card.pack_propagate(False)
-            banner = ctk.CTkFrame(card, height=66, corner_radius=12, fg_color=color)
+            banner = ctk.CTkFrame(card, height=78, corner_radius=12, fg_color=color)
             banner.pack(fill="x", padx=6, pady=(6, 0))
             banner.pack_propagate(False)
-            ctk.CTkLabel(banner, text=x.get("icon") or "\u25cf", font=("Segoe UI", 30, "bold"),
-                         text_color="#FFFFFF").pack(expand=True)
+            try:
+                art = scene.profile_art(404, 148, color if str(color).startswith("#") else "#2DE2E6",
+                                        sum(map(ord, x["id"])))
+                ci = ctk.CTkImage(light_image=art, dark_image=art, size=(202, 74))
+                ctk.CTkLabel(banner, text="", image=ci, corner_radius=12).place(relx=0, rely=0, relwidth=1, relheight=1)
+            except Exception:  # noqa: BLE001
+                pass
+            ctk.CTkLabel(banner, text=x.get("icon") or "\u25cf", font=("Segoe UI", 28, "bold"),
+                         text_color="#FFFFFF", fg_color="transparent").place(relx=0.5, rely=0.5, anchor="center")
+            if active:
+                ctk.CTkLabel(banner, text=" AKTIV ", font=("Segoe UI", 10, "bold"), text_color="#1A1204",
+                             fg_color=GOLD, corner_radius=6).place(relx=0.96, rely=0.08, anchor="ne")
             ctk.CTkLabel(card, text=x["name"], anchor="w", text_color=GOLD if active else CREAM,
                          font=("Segoe UI", 15, "bold")).pack(fill="x", padx=12, pady=(6, 0))
             n_mods = sum(1 for mod in be.CATALOG if x["mods"].get(mod.slug, mod.default)) \
