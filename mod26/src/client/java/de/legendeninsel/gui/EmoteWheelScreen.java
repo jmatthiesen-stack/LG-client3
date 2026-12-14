@@ -214,7 +214,8 @@ public class EmoteWheelScreen extends Screen {
                 ctx.text(this.font, it.name, lx + 14, y + 3, sel ? Theme.GOLD : Theme.CREAM, true);
             }
         } else {
-            ctx.centeredText(this.font, (wheel.cosmetic ? "Klick / Zahl 1-8 = an/aus   |" : "Klick / Zahl 1-8 = abspielen   |"   E = Bearbeiten   |   ESC = zu"),
+            ctx.centeredText(this.font, (wheel.cosmetic ? "Klick / Zahl 1-8 = an/aus" : "Klick / Zahl 1-8 = abspielen")
+                    + "   |   E = Bearbeiten   |   ESC = zu",
                     this.width / 2, this.height - 18, Theme.MUTED);
         }
         // Knopf
