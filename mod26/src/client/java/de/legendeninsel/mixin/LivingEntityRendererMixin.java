@@ -20,6 +20,10 @@ public abstract class LivingEntityRendererMixin {
                                          CallbackInfo ci) {
         if (state instanceof AvatarRenderState && state.nameTag != null) {
             state.nameTag = NametagModule.apply(state.nameTag);
+            double[] off = NametagModule.offset();
+            if (off != null && state.nameTagAttachment != null) {
+                state.nameTagAttachment = state.nameTagAttachment.add(off[0], off[1], 0.0);
+            }
         }
     }
 }
