@@ -77,6 +77,18 @@ CATALOG = [
     {'id': 'gg', 'name': 'GG', 'desc': 'Ein goldenes GG fuer deine Mitspieler.', 'type': 'emote', 'slot': '', 'animated': False, 'color': (242, 184, 75)},
     {'id': 'cheer', 'name': 'Jubel', 'desc': 'Ein kleiner Funkenregen vor Freude.', 'type': 'emote', 'slot': '', 'animated': False, 'color': (244, 241, 232)},
     {'id': 'sleep', 'name': 'Schlafen', 'desc': 'Zzz - du machst ein Nickerchen.', 'type': 'emote', 'slot': '', 'animated': False, 'color': (143, 163, 191)},
+    {'id': 'sit', 'name': 'Sitzen', 'desc': 'Du setzt dich auf einen Stuhl (bis du dich bewegst).', 'type': 'emote', 'slot': '', 'animated': False, 'color': (176, 124, 69)},
+    {'id': 'meditate', 'name': 'Meditieren', 'desc': 'Schneidersitz, ruhig schwebend (bis du dich bewegst).', 'type': 'emote', 'slot': '', 'animated': False, 'color': (139, 211, 199)},
+    {'id': 'island', 'name': 'Legenden-Insel', 'desc': 'Eine schwebende Insel mit Wasserfaellen und dem gelben L.', 'type': 'emote', 'slot': '', 'animated': False, 'color': (250, 204, 40)},
+    {'id': 'flex', 'name': 'Muskeln', 'desc': 'Du zeigst deine Muskeln.', 'type': 'emote', 'slot': '', 'animated': False, 'color': (255, 138, 76)},
+    {'id': 'salute', 'name': 'Salutieren', 'desc': 'Ein zackiger Gruss.', 'type': 'emote', 'slot': '', 'animated': False, 'color': (156, 180, 216)},
+    {'id': 'bow', 'name': 'Verbeugen', 'desc': 'Eine hoefliche Verbeugung.', 'type': 'emote', 'slot': '', 'animated': False, 'color': (230, 201, 168)},
+    {'id': 'shrug', 'name': 'Schulterzucken', 'desc': 'Keine Ahnung...', 'type': 'emote', 'slot': '', 'animated': False, 'color': (196, 196, 208)},
+    {'id': 'thumbs', 'name': 'Daumen hoch', 'desc': 'Alles klar!', 'type': 'emote', 'slot': '', 'animated': False, 'color': (123, 224, 123)},
+    {'id': 'highfive', 'name': 'Handklatsch (Doppel)', 'desc': 'Zwei Spieler klatschen ab. Stell dich neben jemanden.', 'type': 'emote', 'slot': '', 'animated': False, 'color': (242, 184, 75)},
+    {'id': 'fistbump', 'name': 'Faustgruss (Doppel)', 'desc': 'Zwei Spieler stossen die Faeuste zusammen.', 'type': 'emote', 'slot': '', 'animated': False, 'color': (255, 122, 89)},
+    {'id': 'hug', 'name': 'Umarmung (Doppel)', 'desc': 'Zwei Spieler umarmen sich.', 'type': 'emote', 'slot': '', 'animated': False, 'color': (255, 107, 154)},
+    {'id': 'duodance', 'name': 'Paartanz (Doppel)', 'desc': 'Zwei Spieler tanzen zusammen.', 'type': 'emote', 'slot': '', 'animated': False, 'color': (167, 139, 250)},
 ]
 
 MODELS = {

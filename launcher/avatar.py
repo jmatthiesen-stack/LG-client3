@@ -40,7 +40,87 @@ def emote_pose(name: str | None, t: float) -> dict:
         return {"rarm": (-88, 14, 0), "larm": (0, 0, 5), "head": (10 + 3 * s2, 0, 0)}
     if name == "sleep":
         return {"head": (42, 0, 0), "body": (8, 0, 0), "rarm": (6, 0, -3), "larm": (6, 0, 3)}
+    if name == "sit":
+        return {"dy": -3, "rleg": (-86, -7, 0), "lleg": (-86, 7, 0), "rarm": (-52, 0, -9), "larm": (-52, 0, 9),
+                "head": (0, 14 * math.sin(t * 0.8), 0)}
+    if name == "meditate":
+        return {"dy": -10.5 + math.sin(t * 1.4), "rleg": (-86, 43, 0), "lleg": (-86, -43, 0),
+                "rarm": (-34, 0, -20), "larm": (-34, 0, 20), "head": (7, 0, 0)}
+    if name == "island":
+        return {"dy": 18 - 1.2 * math.sin(t * 1.6), "rleg": (-86, -14, 0), "lleg": (-86, 14, 0),
+                "rarm": (-28, 0, -20), "larm": (-28, 0, 20), "head": (-6, 20 * math.sin(t * 0.7), 0)}
+    if name == "flex":
+        k = abs(math.sin(t * 5))
+        return {"rarm": (-28, 0, -58 - 6 * k), "larm": (-28, 0, 58 + 6 * k), "head": (-11, 0, 0), "dy": k * 0.8}
+    if name == "salute":
+        return {"rarm": (-146, 31, 0), "head": (-6, 0, 0)}
+    if name == "bow":
+        a = math.sin(math.pi * min(1.0, (t % 3.2) / 2.5)) * 54
+        return {"body": (a, 0, 0), "head": (a * 0.5, 0, 0), "rarm": (-46, 0, 0), "larm": (-46, 0, 0)} if a > 0 else idle_pose(t)
+    if name == "shrug":
+        w = (math.sin(t * 5) + 1) / 2
+        return {"rarm": (-20, 0, -32 - 11 * w), "larm": (-20, 0, 32 + 11 * w), "head": (0, 17 * math.sin(t * 2.5), 7 * math.sin(t * 3))}
+    if name == "thumbs":
+        return {"rarm": (-83, 14, -6), "larm": (0, 0, 5), "head": (-3, 0, 0)}
+    if name == "highfive":
+        w = min(1.0, (t % 2.6) / 0.5)
+        return {"rarm": (-155 * w, 0, -7), "larm": (0, 0, 5), "head": (-6, 0, 0)}
+    if name == "fistbump":
+        w = min(1.0, (t % 2.0) / 0.4)
+        return {"rarm": (-86 * w - 7 * max(0.0, math.sin(t * 7)), 0, -3), "larm": (0, 0, 5)}
+    if name == "hug":
+        w = min(1.0, (t % 4.0) / 0.6)
+        return {"rarm": (-66 * w, 54 * w, 0), "larm": (-66 * w, -54 * w, 0), "head": (0, 0, 11 * w), "body": (7 * w, 0, 0)}
+    if name == "duodance":
+        return {"root_yaw": 28 * s2, "rarm": (-115 + 35 * s, 0, -17), "larm": (-115 - 35 * s, 0, 17),
+                "rleg": (28 * s, 0, 0), "lleg": (-28 * s, 0, 0), "head": (0, -14 * s2, 0), "dy": abs(math.sin(t * 6)) * 0.9}
     return idle_pose(t)
+
+
+def _mbox(x, y, z, w, h, d):
+    """Quader aus Mod-Koordinaten (y nach unten, Blick -z) in Skin3D-Koordinaten (y nach oben, Blick +z)."""
+    return (x, 24 - (y + h), -(z + d), x + w, 24 - y, -z)
+
+
+def _tiles(boxes, step=9.0):
+    """Grosse Quader in kleine Stuecke teilen, damit die Tiefensortierung der Vorschau stimmt."""
+    out = []
+    for b in boxes:
+        nx = max(1, int(round((b[3] - b[0]) / step)))
+        nz = max(1, int(round((b[5] - b[2]) / step)))
+        for i in range(nx):
+            for k in range(nz):
+                out.append((b[0] + (b[3] - b[0]) * i / nx, b[1], b[2] + (b[5] - b[2]) * k / nz,
+                            b[0] + (b[3] - b[0]) * (i + 1) / nx, b[4], b[2] + (b[5] - b[2]) * (k + 1) / nz))
+    return out
+
+
+def _props(emote: str | None, t: float) -> list:
+    """Stuhl bzw. schwebende Legenden-Insel (wie im Spiel)."""
+    if emote == "sit":
+        return [
+            {"boxes": [_mbox(-5.5, 17, -9, 11, 2, 13.5), _mbox(-5.5, 3, 2.5, 11, 14, 2)], "color": (150, 104, 58), "parent": None},
+            {"boxes": [_mbox(-4.5, 16, -8, 9, 1, 10)], "color": (190, 48, 52), "parent": None},
+            {"boxes": [_mbox(-5.5, 19, -9, 2, 5, 2), _mbox(3.5, 19, -9, 2, 5, 2),
+                       _mbox(-5.5, 19, 2.5, 2, 5, 2), _mbox(3.5, 19, 2.5, 2, 5, 2)], "color": (70, 48, 30), "parent": None},
+        ]
+    if emote == "island":
+        top = -4.0
+        bob = 0.0
+        def mb(*a):
+            b = _mbox(*a)
+            return (b[0], b[1] + bob, b[2], b[3], b[4] + bob, b[5])
+        fall = 24 - (top + 1)
+        return [
+            {"boxes": _tiles([mb(-23, top, -23, 46, 3, 46)]), "color": (92, 168, 64), "parent": None},
+            {"boxes": _tiles([mb(-20, top + 3, -20, 40, 4, 40), mb(-15, top + 7, -15, 30, 4, 30), mb(-9, top + 11, -9, 18, 3, 18),
+                       mb(-4, top + 14, -4, 8, 3, 8), mb(-10, top - 4, 10, 20, 4, 13), mb(-7, top - 8, 12, 14, 4, 9),
+                       mb(-4, top - 12, 13.5, 8, 4, 6), mb(-2, top - 15, 14.5, 4, 3, 4)]), "color": (126, 130, 140), "parent": None},
+            {"boxes": [mb(-12, top + 1, -24.5, 4, fall, 1.5), mb(10, top + 1, 23, 4, fall, 1.5),
+                       mb(23, top + 1, -6, 1.5, fall, 4), mb(-24.5, top + 1, 8, 1.5, fall, 4)], "color": (64, 150, 235), "parent": None},
+            {"boxes": [mb(2, top - 31, 15.5, 4, 16, 2.5), mb(-5, top - 19, 15.5, 11, 4, 2.5)], "color": (250, 204, 40), "parent": None},
+        ]
+    return []
 
 
 def _extras(item_id: str, t: float, pose: dict) -> list:
@@ -73,11 +153,15 @@ def _extras(item_id: str, t: float, pose: dict) -> list:
 def render_avatar(skin, yaw=20.0, pitch=6.0, slim=False, size=(340, 460), bg=(0, 0, 0, 0), overlay=True,
                   emote: str | None = None, t: float = 0.0, equipped=()):
     pose = emote_pose(emote, t)
-    extras = []
+    extras = _props(emote, t)
+    comp = -18.0 if emote == "island" else -float(pose.get("dy", 0.0))   # "dy" verschiebt auch die Requisiten
+    for ex in extras:
+        ex["boxes"] = [(b[0], b[1] + comp, b[2], b[3], b[4] + comp, b[5]) for b in ex["boxes"]]
     for i in equipped:
         extras += _extras(i, t, pose)
     return skin3d.render(skin, yaw, pitch, slim=slim, size=size, bg=bg, overlay=overlay, pose=pose, extras=extras,
-                          span=(30.0, 46.0), mid=22.0)
+                          span=(60.0, 84.0) if emote == "island" else (30.0, 46.0),
+                          mid=31.0 if emote == "island" else 22.0)
 
 
 def toggle(equipped: list, item_id: str) -> list:

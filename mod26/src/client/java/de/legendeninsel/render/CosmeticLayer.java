@@ -2,6 +2,7 @@ package de.legendeninsel.render;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import de.legendeninsel.net.CosmeticSync;
+import de.legendeninsel.net.EmoteSync;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.player.AbstractClientPlayer;
@@ -29,6 +30,14 @@ public class CosmeticLayer extends RenderLayer<AvatarRenderState, PlayerModel> {
         if (mc.level == null) return;
         Entity e = mc.level.getEntity(state.id);
         if (!(e instanceof AbstractClientPlayer player)) return;
+        EmoteSync.State em = EmoteSync.stateFor(player.getUUID());
+        if (em != null) {
+            if (em.id.equals("sit")) {
+                EmoteProps.drawChair(poses, collector, light);
+            } else if (em.id.equals("island")) {
+                EmoteProps.drawIsland(poses, collector, light, EmoteProps.islandBob(em.seconds()));
+            }
+        }
         Set<String> ids = CosmeticSync.modelsFor(player);
         if (ids.isEmpty()) return;
         for (String id : ids) {

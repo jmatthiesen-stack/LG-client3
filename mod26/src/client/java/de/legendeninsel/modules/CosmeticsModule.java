@@ -133,7 +133,19 @@ public class CosmeticsModule extends LogicModule {
             new Item("spark", "Funkenschlag", "Ein Blitz aus Funken umgibt dich.", Type.EMOTE, 0xFF2DE2E6),
             new Item("gg", "GG", "Ein goldenes GG fuer deine Mitspieler.", Type.EMOTE, 0xFFF2B84B),
             new Item("cheer", "Jubel", "Ein kleiner Funkenregen vor Freude.", Type.EMOTE, 0xFFF4F1E8),
-            new Item("sleep", "Schlafen", "Zzz - du machst ein Nickerchen.", Type.EMOTE, 0xFF8FA3BF));
+            new Item("sleep", "Schlafen", "Zzz - du machst ein Nickerchen.", Type.EMOTE, 0xFF8FA3BF),
+            new Item("sit", "Sitzen", "Du setzt dich auf einen Stuhl (bis du dich bewegst).", Type.EMOTE, 0xFFB07C45),
+            new Item("meditate", "Meditieren", "Schneidersitz, ruhig schwebend (bis du dich bewegst).", Type.EMOTE, 0xFF8BD3C7),
+            new Item("island", "Legenden-Insel", "Eine schwebende Insel mit Wasserfaellen und dem gelben L.", Type.EMOTE, 0xFFFACC28),
+            new Item("flex", "Muskeln", "Du zeigst deine Muskeln.", Type.EMOTE, 0xFFFF8A4C),
+            new Item("salute", "Salutieren", "Ein zackiger Gruss.", Type.EMOTE, 0xFF9CB4D8),
+            new Item("bow", "Verbeugen", "Eine hoefliche Verbeugung.", Type.EMOTE, 0xFFE6C9A8),
+            new Item("shrug", "Schulterzucken", "Keine Ahnung...", Type.EMOTE, 0xFFC4C4D0),
+            new Item("thumbs", "Daumen hoch", "Alles klar!", Type.EMOTE, 0xFF7BE07B),
+            new Item("highfive", "Handklatsch (Doppel)", "Zwei Spieler klatschen ab. Stell dich neben jemanden.", Type.EMOTE, 0xFFF2B84B),
+            new Item("fistbump", "Faustgruss (Doppel)", "Zwei Spieler stossen die Faeuste zusammen.", Type.EMOTE, 0xFFFF7A59),
+            new Item("hug", "Umarmung (Doppel)", "Zwei Spieler umarmen sich.", Type.EMOTE, 0xFFFF6B9A),
+            new Item("duodance", "Paartanz (Doppel)", "Zwei Spieler tanzen zusammen.", Type.EMOTE, 0xFFA78BFA));
 
     private final KeyMapping emoteKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
             "key.legendeninsel.emotes", InputConstants.Type.KEYBOARD, InputConstants.KEY_V, LegendenInselClient.CATEGORY));
@@ -141,6 +153,7 @@ public class CosmeticsModule extends LogicModule {
             "key.legendeninsel.shop", InputConstants.Type.KEYBOARD, InputConstants.KEY_J, LegendenInselClient.CATEGORY));
     private final Setting intensity = add(Setting.integer("intensity", "Effekt-Staerke", 2, 1, 3, 1, ""));
     private final Setting firstPerson = add(Setting.bool("firstperson", "Effekte in Ego-Sicht", true));
+    private final Setting doubles = add(Setting.bool("doubles", "Doppel-Emotes annehmen", true));
 
     private static CosmeticsModule instance;
     private final Random rnd = new Random();
@@ -150,6 +163,7 @@ public class CosmeticsModule extends LogicModule {
     private String emote = "";
     private int emoteTick;
     private long emoteStartMs;
+    private java.util.UUID emotePartner;
 
     /** Aktives Emote (leer = keins) fuer die Koerper-Animation. */
     public String activeEmote() { return emote; }
@@ -184,14 +198,64 @@ public class CosmeticsModule extends LogicModule {
         de.legendeninsel.net.CosmeticSync.sendMine();
     }
 
+    /** Spielt ein Emote ab. Doppel-Emotes suchen den naechsten Spieler in der Naehe als Partner. */
     public void playEmote(String id) {
         if (find(id) == null || mc().player == null || mc().level == null) return;
+        java.util.UUID partner = null;
+        if (EmoteInfo.isDouble(id)) {
+            Player best = null;
+            double bd = 4.0 * 4.0;
+            for (AbstractClientPlayer o : mc().level.players()) {
+                if (o == mc().player) continue;
+                double d = o.distanceToSqr(mc().player);
+                if (d < bd) {
+                    bd = d;
+                    best = o;
+                }
+            }
+            if (best == null) {
+                mc().player.sendOverlayMessage(Component.literal("Doppel-Emote: stell dich neben einen anderen Spieler"));
+            } else {
+                partner = best.getUUID();
+            }
+        }
+        startEmote(id, partner);
+    }
+
+    /** Ein anderer Spieler hat ein Doppel-Emote mit mir gestartet: mitmachen (wenn erlaubt). */
+    public void joinDouble(String id, java.util.UUID partner) {
+        if (!doubles.asBool() || mc().player == null || !emote.isEmpty()) return;
+        startEmote(id, partner);
+    }
+
+    private void startEmote(String id, java.util.UUID partner) {
         emote = id;
         emoteTick = 0;
         emoteStartMs = System.currentTimeMillis();
+        emotePartner = partner;
+        de.legendeninsel.net.EmoteSync.setLocal(mc().player.getUUID(), id, partner);
+        de.legendeninsel.net.EmoteSync.sendPlay(id, partner);
+        if (partner != null && mc().level != null) {
+            Player o = mc().level.getPlayerByUUID(partner);
+            if (o != null) {   // dem Partner zuwenden
+                double dx = o.getX() - mc().player.getX(), dz = o.getZ() - mc().player.getZ();
+                float yaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
+                mc().player.setYRot(yaw);
+                mc().player.setYHeadRot(yaw);
+            }
+        }
         Item it = find(id);
         if (it != null) mc().player.sendOverlayMessage(Component.literal("Emote: " + it.name));
         sound(SoundEvents.AMETHYST_BLOCK_CHIME, 1.2f);
+    }
+
+    /** Beendet das eigene Emote (und meldet es den anderen). */
+    public void endEmote() {
+        if (emote.isEmpty()) return;
+        emote = "";
+        emotePartner = null;
+        if (mc().player != null) de.legendeninsel.net.EmoteSync.clear(mc().player.getUUID());
+        de.legendeninsel.net.EmoteSync.sendStop();
     }
 
     public static Item find(String id) {
@@ -212,7 +276,7 @@ public class CosmeticsModule extends LogicModule {
         if (p == null || mc().level == null) return;
         ticks++;
         if (mc().gui.screen() == null) {
-            while (emoteKey.consumeClick()) mc().setScreenAndShow(new de.legendeninsel.gui.ShopScreen(null, Type.EMOTE));
+            while (emoteKey.consumeClick()) mc().setScreenAndShow(new de.legendeninsel.gui.EmoteWheelScreen());
             while (shopKey.consumeClick()) mc().setScreenAndShow(new de.legendeninsel.gui.ShopScreen(null, Type.EFFECT));
         }
         boolean show = firstPerson.asBool() || !mc().options.getCameraType().isFirstPerson();
@@ -225,7 +289,14 @@ public class CosmeticsModule extends LogicModule {
             if (o == p || o.distanceToSqr(p) > 48 * 48) continue;
             for (String id : de.legendeninsel.net.CosmeticSync.idsFor(o)) effect(o, id);
         }
-        if (!emote.isEmpty()) emoteStep(p);
+        if (!emote.isEmpty()) {
+            emoteStep(p);
+            if (!emote.isEmpty() && emoteTick > 10) {
+                var v = p.getDeltaMovement();
+                boolean moved = v.x * v.x + v.z * v.z > 0.0025 || v.y > 0.05 || p.isShiftKeyDown();
+                if (moved || (!EmoteInfo.persists(emote) && emoteTick > EmoteInfo.ticks(emote))) endEmote();
+            }
+        }
     }
 
     private void spawn(ParticleOptions type, double x, double y, double z, double vx, double vy, double vz) {
@@ -397,6 +468,21 @@ public class CosmeticsModule extends LogicModule {
         }
     }
 
+    private Player emotePart() {
+        return emotePartner == null || mc().level == null ? null : mc().level.getPlayerByUUID(emotePartner);
+    }
+
+    /** Mitte zwischen mir und meinem Partner (fuer Teilchen). */
+    private double mx(LocalPlayer p) {
+        Player o = emotePart();
+        return o == null ? p.getX() : (p.getX() + o.getX()) / 2.0;
+    }
+
+    private double mz(LocalPlayer p) {
+        Player o = emotePart();
+        return o == null ? p.getZ() : (p.getZ() + o.getZ()) / 2.0;
+    }
+
     private void emoteStep(LocalPlayer p) {
         double x = p.getX(), y = p.getY(), z = p.getZ(), h = p.getBbHeight();
         int t = emoteTick++;
@@ -406,7 +492,7 @@ public class CosmeticsModule extends LogicModule {
                 double rx = -Math.cos(yaw), rz = -Math.sin(yaw);
                 double off = 0.6 + Math.sin(t * 0.6) * 0.25;
                 spawn(ParticleTypes.HAPPY_VILLAGER, x + rx * off, y + h + 0.2, z + rz * off, 0, 0, 0);
-                if (t > 60) emote = "";
+                if (t > 60) endEmote();
                 break;
             }
             case "applause":
@@ -418,7 +504,7 @@ public class CosmeticsModule extends LogicModule {
                     }
                     if (t % 8 == 0) sound(SoundEvents.AMETHYST_BLOCK_CHIME, 1.5f);
                 }
-                if (t > 40) emote = "";
+                if (t > 40) endEmote();
                 break;
             case "party":
                 if (t < 6) {
@@ -428,14 +514,14 @@ public class CosmeticsModule extends LogicModule {
                                 (rnd.nextDouble() - 0.3) * 0.2, Math.sin(a) * 0.15);
                     }
                 }
-                if (t > 20) emote = "";
+                if (t > 20) endEmote();
                 break;
             case "love":
                 for (int k = 0; k < 2; k++) {
                     spawn(ParticleTypes.HEART, x + (rnd.nextDouble() - 0.5) * 1.6, y + h * rnd.nextDouble() + 0.4,
                             z + (rnd.nextDouble() - 0.5) * 1.6, 0, 0.03, 0);
                 }
-                if (t > 50) emote = "";
+                if (t > 50) endEmote();
                 break;
             case "dance":
                 for (int s = 0; s < 2; s++) {
@@ -443,7 +529,7 @@ public class CosmeticsModule extends LogicModule {
                     spawn(ParticleTypes.NOTE, x + Math.cos(a) * 0.9, y + (t % 30) / 30.0 * (h + 0.6),
                             z + Math.sin(a) * 0.9, rnd.nextDouble(), 0, 0);
                 }
-                if (t > 70) emote = "";
+                if (t > 70) endEmote();
                 break;
             case "gg":
                 spawn(ParticleTypes.END_ROD, x, y + h + 0.3 + (t % 20) / 20.0, z, 0, 0.02, 0);
@@ -451,7 +537,7 @@ public class CosmeticsModule extends LogicModule {
                     spawn(ParticleTypes.CRIT, x + (rnd.nextDouble() - 0.5) * 0.6, y + h + 0.3,
                             z + (rnd.nextDouble() - 0.5) * 0.6, 0, 0.1, 0);
                 }
-                if (t > 30) emote = "";
+                if (t > 30) endEmote();
                 break;
             case "cheer":
                 if (t < 12) {
@@ -460,13 +546,60 @@ public class CosmeticsModule extends LogicModule {
                                 0.1 + rnd.nextDouble() * 0.1, (rnd.nextDouble() - 0.5) * 0.2);
                     }
                 }
-                if (t > 24) emote = "";
+                if (t > 24) endEmote();
                 break;
             case "sleep":
                 if (t % 8 == 0) {
                     spawn(ParticleTypes.CLOUD, x + 0.3, y + h + 0.2, z + 0.3, 0.0, 0.05, 0.0);
                 }
-                if (t > 60) emote = "";
+                if (t > 60) endEmote();
+                break;
+            case "sit":
+            case "flex":
+            case "salute":
+            case "bow":
+            case "shrug":
+            case "thumbs":
+                break;
+            case "meditate":
+                if (t % 10 == 0) {
+                    spawn(ParticleTypes.END_ROD, x + (rnd.nextDouble() - 0.5) * 0.8, y + 0.2,
+                            z + (rnd.nextDouble() - 0.5) * 0.8, 0, 0.04, 0);
+                }
+                break;
+            case "island":
+                if (t % 3 == 0) {
+                    spawn(ParticleTypes.CLOUD, x + (rnd.nextDouble() - 0.5) * 2.6, y + 0.45,
+                            z + (rnd.nextDouble() - 0.5) * 2.6, 0, -0.01, 0);
+                }
+                if (t % 5 == 0) {
+                    spawn(ParticleTypes.END_ROD, x + (rnd.nextDouble() - 0.5) * 2.0, y + 1.4 + rnd.nextDouble(),
+                            z + (rnd.nextDouble() - 0.5) * 2.0, 0, 0.01, 0);
+                }
+                break;
+            case "highfive":
+            case "fistbump":
+                if (t == 14 || t == 15) {
+                    if (emotePartner != null && emotePart() != null) {
+                        for (int k2 = 0; k2 < 8; k2++) {
+                            spawn(ParticleTypes.CRIT, mx(p), y + 1.5, mz(p), (rnd.nextDouble() - 0.5) * 0.4,
+                                    rnd.nextDouble() * 0.3, (rnd.nextDouble() - 0.5) * 0.4);
+                        }
+                    }
+                    if (t == 14) sound(SoundEvents.AMETHYST_BLOCK_CHIME, 1.7f);
+                }
+                break;
+            case "hug":
+                if (t % 6 == 0) {
+                    spawn(ParticleTypes.HEART, mx(p), y + 1.9, mz(p), 0, 0.04, 0);
+                }
+                break;
+            case "duodance":
+                if (t % 3 == 0) {
+                    double a = t * 0.3;
+                    spawn(ParticleTypes.NOTE, mx(p) + Math.cos(a) * 0.9, y + (t % 30) / 30.0 * 2.0,
+                            mz(p) + Math.sin(a) * 0.9, rnd.nextDouble(), 0, 0);
+                }
                 break;
             default:
                 if (t < 10) {
@@ -476,7 +609,7 @@ public class CosmeticsModule extends LogicModule {
                                 (rnd.nextDouble() - 0.5) * 0.4, (rnd.nextDouble() - 0.5) * 0.4);
                     }
                 }
-                if (t > 20) emote = "";
+                if (t > 20) endEmote();
                 break;
         }
     }

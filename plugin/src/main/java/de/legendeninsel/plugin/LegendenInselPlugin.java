@@ -27,17 +27,27 @@ public class LegendenInselPlugin extends JavaPlugin implements Listener, PluginM
     public static final String CHANNEL = "legendeninsel:cosmetics";
     /** Server -> Client: "id1,id2" = Module, die auf diesem Server gesperrt sind (config.yml: disabled-modules). */
     public static final String RULES = "legendeninsel:rules";
+    /**
+     * Emotes (auch Doppel-Emotes). Client -> Server: "play;id;partnerUuid|-" oder "stop";
+     * Server -> Client: "uuid;id;partnerUuid|-" oder "uuid;stop" (nur an Spieler in der Naehe).
+     */
+    public static final String EMOTE = "legendeninsel:emote";
+    private static final double EMOTE_RANGE = 64.0;
     private static final int MAX_IDS = 64;
     private static final int MAX_LEN = 24;
 
     private final Map<UUID, String> selections = new HashMap<>();
     private final Set<UUID> modded = new HashSet<>();
+    private final Set<UUID> emoters = new HashSet<>();
+    private final Map<UUID, Long> lastEmote = new HashMap<>();
 
     @Override
     public void onEnable() {
         Bukkit.getMessenger().registerIncomingPluginChannel(this, CHANNEL, this);
         Bukkit.getMessenger().registerOutgoingPluginChannel(this, CHANNEL);
         Bukkit.getMessenger().registerOutgoingPluginChannel(this, RULES);
+        Bukkit.getMessenger().registerIncomingPluginChannel(this, EMOTE, this);
+        Bukkit.getMessenger().registerOutgoingPluginChannel(this, EMOTE);
         saveDefaultConfig();
         Bukkit.getPluginManager().registerEvents(this, this);
         getLogger().info("Legenden Insel: Kosmetik-Synchronisierung aktiv.");
@@ -62,6 +72,10 @@ public class LegendenInselPlugin extends JavaPlugin implements Listener, PluginM
 
     @Override
     public void onPluginMessageReceived(String channel, Player player, byte[] message) {
+        if (EMOTE.equals(channel)) {
+            handleEmote(player, message);
+            return;
+        }
         if (!CHANNEL.equals(channel) || message.length > 512) return;
         String csv = sanitize(new String(message, StandardCharsets.UTF_8));
         modded.add(player.getUniqueId());
@@ -75,6 +89,10 @@ public class LegendenInselPlugin extends JavaPlugin implements Listener, PluginM
         if (RULES.equals(e.getChannel())) {
             String rules = sanitize(String.join(",", getConfig().getStringList("disabled-modules")));
             if (!rules.isEmpty()) e.getPlayer().sendPluginMessage(this, RULES, rules.getBytes(StandardCharsets.UTF_8));
+            return;
+        }
+        if (EMOTE.equals(e.getChannel())) {
+            emoters.add(e.getPlayer().getUniqueId());
             return;
         }
         if (!CHANNEL.equals(e.getChannel())) return;
@@ -91,6 +109,8 @@ public class LegendenInselPlugin extends JavaPlugin implements Listener, PluginM
     public void onQuit(PlayerQuitEvent e) {
         UUID id = e.getPlayer().getUniqueId();
         modded.remove(id);
+        if (emoters.remove(id)) emoteBroadcast(e.getPlayer(), id + ";stop");
+        lastEmote.remove(id);
         if (selections.remove(id) != null) broadcast(id, "");
     }
 
@@ -102,5 +122,42 @@ public class LegendenInselPlugin extends JavaPlugin implements Listener, PluginM
 
     private void send(Player to, UUID who, String csv) {
         to.sendPluginMessage(this, CHANNEL, (who + ";" + csv).getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** Emote eines Spielers an alle Spieler in der Naehe (gleiche Welt) weitergeben. */
+    private void handleEmote(Player player, byte[] message) {
+        if (message.length > 128) return;
+        long now = System.currentTimeMillis();
+        Long last = lastEmote.get(player.getUniqueId());
+        if (last != null && now - last < 250) return;   // nicht zuspammen
+        lastEmote.put(player.getUniqueId(), now);
+        String text = new String(message, StandardCharsets.UTF_8);
+        UUID me = player.getUniqueId();
+        emoters.add(me);
+        if (text.equals("stop")) {
+            emoteBroadcast(player, me + ";stop");
+            return;
+        }
+        String[] p = text.split(";");
+        if (p.length < 2 || !p[0].equals("play") || !p[1].matches("[a-z0-9_]{1,24}")) return;
+        String partner = "-";
+        if (p.length > 2 && !p[2].equals("-")) {
+            try {
+                partner = UUID.fromString(p[2]).toString();
+            } catch (IllegalArgumentException ex) {
+                partner = "-";
+            }
+        }
+        emoteBroadcast(player, me + ";" + p[1] + ";" + partner);
+    }
+
+    private void emoteBroadcast(Player from, String payload) {
+        byte[] data = payload.getBytes(StandardCharsets.UTF_8);
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            if (p.equals(from) || !emoters.contains(p.getUniqueId())) continue;
+            if (!p.getWorld().equals(from.getWorld())) continue;
+            if (p.getLocation().distanceSquared(from.getLocation()) > EMOTE_RANGE * EMOTE_RANGE) continue;
+            p.sendPluginMessage(this, EMOTE, data);
+        }
     }
 }

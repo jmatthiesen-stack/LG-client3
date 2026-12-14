@@ -474,3 +474,17 @@ class AvatarTests(unittest.TestCase):
             data = json.loads((p / "config" / "legendeninsel.json").read_text())
             self.assertEqual(data["cosmetics"]["data"], "crown")
             self.assertTrue(data["fps"]["enabled"])
+
+
+class EmoteTests(unittest.TestCase):
+    def test_every_emote_has_a_pose_and_renders(self):
+        import avatar
+        import skin3d
+        sk = skin3d.default_skin()
+        ids = [e["id"] for e in avatar.EMOTES]
+        for need in ("sit", "island", "highfive", "hug", "bow"):
+            self.assertIn(need, ids)
+        for i in ids:
+            im = avatar.render_avatar(sk, size=(120, 160), emote=i, t=0.9)
+            self.assertEqual(im.size, (120, 160))
+
