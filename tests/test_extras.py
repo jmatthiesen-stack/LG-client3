@@ -580,7 +580,7 @@ class CapeEditTests(unittest.TestCase):
         self.assertEqual(g[15][9], (0, 255, 0, 255))
         for eff in ce.EFFECTS:
             fr = ce.effect_frames(g, eff, 6)
-            self.assertEqual(len(fr), 1 if eff == "none" else 6)
+            self.assertEqual(len(fr), 1 if eff in ("none", "manual") else 6)
             self.assertEqual(len(ce.to_hex_frame(fr[-1])), 960)
         tex = ce.to_texture(g)
         self.assertEqual(tex.size, (64, 64))
@@ -603,12 +603,45 @@ class CapeSaveTests(unittest.TestCase):
             ce.paint(g, 4, 4, 3, (255, 0, 0))
             frames = [ce.to_texture(f) for f in ce.effect_frames(g, "wave", 5)]
             cid = be.save_cape_frames("Welle", frames, 2, {"grid": ce.grid_to_str(g)})
-            self.assertEqual(be.list_custom_capes(), ["Welle"])
+            self.assertIn("Welle", be.list_custom_capes())
             self.assertEqual(len(cosmetics3d.MODELS[cid]["frames"]), 5)
             self.assertEqual(cosmetics3d.MODELS[cid]["fps"], 10.0)
             self.assertIsNotNone(be.load_cape_project("Welle"))
             be.delete_custom_cape("Welle")
-            self.assertEqual(be.list_custom_capes(), [])
-            self.assertEqual(list(be.custom_capes_dir().iterdir()), [])
+            self.assertNotIn("Welle", be.list_custom_capes())
+            self.assertEqual([f.name for f in be.custom_capes_dir().iterdir() if f.name.startswith("Welle")], [])
+        finally:
+            be.data_dir = old
+
+
+class CapeShareTests(unittest.TestCase):
+    def test_export_import_and_builtin(self):
+        import tempfile
+        from pathlib import Path
+        import backend as be
+        import capeedit as ce
+        tmp = Path(tempfile.mkdtemp())
+        old = be.data_dir
+        be.data_dir = lambda: tmp
+        try:
+            be.register_custom_capes()
+            names = be.list_custom_capes()
+            for n in ("Minecraft_Experience", "Minecraft_Anniversary", "Mojang_Office"):
+                self.assertIn(n, names)
+            g = ce.new_grid()
+            ce.paint(g, 2, 2, 2, (9, 99, 199))
+            frames = [ce.to_texture(f) for f in ce.effect_frames(g, "pulse", 4)]
+            be.save_cape_frames("Teil", frames, 2, {"grid": "x"})
+            out = tmp / "Teil.licape"
+            be.export_cape("Teil", out)
+            be.delete_custom_cape("Teil")
+            self.assertNotIn("Teil", be.list_custom_capes())
+            cid = be.import_licape(out)
+            self.assertEqual(cid, "custom_Teil")
+            import cosmetics3d
+            self.assertEqual(len(cosmetics3d.MODELS[cid]["frames"]), 4)
+            be.delete_custom_cape("Mojang_Office")
+            be.register_custom_capes()
+            self.assertNotIn("Mojang_Office", be.list_custom_capes())   # kommt nicht zurueck
         finally:
             be.data_dir = old

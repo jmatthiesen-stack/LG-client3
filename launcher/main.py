@@ -14,6 +14,7 @@ import webbrowser
 
 import io
 import re
+import zipfile
 from pathlib import Path
 from tkinter import filedialog
 
@@ -1792,6 +1793,8 @@ class App(ctk.CTk):
             brow.pack(pady=(2, 10))
             AnimButton(brow, text="Bearbeiten", height=24, width=84, fg_color=PANEL_HI, hover_color=HOVER,
                        command=lambda x=slug: self._ce_open(x)).pack(side="left", padx=2)
+            AnimButton(brow, text="Teilen", height=24, width=60, fg_color=PANEL_HI, hover_color=GOLD,
+                       command=lambda x=slug: self._cp_export(x)).pack(side="left", padx=2)
             AnimButton(brow, text="\u2715", height=24, width=30, fg_color=PANEL_HI, hover_color=CORAL,
                        command=lambda x=slug: self._cp_delete(x)).pack(side="left", padx=2)
 
@@ -1808,6 +1811,8 @@ class App(ctk.CTk):
         p = self._page("capeedit")
         self._title(p, "Cape erstellen")
         self.ce_grid = capeedit.new_grid()
+        self.ce_frames = [self.ce_grid]     # nur bei "Eigene Bilder": alle Einzelbilder
+        self.ce_cur = 0
         self.ce_undo: list = []
         self.ce_color = (250, 204, 40)
         self.ce_tool = "Stift"
@@ -1899,8 +1904,19 @@ class App(ctk.CTk):
         ctk.CTkLabel(right, text="Animation", text_color=CREAM, font=("Segoe UI", 13, "bold")).pack(anchor="w", padx=8,
                                                                                                   pady=(6, 2))
         self._ce_eff_names = dict(capeedit.EFFECTS)
-        ctk.CTkOptionMenu(right, values=list(self._ce_eff_names.values()), fg_color=PANEL_HI, button_color=HOVER,
-                          command=self._ce_set_effect).pack(fill="x", padx=8)
+        self.ce_eff_menu = ctk.CTkOptionMenu(right, values=list(self._ce_eff_names.values()), fg_color=PANEL_HI,
+                                             button_color=HOVER, command=self._ce_set_effect)
+        self.ce_eff_menu.pack(fill="x", padx=8)
+        self.ce_hint = ctk.CTkLabel(right, text="", text_color=MUTED, wraplength=300, justify="left", anchor="w")
+        self.ce_hint.pack(fill="x", padx=8, pady=(4, 0))
+        self.ce_strip = ctk.CTkFrame(right, fg_color="transparent")
+        self.ce_strip.pack(fill="x", padx=8, pady=(4, 0))
+        self.ce_fr_lbl = ctk.CTkLabel(self.ce_strip, text="Bild 1 / 1", text_color=CREAM)
+        for txt, cmd, w in (("\u25c0", lambda: self._ce_goto(-1), 32), ("\u25b6", lambda: self._ce_goto(1), 32),
+                            ("+ Kopie", self._ce_add_frame, 70), ("\u2715 Bild", self._ce_del_frame, 70)):
+            AnimButton(self.ce_strip, text=txt, width=w, height=26, fg_color=PANEL_HI, hover_color=HOVER,
+                       command=cmd).pack(side="left", padx=2)
+        self.ce_fr_lbl.pack(side="left", padx=8)
         self.ce_n_lbl = ctk.CTkLabel(right, text="Einzelbilder: 8", text_color=MUTED)
         self.ce_n_lbl.pack(anchor="w", padx=8, pady=(6, 0))
         sn = ctk.CTkSlider(right, from_=2, to=12, number_of_steps=10, command=self._ce_set_n)
@@ -1923,12 +1939,14 @@ class App(ctk.CTk):
         self.ce_msg.pack(fill="x", padx=8, pady=(6, 2))
         AnimButton(right, text="Zurueck zu Capes", height=30, fg_color=PANEL_HI, hover_color=HOVER,
                    command=lambda: self.show("capes")).pack(fill="x", padx=8, pady=(4, 10))
+        self._ce_sync_ui()
         self._ce_rebuild()
         self._ce_redraw()
 
     def _ce_open(self, slug):
         """Editor oeffnen: neu (slug=None) oder ein vorhandenes Cape bearbeiten."""
         g = capeedit.new_grid()
+        proj = None
         self.ce_effect, self.ce_n, self.ce_ticks, name = "none", 8, 3, ""
         if slug:
             name = slug
@@ -1944,7 +1962,12 @@ class App(ctk.CTk):
                         g = capeedit.from_texture(im)
                 except (OSError, ValueError):
                     pass
-        self.ce_grid, self.ce_undo = g, []
+        self.ce_frames, self.ce_cur = [g], 0
+        if slug and proj and self.ce_effect == "manual" and proj.get("manual"):
+            self.ce_frames = [capeedit.grid_from_str(x) for x in proj["manual"]][:16] or [g]
+        self.ce_grid, self.ce_undo = self.ce_frames[0], []
+        self.ce_eff_menu.set(self._ce_eff_names.get(self.ce_effect, "Keine Animation"))
+        self._ce_sync_ui()
         self.ce_name.delete(0, "end")
         self.ce_name.insert(0, name)
         self.ce_msg.configure(text="Zeichne mit der Maus. Die Figur links zeigt dein Cape sofort.", text_color=MUTED)
@@ -1991,7 +2014,56 @@ class App(ctk.CTk):
 
     def _ce_set_effect(self, label):
         self.ce_effect = next((k for k, v in self._ce_eff_names.items() if v == label), "none")
+        if self.ce_effect != "manual":                  # Effekte nutzen das erste Bild
+            self.ce_grid, self.ce_cur = self.ce_frames[0], 0
+            self.ce_undo = []
+            self._ce_redraw()
+        self._ce_sync_ui()
         self._ce_rebuild()
+
+    def _ce_all(self):
+        """Alle Einzelbilder der Animation (bei 'Eigene Bilder' die selbst gezeichneten)."""
+        if self.ce_effect == "manual":
+            return self.ce_frames
+        n = 1 if self.ce_effect == "none" else self.ce_n
+        return capeedit.effect_frames(self.ce_grid, self.ce_effect, n)
+
+    def _ce_sync_ui(self):
+        manual = self.ce_effect == "manual"
+        self.ce_fr_lbl.configure(text=f"Bild {self.ce_cur + 1} / {len(self.ce_frames)}")
+        self.ce_hint.configure(text=(
+            "So geht's: Zeichne das erste Bild. Dann '+ Kopie' druecken, das neue Bild leicht veraendern "
+            "(z. B. alles einen Pixel verschieben), wieder '+ Kopie' usw. Mit den Pfeilen blaetterst du. "
+            "Links siehst du die Animation live." if manual else
+            "Tipp: Waehle 'Eigene Bilder', um jedes Einzelbild selbst zu zeichnen."))
+        if manual:
+            self.ce_strip.pack(fill="x", padx=8, pady=(4, 0), after=self.ce_hint)
+        else:
+            self.ce_strip.pack_forget()
+
+    def _ce_goto(self, d):
+        self.ce_cur = max(0, min(len(self.ce_frames) - 1, self.ce_cur + d))
+        self.ce_grid, self.ce_undo = self.ce_frames[self.ce_cur], []
+        self._ce_sync_ui()
+        self._ce_redraw()
+
+    def _ce_add_frame(self):
+        if len(self.ce_frames) >= 16:
+            self.ce_msg.configure(text="Mehr als 16 Bilder gehen nicht.", text_color=CORAL)
+            return
+        self.ce_frames.insert(self.ce_cur + 1, capeedit.copy_grid(self.ce_grid))
+        self._ce_goto(1)
+        self._ce_rebuild()
+
+    def _ce_del_frame(self):
+        if len(self.ce_frames) <= 1:
+            return
+        del self.ce_frames[self.ce_cur]
+        self.ce_cur = min(self.ce_cur, len(self.ce_frames) - 1)
+        self.ce_grid, self.ce_undo = self.ce_frames[self.ce_cur], []
+        self._ce_sync_ui()
+        self._ce_rebuild()
+        self._ce_redraw()
 
     def _ce_set_n(self, v):
         self.ce_n = int(round(v))
@@ -2006,8 +2078,7 @@ class App(ctk.CTk):
 
     def _ce_rebuild(self):
         """Vorschau-Modell der Figur aus dem aktuellen Bild und der gewaehlten Animation neu bauen."""
-        n = 1 if self.ce_effect == "none" else self.ce_n
-        frames = [capeedit.to_hex_frame(f) for f in capeedit.effect_frames(self.ce_grid, self.ce_effect, n)]
+        frames = [capeedit.to_hex_frame(f) for f in self._ce_all()]
         cosmetics3d.MODELS["__edit__"] = {"parent": "cape", "boxes": [(-5.0, 8.0, -3.2, 5.0, 24.0, -2.2)],
                                           "color": (250, 204, 40), "frames": frames, "fps": 20.0 / self.ce_ticks}
 
@@ -2071,12 +2142,14 @@ class App(ctk.CTk):
     def _ce_undo_do(self):
         if self.ce_undo:
             self.ce_grid = self.ce_undo.pop()
+            self.ce_frames[self.ce_cur] = self.ce_grid
             self._ce_rebuild()
             self._ce_redraw()
 
     def _ce_clear(self):
         self.ce_undo.append(capeedit.copy_grid(self.ce_grid))
         self.ce_grid = capeedit.new_grid()
+        self.ce_frames[self.ce_cur] = self.ce_grid
         self._ce_rebuild()
         self._ce_redraw()
 
@@ -2085,13 +2158,12 @@ class App(ctk.CTk):
         if not name:
             self.ce_msg.configure(text="Bitte einen Namen eingeben.", text_color=CORAL)
             return
-        if all(c[3] == 0 for row in self.ce_grid for c in row):
+        if all(c[3] == 0 for row in self.ce_frames[0] for c in row):
             self.ce_msg.configure(text="Das Cape ist noch leer.", text_color=CORAL)
             return
-        n = 1 if self.ce_effect == "none" else self.ce_n
-        frames = [capeedit.to_texture(f) for f in capeedit.effect_frames(self.ce_grid, self.ce_effect, n)]
-        proj = {"grid": capeedit.grid_to_str(self.ce_grid), "effect": self.ce_effect, "frames": self.ce_n,
-                "ticks": self.ce_ticks}
+        frames = [capeedit.to_texture(f) for f in self._ce_all()]
+        proj = {"grid": capeedit.grid_to_str(self.ce_frames[0]), "effect": self.ce_effect, "frames": self.ce_n,
+                "ticks": self.ce_ticks, "manual": [capeedit.grid_to_str(f) for f in self.ce_frames]}
         try:
             cid = be.save_cape_frames(name, frames, self.ce_ticks, proj)
         except OSError as e:
@@ -2110,22 +2182,41 @@ class App(ctk.CTk):
     def _cp_import(self):
         try:
             from tkinter import filedialog
-            files = filedialog.askopenfilenames(title="Cape-PNG waehlen", parent=self,
-                                                filetypes=[("Cape-Bilder", "*.png")])
+            files = filedialog.askopenfilenames(title="Cape waehlen (PNG oder .licape)", parent=self,
+                                                filetypes=[("Capes", "*.png *.licape"), ("Alle Dateien", "*.*")])
         except Exception:  # noqa: BLE001
             return
         ok, bad = 0, ""
         for f in files:
             try:
-                be.import_cape(Path(f))
+                if f.lower().endswith(".licape"):
+                    be.import_licape(Path(f))
+                else:
+                    be.import_cape(Path(f))
                 ok += 1
-            except (ValueError, OSError) as e:
+            except (ValueError, OSError, zipfile.BadZipFile) as e:
                 bad = str(e)
         if ok:
             self._sk_msg(f"{ok} Cape(s) hinzugefuegt.", AQUA)
         elif bad:
             self._sk_msg(bad, CORAL)
         self._render_custom_capes()
+
+    def _cp_export(self, slug):
+        try:
+            from tkinter import filedialog
+            dest = filedialog.asksaveasfilename(title="Cape speichern und weitergeben", parent=self,
+                                                initialfile=f"{slug}.licape", defaultextension=".licape",
+                                                filetypes=[("Legenden-Insel-Cape", "*.licape")])
+        except Exception:  # noqa: BLE001
+            return
+        if not dest:
+            return
+        try:
+            be.export_cape(slug, Path(dest))
+            self._sk_msg("Gespeichert! Schick die Datei einem Freund - er fuegt sie bei 'Eigene Capes' hinzu.", AQUA)
+        except (ValueError, OSError) as e:
+            self._sk_msg(str(e), CORAL)
 
     def _cp_delete(self, slug):
         cid = be.CAPE_PREFIX + slug

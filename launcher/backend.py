@@ -1505,6 +1505,92 @@ def delete_custom_cape(slug: str) -> None:
     register_custom_capes()
 
 
+def builtin_capes_dir() -> Path:
+    base = getattr(sys, "_MEIPASS", None)
+    return (Path(base) if base else app_root() / "launcher") / "capes_builtin"
+
+
+def install_builtin_capes() -> None:
+    """Mitgelieferte Capes (Sammlung) einmalig in die Cape-Liste legen. Geloeschte kommen nicht zurueck."""
+    d = custom_capes_dir()
+    marker = d / ".builtin"
+    try:
+        done = set(marker.read_text(encoding="utf-8").split()) if marker.exists() else set()
+    except OSError:
+        done = set()
+    src = builtin_capes_dir()
+    if not src.is_dir():
+        return
+    from PIL import Image
+    for f in sorted(src.glob("*.png")):
+        if f.stem in done:
+            continue
+        try:
+            with Image.open(f) as im:
+                im.load()
+                out = normalize_cape(im)
+            out.save(d / f"{_cape_slug(f.stem)}.png")
+            done.add(f.stem)
+        except (OSError, ValueError):
+            continue
+    try:
+        marker.write_text("\n".join(sorted(done)), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def export_cape(slug: str, dest: Path) -> None:
+    """Cape (alle Bilder, Tempo, Editor-Projekt) als .licape-Datei zum Weitergeben packen."""
+    import zipfile
+    slug = _cape_slug(slug)
+    d = custom_capes_dir()
+    files = [f for f in d.iterdir() if f.stem == slug or (_FRAME_RE.search(f.stem)
+             and f.stem.rsplit("_f", 1)[0] == slug)]
+    files = [f for f in files if f.suffix in (".png", ".txt", ".json")]
+    if not any(f.suffix == ".png" for f in files):
+        raise ValueError("Cape nicht gefunden.")
+    with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED) as z:
+        for f in files:
+            z.write(f, f.name)
+
+
+def import_licape(src: Path) -> str:
+    """Eine .licape-Datei (von einem Freund) einlesen. Gibt die Kosmetik-ID zurueck."""
+    import io
+    import zipfile
+    from PIL import Image
+    src = Path(src)
+    if src.stat().st_size > 20_000_000:
+        raise ValueError("Die Datei ist zu gross.")
+    with zipfile.ZipFile(src) as z:
+        names = [n for n in z.namelist() if "/" not in n and "\\" not in n]
+        pngs = [n for n in names if n.endswith(".png")]
+        if not pngs:
+            raise ValueError("In der Datei ist kein Cape.")
+        base = min((n[:-4] for n in pngs if not _FRAME_RE.search(n[:-4])), default=None)
+        if base is None or sum(z.getinfo(n).file_size for n in names) > 30_000_000:
+            raise ValueError("Das ist keine gueltige Cape-Datei.")
+        slug = _cape_slug(base)
+        _clear_cape_files(slug)
+        d = custom_capes_dir()
+        for n in names:
+            stem, ext = n.rsplit(".", 1) if "." in n else (n, "")
+            if ext not in ("png", "txt", "json"):
+                continue
+            if not (stem == base or (_FRAME_RE.search(stem) and stem.rsplit("_f", 1)[0] == base)):
+                continue
+            target = _cape_slug(stem.rsplit("_f", 1)[0]) + (("_f" + stem.rsplit("_f", 1)[1]) if _FRAME_RE.search(stem) else "")
+            data = z.read(n)
+            if ext == "png":
+                with Image.open(io.BytesIO(data)) as im:
+                    im.load()
+                    if im.size != (64, 64):
+                        raise ValueError("Ein Bild in der Datei hat die falsche Groesse.")
+            (d / f"{target}.{ext}").write_bytes(data)
+    register_custom_capes()
+    return CAPE_PREFIX + slug
+
+
 def _cape_ticks(slug: str) -> int:
     try:
         return max(1, min(40, int((custom_capes_dir() / f"{slug}.txt").read_text(encoding="utf-8").strip())))
@@ -1516,6 +1602,7 @@ def register_custom_capes() -> None:
     """Eigene Capes in Katalog und 3D-Modelle (Vorschau im Launcher) eintragen."""
     import cosmetics3d
     from PIL import Image
+    install_builtin_capes()
     cosmetics3d.CATALOG[:] = [c for c in cosmetics3d.CATALOG if not c["id"].startswith(CAPE_PREFIX)]
     for k in [k for k in cosmetics3d.MODELS if k.startswith(CAPE_PREFIX)]:
         del cosmetics3d.MODELS[k]

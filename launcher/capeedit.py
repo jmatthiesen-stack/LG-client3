@@ -8,6 +8,7 @@ import random
 W, H = 10, 16
 EFFECTS = {
     "none": "Keine Animation",
+    "manual": "Eigene Bilder (selbst zeichnen)",
     "scroll_down": "Nach unten scrollen",
     "scroll_side": "Zur Seite scrollen",
     "wave": "Wellen",
@@ -98,7 +99,7 @@ def _bright(c, k):
 
 def effect_frames(g, effect: str, n: int):
     """Aus dem Bild n Einzelbilder fuer die gewaehlte Animation erzeugen (n=1 ohne Animation)."""
-    if effect == "none" or n <= 1:
+    if effect in ("none", "manual") or n <= 1:
         return [copy_grid(g)]
     out = []
     for f in range(n):
