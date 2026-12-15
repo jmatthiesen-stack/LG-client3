@@ -1,5 +1,2 @@
-net.minecraft.client.server.IntegratedServer
-net.minecraft.server.players.PlayerList
-net.minecraft.client.Minecraft
-net.minecraft.world.level.GameType
-net.minecraft.client.gui.screens.PauseScreen
+net.minecraft.server.MinecraftServer$MultiplayerScope
+net.minecraft.client.server.IntegratedPlayerList
