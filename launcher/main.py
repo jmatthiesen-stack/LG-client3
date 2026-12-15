@@ -20,6 +20,7 @@ import customtkinter as ctk
 from PIL import Image, ImageTk
 
 import appicon
+import ui_anim
 from ui_anim import AnimButton, fade_border, slide_in
 import avatar
 import cosmetics3d
@@ -40,6 +41,7 @@ from theme import (AQUA, BG, CORAL, CREAM, GOLD, GRASS, HOVER, MUTED, PANEL, PAN
                    SEA_BOTTOM, SEA_TOP, SKY_BOTTOM, SKY_TOP, THEMES, TREE, lerp)
 
 ctk.set_appearance_mode("dark")
+ui_anim.tint_cards(PANEL, PANEL_HI, AQUA)
 
 
 class Renderer:
@@ -2017,16 +2019,60 @@ class App(ctk.CTk):
             self.ui(show)
         threading.Thread(target=work, daemon=True).start()
 
+    _TITLE_INFO = {
+        "Server": ("Deine Server, Banner und Einladungen", "\u25a3", "#2DD4BF"),
+        "Profile": ("Jedes Profil mit eigenen Mods und Einstellungen", "\u25c6", "#8B7CFF"),
+        "Mods": ("Mods suchen, installieren und verwalten", "\u25a6", "#FFB84D"),
+        "Freunde": ("Freunde, Discord und Einladungen", "\u2665", "#FF6B9A"),
+        "Kosmetik": ("Emotes, Capes und Accessoires anprobieren", "\u2605", "#F2B84B"),
+        "Shop": ("Bundles und Creator-Sets - alles kostenlos", "\u2756", "#FACC28"),
+        "Bedrock": ("Mit der Bedrock-Edition auf die Insel", "\u25c8", "#4ADE80"),
+        "Einstellungen": ("Design, Leistung und Launcher", "\u2699", "#58A6FF"),
+    }
+
     def _title(self, parent, text, inline=False):
-        """Einheitlicher Seitenkopf: farbiger Balken + grosse Ueberschrift."""
-        f = ctk.CTkFrame(parent, fg_color="transparent")
-        if inline:
-            f.pack(side="left")
-        else:
-            f.pack(anchor="w", padx=28, pady=(22, 2))
-        ctk.CTkFrame(f, width=5, height=30, corner_radius=3, fg_color=AQUA).pack(side="left", padx=(0, 12))
-        ctk.CTkLabel(f, text=text, font=("Segoe UI", 26, "bold"), text_color=CREAM).pack(side="left")
-        return f
+        """Einheitlicher Seitenkopf: farbiges Banner mit Symbol, Titel und Untertitel."""
+        info = self._TITLE_INFO.get(text)
+        if inline or info is None:
+            f = ctk.CTkFrame(parent, fg_color="transparent")
+            if inline:
+                f.pack(side="left")
+            else:
+                f.pack(anchor="w", padx=28, pady=(22, 2))
+            ctk.CTkFrame(f, width=5, height=30, corner_radius=3, fg_color=AQUA).pack(side="left", padx=(0, 12))
+            ctk.CTkLabel(f, text=text, font=("Segoe UI", 26, "bold"), text_color=CREAM).pack(side="left")
+            return f
+        sub, glyph, accent = info
+        H = 84
+        cv = tk.Canvas(parent, height=H, bg=BG, highlightthickness=0, bd=0)
+        cv.pack(fill="x", padx=22, pady=(18, 6))
+        st = {"w": 0, "job": None}
+
+        def draw(w):
+            st["w"] = w
+            img = ui_anim.render_banner(w, H, accent, PANEL, BG)
+            cv._img = ImageTk.PhotoImage(img)
+            cv.delete("all")
+            cv.create_image(0, 0, anchor="nw", image=cv._img)
+            cv.create_oval(18, 16, 70, 68, fill=accent, outline="")
+            cv.create_text(44, 42, text=glyph, fill="#FFFFFF", font=("Segoe UI", 20, "bold"))
+            cv.create_text(88, 33, text=text, anchor="w", fill="#FFFFFF", font=("Segoe UI", 24, "bold"))
+            cv.create_text(90, 62, text=sub, anchor="w", fill="#DDE6F5", font=("Segoe UI", 11))
+
+        def on_size(e):
+            w = e.width if isinstance(e.width, int) else 0
+            if w < 200 or abs(w - st["w"]) < 8:
+                return
+            if st["job"] is not None:
+                try:
+                    cv.after_cancel(st["job"])
+                except Exception:  # noqa: BLE001
+                    pass
+            st["job"] = cv.after(70, lambda: draw(w))
+
+        draw(1000)
+        cv.bind("<Configure>", on_size)
+        return cv
 
     def _section(self, parent, title, hint=""):
         """Karte mit Titel fuer eine Gruppe von Einstellungen."""

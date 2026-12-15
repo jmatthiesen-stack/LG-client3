@@ -22,6 +22,7 @@ class AnimButton(ctk.CTkButton):
 
     def __init__(self, master, **kw):
         kw.setdefault("corner_radius", 12)
+        kw.setdefault("font", ("Segoe UI", 12, "bold"))
         self._base_border = kw.get("border_width", 0)
         self._base_border_color = kw.get("border_color")
         super().__init__(master, **kw)
@@ -68,3 +69,45 @@ def slide_in(frame, steps: int = 5, delay: int = 16, distance: int = 40):
         if i < steps:
             frame.after(delay, lambda: step(i + 1))
     step(0)
+
+
+# ---------------------------------------------------------------- Seitenkopf-Banner
+def render_banner(width: int, height: int, accent: str, panel: str, bg: str):
+    """Farbverlauf-Banner mit weichen Kreisen und abgerundeten Ecken (PIL-Bild)."""
+    from PIL import Image, ImageDraw, ImageFilter
+    ra, rp, rb = _rgb(accent), _rgb(panel), _rgb(bg)
+    width = max(200, int(width))
+    grad = Image.linear_gradient("L").rotate(90).resize((width, height))     # links hell -> rechts dunkel
+    left = Image.new("RGB", (width, height), tuple(int(p + (a - p) * 0.62) for a, p in zip(ra, rp)))
+    right = Image.new("RGB", (width, height), rp)
+    img = Image.composite(left, right, grad.point(lambda v: min(255, int(v * 1.15))))
+    glow = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    d = ImageDraw.Draw(glow)
+    for cx, cy, r, al in ((width - 90, 8, 120, 46), (width - 230, height + 30, 90, 34), (width - 20, height - 4, 60, 40)):
+        d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=ra + (al,))
+    for i in range(6):                                                         # feine Diagonalen
+        x = int(width * 0.52) + i * 46
+        d.line((x, height, x + 36, 0), fill=(255, 255, 255, 14), width=10)
+    glow = glow.filter(ImageFilter.GaussianBlur(2))
+    img = Image.alpha_composite(img.convert("RGBA"), glow)
+    mask = Image.new("L", (width * 2, height * 2), 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, width * 2 - 1, height * 2 - 1), radius=36, fill=255)
+    mask = mask.resize((width, height), Image.LANCZOS)
+    out = Image.new("RGB", (width, height), rb)
+    out.paste(img.convert("RGB"), (0, 0), mask)
+    return out
+
+
+def tint_cards(PANEL: str, PANEL_HI: str, accent: str):
+    """Karten bekommen einen dezent farbigen Rahmen statt des fast unsichtbaren grauen."""
+    tinted = lerp_color(PANEL_HI, accent, 0.28)
+    orig = ctk.CTkFrame.__init__
+    if getattr(orig, "_li_tinted", False):
+        return
+
+    def init(self, master, *a, **kw):
+        if kw.get("border_color") == PANEL_HI and kw.get("border_width"):
+            kw["border_color"] = tinted
+        orig(self, master, *a, **kw)
+    init._li_tinted = True  # type: ignore[attr-defined]
+    ctk.CTkFrame.__init__ = init
