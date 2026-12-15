@@ -5,6 +5,7 @@
   "client": [
     "LivingEntityRendererMixin",
     "ServerEntryMixin",
+    "ServerListMixin",
     "PlayerModelMixin"
   ],
   "injectors": {

@@ -507,3 +507,16 @@ class ShopTests(unittest.TestCase):
         for b in shop.BUNDLES + shop.CREATOR_BUNDLES:
             slots = [slot[x] for x in b["items"]]
             self.assertEqual(len(slots), len(set(slots)), b["name"])
+
+
+class OfficialServerTests(unittest.TestCase):
+    def test_official_server_cannot_be_removed(self):
+        import backend as be
+        class C:
+            servers = []
+            saved = 0
+            def save(self): self.saved += 1
+        c = C()
+        be.remove_server(c, be.OFFICIAL_SERVER["ip"])
+        self.assertEqual(c.saved, 0)
+        self.assertTrue(be.all_servers(c)[0]["official"])

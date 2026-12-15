@@ -1348,6 +1348,8 @@ def add_server(cfg: Config, name: str, ip: str) -> dict:
 
 
 def remove_server(cfg: Config, ip: str) -> None:
+    if server_slug(ip) == server_slug(OFFICIAL_SERVER["ip"]):
+        return  # der verifizierte Server bleibt immer in der Liste
     cfg.servers = [s for s in cfg.servers if server_slug(s["ip"]) != server_slug(ip)]
     remove_banner(ip)
     cfg.save()
