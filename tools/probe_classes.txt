@@ -1,4 +1,5 @@
-net.minecraft.client.renderer.entity.EntityRenderer
-net.minecraft.client.renderer.entity.LivingEntityRenderer
-net.minecraft.client.renderer.entity.player.AvatarRenderer
-net.minecraft.client.renderer.SubmitNodeCollector
+net.minecraft.client.server.IntegratedServer
+net.minecraft.server.players.PlayerList
+net.minecraft.client.Minecraft
+net.minecraft.world.level.GameType
+net.minecraft.client.gui.screens.PauseScreen
