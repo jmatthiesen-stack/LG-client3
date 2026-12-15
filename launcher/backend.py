@@ -1421,8 +1421,13 @@ def custom_capes_dir() -> Path:
 
 
 def _cape_slug(name: str) -> str:
-    slug = re.sub(r"[^A-Za-z0-9_-]+", "_", name).strip("_")[:32]
-    return slug or "cape"
+    slug = re.sub(r"[^A-Za-z0-9_-]+", "_", name).strip("_")[:32] or "cape"
+    if re.search(r"_f\d+$", slug):
+        slug += "_c"        # _f<Zahl> ist fuer Animationsbilder reserviert
+    return slug
+
+
+_FRAME_RE = re.compile(r"_f\d+$")
 
 
 def normalize_cape(img):
@@ -1443,6 +1448,32 @@ def normalize_cape(img):
     return out
 
 
+def _clear_cape_files(slug: str) -> None:
+    d = custom_capes_dir()
+    for f in list(d.glob(f"{slug}.*")) + list(d.glob(f"{slug}_f*.png")):
+        if f.stem == slug or _FRAME_RE.search(f.stem) and f.stem.rsplit("_f", 1)[0] == slug:
+            try:
+                f.unlink()
+            except OSError:
+                pass
+
+
+def save_cape_frames(slug: str, frames: list, ticks: int = 3, project: dict | None = None) -> str:
+    """Fertige 64x64-Bilder (Liste) als Cape ablegen: <slug>.png, <slug>_f1.png ... plus Tempo und Editor-Projekt."""
+    import json
+    slug = _cape_slug(slug)
+    d = custom_capes_dir()
+    _clear_cape_files(slug)
+    for i, im in enumerate(frames):
+        im.save(d / (f"{slug}.png" if i == 0 else f"{slug}_f{i}.png"))
+    if len(frames) > 1:
+        (d / f"{slug}.txt").write_text(str(max(1, min(40, int(ticks)))), encoding="utf-8")
+    if project is not None:
+        (d / f"{slug}.json").write_text(json.dumps(project), encoding="utf-8")
+    register_custom_capes()
+    return CAPE_PREFIX + slug
+
+
 def import_cape(src: Path, name: str = "") -> str:
     """Cape-PNG uebernehmen. Gibt die Kosmetik-ID zurueck (custom_<name>)."""
     from PIL import Image
@@ -1454,22 +1485,31 @@ def import_cape(src: Path, name: str = "") -> str:
     with Image.open(src) as im:
         im.load()
         out = normalize_cape(im)
-    slug = _cape_slug(name or src.stem)
-    out.save(custom_capes_dir() / f"{slug}.png")
-    register_custom_capes()
-    return CAPE_PREFIX + slug
+    return save_cape_frames(name or src.stem, [out])
 
 
 def list_custom_capes() -> list[str]:
-    return sorted(p.stem for p in custom_capes_dir().glob("*.png"))
+    return sorted(p.stem for p in custom_capes_dir().glob("*.png") if not _FRAME_RE.search(p.stem))
+
+
+def load_cape_project(slug: str) -> dict | None:
+    import json
+    try:
+        return json.loads((custom_capes_dir() / f"{_cape_slug(slug)}.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
 
 
 def delete_custom_cape(slug: str) -> None:
-    try:
-        (custom_capes_dir() / f"{_cape_slug(slug)}.png").unlink()
-    except OSError:
-        pass
+    _clear_cape_files(_cape_slug(slug))
     register_custom_capes()
+
+
+def _cape_ticks(slug: str) -> int:
+    try:
+        return max(1, min(40, int((custom_capes_dir() / f"{slug}.txt").read_text(encoding="utf-8").strip())))
+    except (OSError, ValueError):
+        return 3
 
 
 def register_custom_capes() -> None:
@@ -1479,22 +1519,34 @@ def register_custom_capes() -> None:
     cosmetics3d.CATALOG[:] = [c for c in cosmetics3d.CATALOG if not c["id"].startswith(CAPE_PREFIX)]
     for k in [k for k in cosmetics3d.MODELS if k.startswith(CAPE_PREFIX)]:
         del cosmetics3d.MODELS[k]
+    d = custom_capes_dir()
     for slug in list_custom_capes():
-        try:
-            with Image.open(custom_capes_dir() / f"{slug}.png") as im:
-                face = im.convert("RGBA").crop((1, 1, 11, 17))
-        except (OSError, ValueError):
+        files = [d / f"{slug}.png"] + sorted(d.glob(f"{slug}_f*.png"),
+                                             key=lambda p: int(p.stem.rsplit("_f", 1)[1])
+                                             if p.stem.rsplit("_f", 1)[1].isdigit() else 0)
+        frames = []
+        for f in files:
+            if f.stem != slug and f.stem.rsplit("_f", 1)[0] != slug:
+                continue
+            try:
+                with Image.open(f) as im:
+                    face = im.convert("RGBA").crop((1, 1, 11, 17))
+            except (OSError, ValueError):
+                continue
+            hexes = []
+            for y in range(16):
+                for x in range(10):
+                    r, g, b, a = face.getpixel((x, y))
+                    hexes.append("%02x%02x%02x" % ((r, g, b) if a > 40 else (70, 74, 90)))
+            frames.append("".join(hexes))
+        if not frames:
             continue
-        hexes = []
-        for y in range(16):
-            for x in range(10):
-                r, g, b, a = face.getpixel((x, y))
-                hexes.append("%02x%02x%02x" % ((r, g, b) if a > 40 else (70, 74, 90)))
         cid = CAPE_PREFIX + slug
         cosmetics3d.MODELS[cid] = {"parent": "cape", "boxes": [(-5.0, 8.0, -3.2, 5.0, 24.0, -2.2)],
-                                   "color": (250, 204, 40), "frames": ["".join(hexes)]}
+                                   "color": (250, 204, 40), "frames": frames, "fps": 20.0 / _cape_ticks(slug)}
         cosmetics3d.CATALOG.append({"id": cid, "name": "Eigenes Cape: " + slug, "desc": "Eigenes Cape",
-                                    "type": "model", "slot": "cape", "animated": False, "color": (250, 204, 40)})
+                                    "type": "model", "slot": "cape", "animated": len(frames) > 1,
+                                    "color": (250, 204, 40)})
 
 
 def sync_servers(cfg: Config, instance: Path) -> None:
@@ -1513,10 +1565,10 @@ def sync_servers(cfg: Config, instance: Path) -> None:
         append_log(f"[Freunde] {e!r}")
     cdst = instance / "legendeninsel" / "capes"     # eigene Capes fuer den Mod
     cdst.mkdir(parents=True, exist_ok=True)
-    mine = {f"{n}.png" for n in list_custom_capes()}
+    mine = {f.name for f in custom_capes_dir().iterdir() if f.suffix in (".png", ".txt")}
     for n in mine:
         shutil.copyfile(custom_capes_dir() / n, cdst / n)
-    for f in cdst.glob("*.png"):
+    for f in cdst.iterdir():
         if f.name not in mine:
             f.unlink()
     target = instance / "legendeninsel" / "banners"

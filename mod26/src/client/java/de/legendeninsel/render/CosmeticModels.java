@@ -51,6 +51,10 @@ public final class CosmeticModels {
         }
 
         public Identifier textureAt(float age) {
+            if (id.startsWith(CustomCapes.PREFIX)) {
+                Identifier t = CustomCapes.frameTexture(id, age);
+                return t != null ? t : texture;
+            }
             if (frames.length == 1) return texture;
             return frames[((int) (age / 3f) % frames.length + frames.length) % frames.length];
         }

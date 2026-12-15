@@ -13,6 +13,7 @@ import tkinter as tk
 import webbrowser
 
 import io
+import re
 from pathlib import Path
 from tkinter import filedialog
 
@@ -23,6 +24,7 @@ import appicon
 import ui_anim
 from ui_anim import AnimButton, fade_border, slide_in
 import avatar
+import capeedit
 import cosmetics3d
 import shop
 import mascot
@@ -213,6 +215,7 @@ class App(ctk.CTk):
         be.register_custom_capes()
         self._build_cosmetics()
         self._build_shop()
+        self._build_capeedit()
         self._build_skins()
         self._build_capes()
         self._build_bedrock()
@@ -1506,7 +1509,7 @@ class App(ctk.CTk):
             self.cfg.save()
         self._sk_draw()
 
-    def _draw_figure(self, canvas, size, yaw_base, emote, equipped, sway=True):
+    def _draw_figure(self, canvas, size, yaw_base, emote, equipped, sway=True, elytra=None):
         bg = tuple(int(PANEL.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4)) + (255,)
         t = time.time() - self.av_t0
         yaw = yaw_base + (16 * math.sin(t * 0.8) if sway and self.sk_spin.get() and not self.sk_dragging else 0.0)
@@ -1515,7 +1518,8 @@ class App(ctk.CTk):
 
         def job():
             return avatar.render_avatar(skin, yaw, pitch, slim=slim, size=size, bg=bg, overlay=layer,
-                                        emote=emote, t=t, equipped=shown).convert("RGB")
+                                        emote=emote, t=t, equipped=shown,
+                                        elytra=elytra if elytra in cosmetics3d.MODELS else None).convert("RGB")
 
         st = self._fig.setdefault(str(canvas), {"photo": None, "item": None, "rend": Renderer(30.0)})
         if st["photo"] is None:
@@ -1539,6 +1543,10 @@ class App(ctk.CTk):
         try:
             if self.page == "skins":
                 self.sk2_photo = self._draw_figure(self.sk2_canvas, (300, 400), self.sk_yaw, None, [])
+            elif self.page == "capeedit":
+                eq = [] if self.ce_elytra else ["__edit__"]
+                self.ce_photo = self._draw_figure(self.ce_canvas, (300, 400), self.ce_yaw, self.ce_pose_id(), eq,
+                                                  True, "__edit__" if self.ce_elytra else None)
             elif self.page == "shop":
                 self.sh_photo = self._draw_figure(self.sh_canvas, (300, 400), self.sk_yaw, self.av_emote,
                                                   self.sh_preview)
@@ -1566,7 +1574,7 @@ class App(ctk.CTk):
 
     def _spin(self):
         try:
-            if self.page in ("cosmetics", "skins", "capes", "shop") and self.cfg.animations:
+            if self.page in ("cosmetics", "skins", "capes", "shop", "capeedit") and self.cfg.animations:
                 if not getattr(self, "_av_autoload_done", True):
                     self._av_autoload_done = True
                     self._av_autoload()
@@ -1696,6 +1704,8 @@ class App(ctk.CTk):
         top = ctk.CTkFrame(p, fg_color="transparent")
         top.grid(row=0, column=0, columnspan=2, sticky="ew", padx=28, pady=(22, 6))
         self._title(top, "Capes", inline=True)
+        AnimButton(top, text="+ Cape erstellen", width=150, fg_color=GOLD, text_color="#1A1204", hover_color="#FFD27A",
+                   command=lambda: self._ce_open(None)).pack(side="right")
         self.cp_tab = ctk.CTkSegmentedButton(p, values=["Legenden-Capes", "Eigene Capes", "Offizielle Capes"], selected_color=AQUA,
                                              selected_hover_color=AQUA, unselected_color=PANEL, text_color="#FFFFFF",
                                              command=self._cp_tab)
@@ -1778,8 +1788,324 @@ class App(ctk.CTk):
             lbl.pack(padx=8, pady=(10, 2))
             lbl.bind("<Button-1>", lambda e, x=cid: self._cp_pick({"id": x}))
             ctk.CTkLabel(card, text=slug, font=("Segoe UI", 12, "bold"), text_color=CREAM, wraplength=130).pack()
-            AnimButton(card, text="Loeschen", height=24, width=90, fg_color=PANEL_HI, hover_color=CORAL,
-                       command=lambda x=slug: self._cp_delete(x)).pack(pady=(2, 10))
+            brow = ctk.CTkFrame(card, fg_color="transparent")
+            brow.pack(pady=(2, 10))
+            AnimButton(brow, text="Bearbeiten", height=24, width=84, fg_color=PANEL_HI, hover_color=HOVER,
+                       command=lambda x=slug: self._ce_open(x)).pack(side="left", padx=2)
+            AnimButton(brow, text="\u2715", height=24, width=30, fg_color=PANEL_HI, hover_color=CORAL,
+                       command=lambda x=slug: self._cp_delete(x)).pack(side="left", padx=2)
+
+    # ------------------------------------------------------------- Cape-Editor
+    _CE_CELL = 20
+    _CE_PALETTE = ("#000000", "#FFFFFF", "#9AA5B1", "#FF5A5F", "#FF9F43", "#FACC28", "#4ADE80", "#2DD4BF",
+                   "#58A6FF", "#8B7CFF", "#FF6B9A", "#7A4A2A", "#0B2A4E", "#1F8F6B", "#B02A5A", "#F4F1E8")
+    _CE_POSES = {"Stehen": None, "Gehen": "walk", "Winken": "wave", "Tanz": "dance", "Jubel": "cheer"}
+
+    def ce_pose_id(self):
+        return self._CE_POSES.get(self.ce_pose)
+
+    def _build_capeedit(self):
+        p = self._page("capeedit")
+        self._title(p, "Cape erstellen")
+        self.ce_grid = capeedit.new_grid()
+        self.ce_undo: list = []
+        self.ce_color = (250, 204, 40)
+        self.ce_tool = "Stift"
+        self.ce_size = 1
+        self.ce_strength = 1.0
+        self.ce_effect = "none"
+        self.ce_n = 8
+        self.ce_ticks = 3
+        self.ce_pose = "Stehen"
+        self.ce_elytra = False
+        self.ce_yaw = 160.0
+        self.ce_last_cell = None
+        self.ce_photo = None
+        self.ce_img = None
+        self.ce_slug = ""
+        body = ctk.CTkFrame(p, fg_color="transparent")
+        body.pack(fill="both", expand=True, padx=28, pady=6)
+        body.grid_rowconfigure(0, weight=1)
+        body.grid_columnconfigure(2, weight=1)
+        # --- Vorschau
+        left = ctk.CTkFrame(body, fg_color=PANEL, corner_radius=16, border_width=1, border_color=PANEL_HI)
+        left.grid(row=0, column=0, sticky="ns", padx=(0, 12))
+        self.ce_canvas = tk.Canvas(left, width=300, height=400, bg=PANEL, highlightthickness=0, bd=0)
+        self.ce_canvas.pack(padx=12, pady=(12, 4))
+        self.ce_canvas.bind("<ButtonPress-1>", self._ce_view_press)
+        self.ce_canvas.bind("<B1-Motion>", self._ce_view_drag)
+        self.ce_canvas.bind("<ButtonRelease-1>", lambda e: setattr(self, "sk_dragging", False))
+        ctk.CTkLabel(left, text="Mit der Maus ziehen zum Drehen", text_color=MUTED, font=("Segoe UI", 11)).pack()
+        prow = ctk.CTkFrame(left, fg_color="transparent")
+        prow.pack(fill="x", padx=14, pady=(8, 4))
+        ctk.CTkLabel(prow, text="Bewegung", text_color=CREAM).pack(side="left")
+        ctk.CTkOptionMenu(prow, values=list(self._CE_POSES), width=130, fg_color=PANEL_HI, button_color=HOVER,
+                          command=lambda v: setattr(self, "ce_pose", v)).pack(side="right")
+        self.ce_elytra_sw = ctk.CTkSwitch(left, text="Elytra statt Cape zeigen", progress_color=AQUA, text_color=CREAM,
+                                          command=lambda: setattr(self, "ce_elytra", bool(self.ce_elytra_sw.get())))
+        self.ce_elytra_sw.pack(anchor="w", padx=16, pady=(4, 12))
+        # --- Pixelflaeche
+        mid = ctk.CTkFrame(body, fg_color=PANEL, corner_radius=16, border_width=1, border_color=PANEL_HI)
+        mid.grid(row=0, column=1, sticky="ns", padx=(0, 12))
+        c = self._CE_CELL
+        ctk.CTkLabel(mid, text="Dein Cape (Rueckseite)", text_color=CREAM, font=("Segoe UI", 13, "bold")).pack(
+            pady=(12, 4))
+        self.ce_pix = tk.Canvas(mid, width=capeedit.W * c, height=capeedit.H * c, bg=PANEL, highlightthickness=1,
+                                highlightbackground=PANEL_HI, bd=0, cursor="crosshair")
+        self.ce_pix.pack(padx=16, pady=(0, 8))
+        self.ce_pix.bind("<ButtonPress-1>", self._ce_press)
+        self.ce_pix.bind("<B1-Motion>", self._ce_move)
+        self.ce_pix.bind("<ButtonRelease-1>", lambda e: setattr(self, "ce_last_cell", None))
+        arow = ctk.CTkFrame(mid, fg_color="transparent")
+        arow.pack(fill="x", padx=16, pady=(0, 12))
+        AnimButton(arow, text="Rueckgaengig", width=100, height=28, fg_color=PANEL_HI, hover_color=HOVER,
+                   command=self._ce_undo_do).pack(side="left")
+        AnimButton(arow, text="Alles loeschen", width=100, height=28, fg_color=PANEL_HI, hover_color=CORAL,
+                   command=self._ce_clear).pack(side="right")
+        # --- Werkzeuge
+        right = ctk.CTkScrollableFrame(body, fg_color=PANEL, corner_radius=16, border_width=1, border_color=PANEL_HI)
+        right.grid(row=0, column=2, sticky="nsew")
+        ctk.CTkLabel(right, text="Werkzeug", text_color=CREAM, font=("Segoe UI", 13, "bold")).pack(anchor="w", padx=8)
+        self.ce_tools = ctk.CTkSegmentedButton(right, values=["Stift", "Radierer", "Weich radieren", "Fuellen", "Pipette"],
+                                               selected_color=AQUA, selected_hover_color=AQUA, unselected_color=PANEL_HI,
+                                               text_color="#FFFFFF", command=lambda v: setattr(self, "ce_tool", v))
+        self.ce_tools.pack(fill="x", padx=8, pady=(4, 8))
+        self.ce_tools.set("Stift")
+        self.ce_size_lbl = ctk.CTkLabel(right, text="Groesse: 1", text_color=MUTED)
+        self.ce_size_lbl.pack(anchor="w", padx=8)
+        ctk.CTkSlider(right, from_=1, to=4, number_of_steps=3, command=self._ce_set_size).pack(fill="x", padx=8, pady=(0, 6))
+        self.ce_str_lbl = ctk.CTkLabel(right, text="Staerke: 100%", text_color=MUTED)
+        self.ce_str_lbl.pack(anchor="w", padx=8)
+        sl = ctk.CTkSlider(right, from_=5, to=100, number_of_steps=19, command=self._ce_set_strength)
+        sl.set(100)
+        sl.pack(fill="x", padx=8, pady=(0, 6))
+        ctk.CTkLabel(right, text="Farbe", text_color=CREAM, font=("Segoe UI", 13, "bold")).pack(anchor="w", padx=8,
+                                                                                               pady=(6, 2))
+        pal = ctk.CTkFrame(right, fg_color="transparent")
+        pal.pack(fill="x", padx=8)
+        for i, hx in enumerate(self._CE_PALETTE):
+            AnimButton(pal, text="", width=26, height=26, corner_radius=6, fg_color=hx, hover_color=hx,
+                       command=lambda h=hx: self._ce_set_color(h)).grid(row=i // 8, column=i % 8, padx=2, pady=2)
+        crow = ctk.CTkFrame(right, fg_color="transparent")
+        crow.pack(fill="x", padx=8, pady=(4, 6))
+        self.ce_swatch = ctk.CTkFrame(crow, width=34, height=28, corner_radius=6, fg_color="#FACC28")
+        self.ce_swatch.pack(side="left")
+        self.ce_hex = ctk.CTkEntry(crow, width=90, fg_color=BG, border_color=PANEL_HI)
+        self.ce_hex.insert(0, "#FACC28")
+        self.ce_hex.pack(side="left", padx=6)
+        self.ce_hex.bind("<Return>", lambda e: self._ce_set_color(self.ce_hex.get()))
+        AnimButton(crow, text="Waehlen ...", width=90, height=28, fg_color=PANEL_HI, hover_color=HOVER,
+                   command=self._ce_choose_color).pack(side="left")
+        ctk.CTkLabel(right, text="Animation", text_color=CREAM, font=("Segoe UI", 13, "bold")).pack(anchor="w", padx=8,
+                                                                                                  pady=(6, 2))
+        self._ce_eff_names = dict(capeedit.EFFECTS)
+        ctk.CTkOptionMenu(right, values=list(self._ce_eff_names.values()), fg_color=PANEL_HI, button_color=HOVER,
+                          command=self._ce_set_effect).pack(fill="x", padx=8)
+        self.ce_n_lbl = ctk.CTkLabel(right, text="Einzelbilder: 8", text_color=MUTED)
+        self.ce_n_lbl.pack(anchor="w", padx=8, pady=(6, 0))
+        sn = ctk.CTkSlider(right, from_=2, to=12, number_of_steps=10, command=self._ce_set_n)
+        sn.set(8)
+        sn.pack(fill="x", padx=8)
+        self.ce_t_lbl = ctk.CTkLabel(right, text="Tempo: mittel", text_color=MUTED)
+        self.ce_t_lbl.pack(anchor="w", padx=8, pady=(6, 0))
+        st = ctk.CTkSlider(right, from_=1, to=10, number_of_steps=9, command=self._ce_set_tempo)
+        st.set(6)
+        st.pack(fill="x", padx=8, pady=(0, 6))
+        ctk.CTkLabel(right, text="Speichern", text_color=CREAM, font=("Segoe UI", 13, "bold")).pack(anchor="w", padx=8,
+                                                                                                  pady=(6, 2))
+        srow = ctk.CTkFrame(right, fg_color="transparent")
+        srow.pack(fill="x", padx=8)
+        self.ce_name = ctk.CTkEntry(srow, placeholder_text="Name des Capes", fg_color=BG, border_color=PANEL_HI)
+        self.ce_name.pack(side="left", fill="x", expand=True, padx=(0, 6))
+        AnimButton(srow, text="Speichern", width=100, fg_color=AQUA, text_color="#FFFFFF", hover_color=HOVER,
+                   command=self._ce_save).pack(side="left")
+        self.ce_msg = ctk.CTkLabel(right, text="", text_color=MUTED, wraplength=300, justify="left", anchor="w")
+        self.ce_msg.pack(fill="x", padx=8, pady=(6, 2))
+        AnimButton(right, text="Zurueck zu Capes", height=30, fg_color=PANEL_HI, hover_color=HOVER,
+                   command=lambda: self.show("capes")).pack(fill="x", padx=8, pady=(4, 10))
+        self._ce_rebuild()
+        self._ce_redraw()
+
+    def _ce_open(self, slug):
+        """Editor oeffnen: neu (slug=None) oder ein vorhandenes Cape bearbeiten."""
+        g = capeedit.new_grid()
+        self.ce_effect, self.ce_n, self.ce_ticks, name = "none", 8, 3, ""
+        if slug:
+            name = slug
+            proj = be.load_cape_project(slug)
+            if proj:
+                g = capeedit.grid_from_str(proj.get("grid", ""))
+                self.ce_effect = proj.get("effect", "none")
+                self.ce_n = int(proj.get("frames", 8))
+                self.ce_ticks = int(proj.get("ticks", 3))
+            else:
+                try:
+                    with Image.open(be.custom_capes_dir() / f"{slug}.png") as im:
+                        g = capeedit.from_texture(im)
+                except (OSError, ValueError):
+                    pass
+        self.ce_grid, self.ce_undo = g, []
+        self.ce_name.delete(0, "end")
+        self.ce_name.insert(0, name)
+        self.ce_msg.configure(text="Zeichne mit der Maus. Die Figur links zeigt dein Cape sofort.", text_color=MUTED)
+        self._ce_rebuild()
+        self._ce_redraw()
+        self.show("capeedit")
+
+    def _ce_view_press(self, e):
+        self.sk_dragging, self.sk_last = True, (e.x, e.y)
+
+    def _ce_view_drag(self, e):
+        self.ce_yaw = (self.ce_yaw + (e.x - self.sk_last[0]) * 0.8) % 360
+        self.sk_last = (e.x, e.y)
+
+    def _ce_set_size(self, v):
+        self.ce_size = int(round(v))
+        self.ce_size_lbl.configure(text=f"Groesse: {self.ce_size}")
+
+    def _ce_set_strength(self, v):
+        self.ce_strength = max(0.05, min(1.0, v / 100.0))
+        self.ce_str_lbl.configure(text=f"Staerke: {int(round(v))}%")
+
+    def _ce_set_color(self, hx):
+        hx = (hx or "").strip()
+        if not re.fullmatch(r"#[0-9a-fA-F]{6}", hx):
+            self.ce_msg.configure(text="Farbe bitte als #RRGGBB eingeben.", text_color=CORAL)
+            return
+        self.ce_color = tuple(int(hx[i:i + 2], 16) for i in (1, 3, 5))
+        self.ce_swatch.configure(fg_color=hx)
+        self.ce_hex.delete(0, "end")
+        self.ce_hex.insert(0, hx.upper())
+        if self.ce_tool in ("Radierer", "Weich radieren", "Pipette"):
+            self.ce_tool = "Stift"
+            self.ce_tools.set("Stift")
+
+    def _ce_choose_color(self):
+        try:
+            from tkinter import colorchooser
+            rgb, hx = colorchooser.askcolor(color="#%02x%02x%02x" % self.ce_color, parent=self)
+        except Exception:  # noqa: BLE001
+            return
+        if hx:
+            self._ce_set_color(hx)
+
+    def _ce_set_effect(self, label):
+        self.ce_effect = next((k for k, v in self._ce_eff_names.items() if v == label), "none")
+        self._ce_rebuild()
+
+    def _ce_set_n(self, v):
+        self.ce_n = int(round(v))
+        self.ce_n_lbl.configure(text=f"Einzelbilder: {self.ce_n}")
+        self._ce_rebuild()
+
+    def _ce_set_tempo(self, v):
+        self.ce_ticks = max(1, 11 - int(round(v)))        # 10 = schnell (1 Tick), 1 = langsam (10 Ticks)
+        names = {1: "sehr schnell", 2: "schnell", 3: "mittel", 4: "mittel", 5: "langsam"}
+        self.ce_t_lbl.configure(text="Tempo: " + names.get(self.ce_ticks, "sehr langsam"))
+        self._ce_rebuild()
+
+    def _ce_rebuild(self):
+        """Vorschau-Modell der Figur aus dem aktuellen Bild und der gewaehlten Animation neu bauen."""
+        n = 1 if self.ce_effect == "none" else self.ce_n
+        frames = [capeedit.to_hex_frame(f) for f in capeedit.effect_frames(self.ce_grid, self.ce_effect, n)]
+        cosmetics3d.MODELS["__edit__"] = {"parent": "cape", "boxes": [(-5.0, 8.0, -3.2, 5.0, 24.0, -2.2)],
+                                          "color": (250, 204, 40), "frames": frames, "fps": 20.0 / self.ce_ticks}
+
+    def _ce_redraw(self):
+        c = self._CE_CELL
+        w, h = capeedit.W * c, capeedit.H * c
+        base = Image.new("RGBA", (w, h))
+        px = base.load()
+        for y in range(h):
+            for x in range(w):
+                px[x, y] = (58, 62, 78, 255) if ((x // 10) + (y // 10)) % 2 else (44, 47, 60, 255)
+        small = Image.new("RGBA", (capeedit.W, capeedit.H))
+        small.putdata([cell for row in self.ce_grid for cell in row])
+        base.alpha_composite(small.resize((w, h), Image.NEAREST))
+        from PIL import ImageDraw
+        d = ImageDraw.Draw(base)
+        for i in range(capeedit.W + 1):
+            d.line((i * c, 0, i * c, h), fill=(255, 255, 255, 28))
+        for j in range(capeedit.H + 1):
+            d.line((0, j * c, w, j * c), fill=(255, 255, 255, 28))
+        self.ce_img = ImageTk.PhotoImage(base)
+        self.ce_pix.delete("all")
+        self.ce_pix.create_image(0, 0, anchor="nw", image=self.ce_img)
+
+    def _ce_cell(self, e):
+        return int(e.x // self._CE_CELL), int(e.y // self._CE_CELL)
+
+    def _ce_press(self, e):
+        self.ce_undo.append(capeedit.copy_grid(self.ce_grid))
+        del self.ce_undo[:-30]
+        self.ce_last_cell = None
+        self._ce_apply(*self._ce_cell(e), first=True)
+
+    def _ce_move(self, e):
+        self._ce_apply(*self._ce_cell(e), first=False)
+
+    def _ce_apply(self, x, y, first):
+        if not (0 <= x < capeedit.W and 0 <= y < capeedit.H):
+            return
+        if (x, y) == self.ce_last_cell:
+            return
+        self.ce_last_cell = (x, y)
+        t, g = self.ce_tool, self.ce_grid
+        if t == "Stift":
+            capeedit.paint(g, x, y, self.ce_size, self.ce_color, self.ce_strength)
+        elif t == "Radierer":
+            capeedit.erase(g, x, y, self.ce_size, soft=False)
+        elif t == "Weich radieren":
+            capeedit.erase(g, x, y, self.ce_size, soft=True, strength=self.ce_strength)
+        elif t == "Fuellen" and first:
+            capeedit.fill(g, x, y, self.ce_color)
+        elif t == "Pipette" and first:
+            col = capeedit.pick(g, x, y)
+            if col:
+                self._ce_set_color("#%02x%02x%02x" % col)
+                self.ce_tool = "Stift"
+                self.ce_tools.set("Stift")
+        self._ce_rebuild()
+        self._ce_redraw()
+
+    def _ce_undo_do(self):
+        if self.ce_undo:
+            self.ce_grid = self.ce_undo.pop()
+            self._ce_rebuild()
+            self._ce_redraw()
+
+    def _ce_clear(self):
+        self.ce_undo.append(capeedit.copy_grid(self.ce_grid))
+        self.ce_grid = capeedit.new_grid()
+        self._ce_rebuild()
+        self._ce_redraw()
+
+    def _ce_save(self):
+        name = self.ce_name.get().strip()
+        if not name:
+            self.ce_msg.configure(text="Bitte einen Namen eingeben.", text_color=CORAL)
+            return
+        if all(c[3] == 0 for row in self.ce_grid for c in row):
+            self.ce_msg.configure(text="Das Cape ist noch leer.", text_color=CORAL)
+            return
+        n = 1 if self.ce_effect == "none" else self.ce_n
+        frames = [capeedit.to_texture(f) for f in capeedit.effect_frames(self.ce_grid, self.ce_effect, n)]
+        proj = {"grid": capeedit.grid_to_str(self.ce_grid), "effect": self.ce_effect, "frames": self.ce_n,
+                "ticks": self.ce_ticks}
+        try:
+            cid = be.save_cape_frames(name, frames, self.ce_ticks, proj)
+        except OSError as e:
+            self.ce_msg.configure(text=f"Speichern nicht moeglich: {e}", text_color=CORAL)
+            return
+        cur = self._cp_current()
+        if cur:
+            self.av_equipped = [i for i in self.av_equipped if i != cur]
+        self.av_equipped = avatar.toggle(self.av_equipped, cid)
+        self._cos_save()
+        self._render_capes()
+        self._render_cos()
+        self.ce_msg.configure(text=f"'{name}' gespeichert und angezogen. Im Spiel siehst du es beim naechsten Start.",
+                              text_color=AQUA)
 
     def _cp_import(self):
         try:

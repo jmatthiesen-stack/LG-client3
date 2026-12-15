@@ -564,3 +564,51 @@ class CustomCapeTests(unittest.TestCase):
             self.assertNotIn(cid, cosmetics3d.MODELS)
         finally:
             be.data_dir = old
+
+
+class CapeEditTests(unittest.TestCase):
+    def test_tools_and_effects(self):
+        import capeedit as ce
+        g = ce.new_grid()
+        ce.paint(g, 3, 3, 3, (255, 0, 0), 1.0)
+        self.assertEqual(g[3][3], (255, 0, 0, 255))
+        ce.erase(g, 3, 3, 1, soft=True, strength=0.5)
+        self.assertTrue(0 < g[3][3][3] < 255)
+        ce.erase(g, 3, 3, 3, soft=False)
+        self.assertEqual(g[3][3][3], 0)
+        ce.fill(g, 0, 0, (0, 255, 0))
+        self.assertEqual(g[15][9], (0, 255, 0, 255))
+        for eff in ce.EFFECTS:
+            fr = ce.effect_frames(g, eff, 6)
+            self.assertEqual(len(fr), 1 if eff == "none" else 6)
+            self.assertEqual(len(ce.to_hex_frame(fr[-1])), 960)
+        tex = ce.to_texture(g)
+        self.assertEqual(tex.size, (64, 64))
+        self.assertEqual(ce.grid_from_str(ce.grid_to_str(g)), g)
+        self.assertEqual(ce.from_texture(tex)[5][5], g[5][5])
+
+
+class CapeSaveTests(unittest.TestCase):
+    def test_animated_save(self):
+        import tempfile
+        from pathlib import Path
+        import backend as be
+        import capeedit as ce
+        import cosmetics3d
+        tmp = Path(tempfile.mkdtemp())
+        old = be.data_dir
+        be.data_dir = lambda: tmp
+        try:
+            g = ce.new_grid()
+            ce.paint(g, 4, 4, 3, (255, 0, 0))
+            frames = [ce.to_texture(f) for f in ce.effect_frames(g, "wave", 5)]
+            cid = be.save_cape_frames("Welle", frames, 2, {"grid": ce.grid_to_str(g)})
+            self.assertEqual(be.list_custom_capes(), ["Welle"])
+            self.assertEqual(len(cosmetics3d.MODELS[cid]["frames"]), 5)
+            self.assertEqual(cosmetics3d.MODELS[cid]["fps"], 10.0)
+            self.assertIsNotNone(be.load_cape_project("Welle"))
+            be.delete_custom_cape("Welle")
+            self.assertEqual(be.list_custom_capes(), [])
+            self.assertEqual(list(be.custom_capes_dir().iterdir()), [])
+        finally:
+            be.data_dir = old

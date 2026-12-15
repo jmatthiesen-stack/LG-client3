@@ -41,7 +41,8 @@ public final class CustomCapes {
             lastScan = now;
             List<String> out = new ArrayList<>();
             try (Stream<Path> s = Files.isDirectory(dir()) ? Files.list(dir()) : Stream.<Path>empty()) {
-                s.filter(p -> p.getFileName().toString().endsWith(".png")).sorted().forEach(p -> {
+                s.filter(p -> p.getFileName().toString().endsWith(".png")
+                        && !p.getFileName().toString().matches(".*_f\\d+\\.png")).sorted().forEach(p -> {
                     String n = p.getFileName().toString();
                     out.add(n.substring(0, n.length() - 4));
                 });
@@ -56,15 +57,49 @@ public final class CustomCapes {
         return id != null && id.startsWith(PREFIX) && names().contains(id.substring(PREFIX.length()));
     }
 
-    /** Textur eines eigenen Capes (laedt sie bei Bedarf oder wenn die Datei sich geaendert hat). */
-    public static synchronized Identifier texture(String id) {
+    /** Textur des ersten Bildes eines eigenen Capes. */
+    public static Identifier texture(String id) {
+        return id == null || !id.startsWith(PREFIX) ? null : load(id.substring(PREFIX.length()));
+    }
+
+    /** Anzahl Einzelbilder (Dateien slug.png, slug_f1.png, ...). */
+    private static int frameCount(String slug) {
+        int n = 1;
+        while (Files.isRegularFile(dir().resolve(slug + "_f" + n + ".png"))) n++;
+        return n;
+    }
+
+    private static int ticksPerFrame(String slug) {
+        try {
+            return Math.max(1, Math.min(40, Integer.parseInt(Files.readString(dir().resolve(slug + ".txt")).trim())));
+        } catch (Exception e) {
+            return 3;
+        }
+    }
+
+    private static final Map<String, long[]> META = new HashMap<>();   // slug -> {Bilder, Ticks, Zeitpunkt}
+
+    /** Textur zum aktuellen Zeitpunkt (animierte Capes wechseln die Bilder). */
+    public static synchronized Identifier frameTexture(String id, float age) {
         if (id == null || !id.startsWith(PREFIX)) return null;
         String slug = id.substring(PREFIX.length());
-        Path p = dir().resolve(slug + ".png");
+        long now = System.currentTimeMillis();
+        long[] m = META.get(slug);
+        if (m == null || now - m[2] > 5000) {
+            m = new long[] {frameCount(slug), ticksPerFrame(slug), now};
+            META.put(slug, m);
+        }
+        int frames = (int) m[0];
+        int idx = frames <= 1 ? 0 : ((int) (age / (int) m[1]) % frames + frames) % frames;
+        return load(idx == 0 ? slug : slug + "_f" + idx);
+    }
+
+    private static synchronized Identifier load(String key) {
+        Path p = dir().resolve(key + ".png");
         try {
             if (!Files.isRegularFile(p)) return null;
             long m = Files.getLastModifiedTime(p).toMillis();
-            Entry e = LOADED.computeIfAbsent(slug, k -> new Entry());
+            Entry e = LOADED.computeIfAbsent(key, k -> new Entry());
             if (e.id != null && e.modified == m) return e.id;
             try (InputStream in = Files.newInputStream(p)) {
                 NativeImage img = NativeImage.read(in);
@@ -72,7 +107,8 @@ public final class CustomCapes {
                     img.close();
                     return null;
                 }
-                Identifier ident = Identifier.fromNamespaceAndPath("legendeninsel", "customcape/" + slug.toLowerCase(java.util.Locale.ROOT));
+                Identifier ident = Identifier.fromNamespaceAndPath("legendeninsel",
+                        "customcape/" + key.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9_.-]", "_"));
                 if (e.id != null) Minecraft.getInstance().getTextureManager().release(e.id);
                 Minecraft.getInstance().getTextureManager().register(ident, new DynamicTexture(() -> "legendeninsel cape", img));
                 e.id = ident;

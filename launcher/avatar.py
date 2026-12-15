@@ -20,6 +20,9 @@ def idle_pose(t: float) -> dict:
 def emote_pose(name: str | None, t: float) -> dict:
     """Haltung der Figur zum Zeitpunkt t (Sekunden). Ohne Emote: ruhiges Atmen."""
     s, s2 = math.sin(t * 12), math.sin(t * 6)
+    if name == "walk":
+        w = math.sin(t * 7) * 32
+        return {"rarm": (w, 0, -3), "larm": (-w, 0, 3), "rleg": (-w, 0, 0), "lleg": (w, 0, 0)}
     if name == "wave":
         return {"rarm": (-165, 0, -20 + 22 * s), "larm": (0, 0, 5), "head": (0, 0, 4)}
     if name == "applause":
@@ -153,7 +156,7 @@ def _extras(item_id: str, t: float, pose: dict) -> list:
         return [{"boxes": d["boxes"], "color": col, "parent": par}]
     if par == "cape" and d.get("frames"):
         sway = 7 + 4 * math.sin(t * 2.0)
-        fr = d["frames"][int(t * 5) % len(d["frames"])]
+        fr = d["frames"][int(t * d.get("fps", 5)) % len(d["frames"])]
         groups: dict = {}
         for y in range(16):
             for x in range(10):
@@ -180,8 +183,31 @@ def _extras(item_id: str, t: float, pose: dict) -> list:
     return []
 
 
+def elytra_extras(item_id: str, t: float) -> list:
+    """Elytra (zwei Fluegel) mit dem Muster eines Capes; Fluegel schlagen leicht."""
+    d = cosmetics3d.MODELS.get(item_id)
+    if not d or not d.get("frames"):
+        return []
+    fr = d["frames"][int(t * d.get("fps", 5)) % len(d["frames"])]
+    flap = 8 + 6 * math.sin(t * 2.2)
+    out = []
+    for side in (1, -1):
+        groups: dict = {}
+        for j in range(16):
+            for i in range(8):
+                sx = min(9, i * 10 // 8)
+                c = fr[(j * 10 + sx) * 6:(j * 10 + sx) * 6 + 6]
+                x0 = side * (0.8 + i)
+                x1 = side * (1.8 + i)
+                groups.setdefault(c, []).append((min(x0, x1), 25.0 - j - 1.5, -3.6, max(x0, x1), 25.0 - j - 0.5, -2.6))
+        out += [{"boxes": bx, "color": tuple(int(c[k:k + 2], 16) for k in (0, 2, 4)), "parent": "body",
+                 "rot": (10, side * (flap + 12), side * -6), "pivot": (side * 0.8, 22, -2.8)}
+                for c, bx in groups.items()]
+    return out
+
+
 def render_avatar(skin, yaw=20.0, pitch=6.0, slim=False, size=(340, 460), bg=(0, 0, 0, 0), overlay=True,
-                  emote: str | None = None, t: float = 0.0, equipped=()):
+                  emote: str | None = None, t: float = 0.0, equipped=(), elytra: str | None = None):
     pose = emote_pose(emote, t)
     extras = _props(emote, t)
     comp = -18.0 if emote == "island" else -float(pose.get("dy", 0.0))   # "dy" verschiebt auch die Requisiten
@@ -189,6 +215,8 @@ def render_avatar(skin, yaw=20.0, pitch=6.0, slim=False, size=(340, 460), bg=(0,
         ex["boxes"] = [(b[0], b[1] + comp, b[2], b[3], b[4] + comp, b[5]) for b in ex["boxes"]]
     for i in equipped:
         extras += _extras(i, t, pose)
+    if elytra:
+        extras += elytra_extras(elytra, t)
     return skin3d.render(skin, yaw, pitch, slim=slim, size=size, bg=bg, overlay=overlay, pose=pose, extras=extras,
                           span=(60.0, 84.0) if emote == "island" else (30.0, 46.0),
                           mid=31.0 if emote == "island" else 22.0)
