@@ -6,6 +6,7 @@
     "LivingEntityRendererMixin",
     "ServerEntryMixin",
     "ServerListMixin",
+    "PlayerListMixin",
     "PlayerModelMixin"
   ],
   "injectors": {

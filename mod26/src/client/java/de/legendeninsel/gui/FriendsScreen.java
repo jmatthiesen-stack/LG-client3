@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import de.legendeninsel.core.ModConfig;
+import de.legendeninsel.host.HostManager;
 import de.legendeninsel.modules.FriendsModule;
 import de.legendeninsel.util.Theme;
 
@@ -113,8 +114,10 @@ public class FriendsScreen extends Screen {
         ctx.fillGradient(px, py, px + pw, py + 40, Theme.withAlpha(0xFF4ADE80, 0.16f), 0x000B1A2E);
         txt(ctx, "FREUNDE", px + 14, py + 12, 0xFF4ADE80);
         String cnt = FriendsModule.onlinePlayers().isEmpty() ? "Nicht auf einem Server" : "Auf diesem Server";
-        txt(ctx, cnt, px + pw - 14 - this.font.width(cnt), py + 12,
-                Theme.MUTED);
+        txt(ctx, cnt, px + pw - 118 - this.font.width(cnt), py + 12, Theme.MUTED);
+        boolean hh = in(mx, my, px + pw - 106, py + 8, 94, 18);
+        ctx.fill(px + pw - 106, py + 8, px + pw - 12, py + 26, hh ? 0xFFE0B020 : 0xFFB8901A);
+        ctx.centeredText(this.font, HostManager.hosting() ? "Host: AN" : "Welt hosten", px + pw - 59, py + 13, 0xFF1A1204);
 
         // Eingabe
         ctx.fill(lx0, py + 42, lx1 - 80, py + 62, 0x90070F1C);
@@ -140,7 +143,12 @@ public class FriendsScreen extends Screen {
             boolean on = online.contains(friends.get(i).toLowerCase(java.util.Locale.ROOT));
             ctx.fill(lx0, y, lx1, y + ROW - 2, 0x80102640);
             ctx.fill(lx0 + 6, y + 6, lx0 + 12, y + 12, on ? 0xFF4ADE80 : 0xFF4A5568);
-            txt(ctx, friends.get(i), lx0 + 18, y + 5, on ? Theme.CREAM : Theme.MUTED);
+            txt(ctx, friends.get(i) + (on ? "  (online)" : ""), lx0 + 18, y + 5, on ? Theme.CREAM : Theme.MUTED);
+            if (HostManager.hosting() && !on) {
+                boolean ih = in(mx, my, lx1 - 66, y + 2, 44, 14);
+                ctx.fill(lx1 - 66, y + 2, lx1 - 22, y + 16, ih ? 0xFFE0B020 : 0xFFB8901A);
+                ctx.centeredText(this.font, "Einladen", lx1 - 44, y + 5, 0xFF1A1204);
+            }
             boolean xh = in(mx, my, lx1 - 18, y + 2, 14, 14);
             ctx.fill(lx1 - 18, y + 2, lx1 - 4, y + 16, xh ? 0xFFCC4444 : 0x80803A3A);
             ctx.centeredText(this.font, "x", lx1 - 11, y + 5, Theme.CREAM);
@@ -194,9 +202,20 @@ public class FriendsScreen extends Screen {
         FriendsModule m = mod();
         if (in(mx, my, px + pw - 74, py + ph - 24, 62, 16)) { this.onClose(); return true; }
         if (in(mx, my, lx1 - 74, py + 42, 74, 20)) { addTyped(); return true; }
+        if (in(mx, my, px + pw - 106, py + 8, 94, 18)) {
+            this.minecraft.setScreenAndShow(new HostScreen(this));
+            return true;
+        }
         if (m != null && my >= ly0 + 6 && my < ly1) {
             List<String> friends = m.names();
             int i = (int) ((my - ly0 - 6 + scrollL) / ROW);
+            if (HostManager.hosting() && mx >= lx1 - 66 && mx < lx1 - 22 && i >= 0 && i < friends.size()
+                    && mx >= lx0 && my - (ly0 + 6 + i * ROW - scrollL) >= 2 && my - (ly0 + 6 + i * ROW - scrollL) < 16) {
+                this.minecraft.keyboardHandler.setClipboard("Komm auf meine Minecraft-Welt! Direkt verbinden mit: "
+                        + HostManager.bestAddress() + " (Minecraft Java 26.3)");
+                say("Einladung für " + friends.get(i) + " kopiert - schick sie ihm (z. B. per Discord).", 0xFF4ADE80);
+                return true;
+            }
             if (mx >= lx0 && mx < lx1 && i >= 0 && i < friends.size() && mx >= lx1 - 18 && mx < lx1 - 4) {
                 String n = friends.get(i);
                 m.remove(n);

@@ -1400,6 +1400,12 @@ def sync_servers(cfg: Config, instance: Path) -> None:
         except Exception as e:  # noqa: BLE001
             append_log(f"[Server] {s.get('ip')}: {e!r}")
     pin_official_server(instance)
+    try:   # Launcher-Freunde fuer den Freunde-Tab im Spiel
+        (instance / "legendeninsel").mkdir(parents=True, exist_ok=True)
+        names = [f["mc"] for f in cfg.friends if _MC_NAME.match(f.get("mc", ""))]
+        (instance / "legendeninsel" / "friends.txt").write_text("\n".join(names), encoding="utf-8")
+    except OSError as e:
+        append_log(f"[Freunde] {e!r}")
     target = instance / "legendeninsel" / "banners"
     target.mkdir(parents=True, exist_ok=True)
     wanted = set()

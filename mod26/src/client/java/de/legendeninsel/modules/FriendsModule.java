@@ -34,6 +34,7 @@ public class FriendsModule extends Module {
     private Set<String> lastOnline = new HashSet<>();
     private Object lastHandler;
     private int settle;
+    private boolean launcherImported;
 
     public FriendsModule() {
         super("friends", "Freunde", "Freundesliste (Taste K): wer ist online, Meldungen, Hervorhebung.",
@@ -94,6 +95,13 @@ public class FriendsModule extends Module {
     // ----------------------------------------------------------------- Takt
     @Override
     public void tick() {
+        if (mc().level == null && (de.legendeninsel.host.HostManager.maxPlayers > 0 || !de.legendeninsel.host.HostManager.status().isEmpty())) {
+            de.legendeninsel.host.HostManager.cleanup();   // Welt verlassen -> Hosting ist vorbei
+        }
+        if (!launcherImported) {
+            launcherImported = true;
+            importLauncherFriends();
+        }
         while (key.consumeClick()) {
             if (mc().gui.screen() == null) mc().setScreenAndShow(new de.legendeninsel.gui.FriendsScreen(null));
         }
@@ -123,6 +131,17 @@ public class FriendsModule extends Module {
 
     private void announce(String msg, int rgb) {
         mc().player.sendOverlayMessage(Component.literal("Freund: " + msg));
+    }
+
+    /** Freunde aus dem Launcher (legendeninsel/friends.txt, eine Zeile pro Name) in die Mod-Liste uebernehmen. */
+    private void importLauncherFriends() {
+        try {
+            java.nio.file.Path p = net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir()
+                    .resolve("legendeninsel").resolve("friends.txt");
+            if (!java.nio.file.Files.isRegularFile(p)) return;
+            for (String line : java.nio.file.Files.readAllLines(p)) addFriend(line);
+        } catch (Exception ignored) {
+        }
     }
 
     // ----------------------------------------------------------------- HUD
