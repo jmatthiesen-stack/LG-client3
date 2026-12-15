@@ -1347,6 +1347,24 @@ def add_server(cfg: Config, name: str, ip: str) -> dict:
     return s
 
 
+_INVITE_ADDR = re.compile(r"(?<![\w.-])((?:\d{1,3}\.){3}\d{1,3}:\d{2,5}|[a-z0-9][a-z0-9.-]*\.[a-z]{2,}(?::\d{2,5})?)(?![\w.-])", re.I)
+
+
+def parse_invite(text: str) -> str | None:
+    """Zieht die Server-Adresse aus einem eingefuegten Einladungstext (IP:Port oder Domain[:Port])."""
+    for m in _INVITE_ADDR.finditer(text or ""):
+        addr = m.group(1).lower()
+        host, _, port = addr.partition(":")
+        if port and not (1 <= int(port) <= 65535):
+            continue
+        if re.fullmatch(r"(\d{1,3}\.){3}\d{1,3}", host) and not port:
+            continue
+        if host.endswith((".exe", ".txt", ".png", ".jpg")):
+            continue
+        return addr
+    return None
+
+
 def remove_server(cfg: Config, ip: str) -> None:
     if server_slug(ip) == server_slug(OFFICIAL_SERVER["ip"]):
         return  # der verifizierte Server bleibt immer in der Liste

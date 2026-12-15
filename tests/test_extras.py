@@ -520,3 +520,12 @@ class OfficialServerTests(unittest.TestCase):
         be.remove_server(c, be.OFFICIAL_SERVER["ip"])
         self.assertEqual(c.saved, 0)
         self.assertTrue(be.all_servers(c)[0]["official"])
+
+
+class InviteTests(unittest.TestCase):
+    def test_parse_invite(self):
+        import backend as be
+        t = "Komm auf meine Minecraft-Welt! Direkt verbinden mit: 84.12.5.9:51234 (Minecraft Java 26.3)"
+        self.assertEqual(be.parse_invite(t), "84.12.5.9:51234")
+        self.assertEqual(be.parse_invite("play.beispiel.net:25566"), "play.beispiel.net:25566")
+        self.assertIsNone(be.parse_invite("hallo welt 26.3"))

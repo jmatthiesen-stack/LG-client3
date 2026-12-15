@@ -472,12 +472,28 @@ class App(ctk.CTk):
         self.sv_ip.pack(side="left", padx=(0, 8))
         AnimButton(bar, text="+ Server hinzufuegen", width=170, corner_radius=10, fg_color=AQUA,
                       text_color="#FFFFFF", hover_color=HOVER, command=self._sv_add).pack(side="left")
+        inv = ctk.CTkFrame(p, fg_color=PANEL, corner_radius=14)
+        inv.pack(fill="x", padx=28, pady=(0, 8))
+        self.sv_inv = ctk.CTkEntry(inv, width=420, placeholder_text="Einladung eines Freundes hier einfuegen (Adresse)",
+                                   fg_color=BG, border_color=PANEL_HI)
+        self.sv_inv.pack(side="left", padx=(14, 8), pady=12)
+        AnimButton(inv, text="Einladung beitreten", width=170, corner_radius=10, fg_color=GOLD,
+                   text_color="#1A1204", hover_color="#FFD27A", command=self._sv_invite).pack(side="left")
         self.sv_msg = ctk.CTkLabel(p, text="", text_color=MUTED, anchor="w")
         self.sv_msg.pack(fill="x", padx=30)
         self.sv_list = ctk.CTkScrollableFrame(p, fg_color=BG)
         self.sv_list.pack(fill="both", expand=True, padx=22, pady=(0, 14))
         self.sv_images: list = []
         self._render_servers()
+
+    def _sv_invite(self):
+        addr = be.parse_invite(self.sv_inv.get())
+        if not addr:
+            self._sv_say("In dem Text steht keine Server-Adresse (z. B. 192.168.0.5:25565).", CORAL)
+            return
+        self.sv_inv.delete(0, "end")
+        self._sv_say(f"Trete {addr} bei ...", AQUA)
+        self._sv_join(addr)
 
     def _sv_say(self, text, color=MUTED):
         self.sv_msg.configure(text=text, text_color=color)
