@@ -499,3 +499,11 @@ class ShopTests(unittest.TestCase):
             self.assertTrue(b["items"])
             for x in b["items"]:
                 self.assertIn(x, ids)
+
+    def test_bundle_one_item_per_slot(self):
+        import shop
+        import cosmetics3d
+        slot = {c["id"]: (c["slot"] or c["id"]) for c in cosmetics3d.CATALOG}
+        for b in shop.BUNDLES + shop.CREATOR_BUNDLES:
+            slots = [slot[x] for x in b["items"]]
+            self.assertEqual(len(slots), len(set(slots)), b["name"])

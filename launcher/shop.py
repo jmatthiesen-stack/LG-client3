@@ -15,7 +15,7 @@ BUNDLES = [
     {"name": "Cyber-Bundle", "color": (40, 200, 140), "desc": "Matrix, Neon und Jetpack.",
      "items": ["visor", "cape_matrix", "jetpack", "lightning"]},
     {"name": "Winter-Bundle", "color": (170, 220, 245), "desc": "Schnee, Muetze und Zuckerstange.",
-     "items": ["hat_santa", "cape_candy", "antlers", "snow"]},
+     "items": ["hat_santa", "cape_candy", "glasses", "snow"]},
     {"name": "Magier-Bundle", "color": (130, 80, 200), "desc": "Zauberhut und Funken.",
      "items": ["hat_wizard", "cape_galaxy", "magic", "pet_crystal"]},
 ]
