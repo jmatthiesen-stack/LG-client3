@@ -1793,6 +1793,8 @@ class App(ctk.CTk):
             brow.pack(pady=(2, 10))
             AnimButton(brow, text="Bearbeiten", height=24, width=84, fg_color=PANEL_HI, hover_color=HOVER,
                        command=lambda x=slug: self._ce_open(x)).pack(side="left", padx=2)
+            AnimButton(brow, text="PNG", height=24, width=44, fg_color=PANEL_HI, hover_color=GOLD,
+                       command=lambda x=slug: self._cp_export_png(x)).pack(side="left", padx=2)
             AnimButton(brow, text="Teilen", height=24, width=60, fg_color=PANEL_HI, hover_color=GOLD,
                        command=lambda x=slug: self._cp_export(x)).pack(side="left", padx=2)
             AnimButton(brow, text="\u2715", height=24, width=30, fg_color=PANEL_HI, hover_color=CORAL,
@@ -2215,6 +2217,21 @@ class App(ctk.CTk):
         try:
             be.export_cape(slug, Path(dest))
             self._sk_msg("Gespeichert! Schick die Datei einem Freund - er fuegt sie bei 'Eigene Capes' hinzu.", AQUA)
+        except (ValueError, OSError) as e:
+            self._sk_msg(str(e), CORAL)
+
+    def _cp_export_png(self, slug):
+        try:
+            from tkinter import filedialog
+            dest = filedialog.asksaveasfilename(title="Cape als Bild speichern", parent=self, initialfile=f"{slug}.png",
+                                                defaultextension=".png", filetypes=[("PNG-Bild", "*.png")])
+        except Exception:  # noqa: BLE001
+            return
+        if not dest:
+            return
+        try:
+            n = be.export_cape_png(slug, Path(dest))
+            self._sk_msg("Als PNG gespeichert." if n == 1 else f"Als PNG gespeichert ({n} Bilder, Animation).", AQUA)
         except (ValueError, OSError) as e:
             self._sk_msg(str(e), CORAL)
 

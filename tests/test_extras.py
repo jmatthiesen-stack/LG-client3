@@ -645,3 +645,22 @@ class CapeShareTests(unittest.TestCase):
             self.assertNotIn("Mojang_Office", be.list_custom_capes())   # kommt nicht zurueck
         finally:
             be.data_dir = old
+
+
+class CapePngTests(unittest.TestCase):
+    def test_png_export_and_official(self):
+        import tempfile
+        from pathlib import Path
+        from PIL import Image
+        import backend as be
+        tmp = Path(tempfile.mkdtemp())
+        old = be.data_dir
+        be.data_dir = lambda: tmp
+        try:
+            be.register_custom_capes()
+            self.assertIn("Legenden_Insel_Cape", be.list_custom_capes())
+            out = tmp / "x.png"
+            self.assertEqual(be.export_cape_png("Legenden_Insel_Cape", out), 1)
+            self.assertEqual(Image.open(out).size, (64, 32))
+        finally:
+            be.data_dir = old

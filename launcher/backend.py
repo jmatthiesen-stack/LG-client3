@@ -1435,6 +1435,8 @@ def normalize_cape(img):
     from PIL import Image
     img = img.convert("RGBA")
     w, h = img.size
+    if (w, h) == (64, 64):                           # schon im Spielformat (z. B. aus dem Cape-Editor)
+        return img
     if w < 22 or h < 17 or w > 4096 or h > 4096:
         raise ValueError("Das Bild hat keine Cape-Groesse (erwartet z. B. 64x32 oder 22x17).")
     if abs(w * 17 - h * 22) <= max(w, h):          # 22:17 (OptiFine-Format)
@@ -1552,6 +1554,27 @@ def export_cape(slug: str, dest: Path) -> None:
     with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED) as z:
         for f in files:
             z.write(f, f.name)
+
+
+def export_cape_png(slug: str, dest: Path) -> int:
+    """Cape als normales Bild (Mojang-Format 64x32) speichern. Animierte Capes: weitere Bilder als _2, _3 ...
+    Gibt die Anzahl gespeicherter Dateien zurueck."""
+    from PIL import Image
+    slug = _cape_slug(slug)
+    d = custom_capes_dir()
+    files = [d / f"{slug}.png"] + sorted((f for f in d.glob(f"{slug}_f*.png") if f.stem.rsplit("_f", 1)[0] == slug
+                                           and f.stem.rsplit("_f", 1)[1].isdigit()),
+                                          key=lambda f: int(f.stem.rsplit("_f", 1)[1]))
+    if not files[0].exists():
+        raise ValueError("Cape nicht gefunden.")
+    dest = Path(dest)
+    n = 0
+    for i, f in enumerate(files):
+        with Image.open(f) as im:
+            out = im.convert("RGBA").crop((0, 0, 64, 32))
+        out.save(dest if i == 0 else dest.with_name(f"{dest.stem}_{i + 1}{dest.suffix}"))
+        n += 1
+    return n
 
 
 def import_licape(src: Path) -> str:
