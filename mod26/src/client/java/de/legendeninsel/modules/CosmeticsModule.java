@@ -292,12 +292,26 @@ public class CosmeticsModule extends LogicModule {
 
     public static Item find(String id) {
         for (Item i : CATALOG) if (i.id.equals(id)) return i;
-        return null;
+        return customItem(id);
+    }
+
+    private static final java.util.Map<String, Item> CUSTOM = new java.util.HashMap<>();
+
+    private static Item customItem(String id) {
+        if (id == null || !de.legendeninsel.render.CustomCapes.isCustom(id)) return null;
+        return CUSTOM.computeIfAbsent(id, k -> model(k, "Eigenes Cape: " + k.substring(de.legendeninsel.render.CustomCapes.PREFIX.length()),
+                "Dein eigenes Cape aus dem Launcher (nur fuer dich sichtbar).", 0xFFFACC28, "cape"));
     }
 
     public static List<Item> of(Type t) {
         List<Item> out = new ArrayList<>();
         for (Item i : CATALOG) if (i.type == t) out.add(i);
+        if (t == Type.MODEL) {
+            for (String n : de.legendeninsel.render.CustomCapes.names()) {
+                Item c = customItem(de.legendeninsel.render.CustomCapes.PREFIX + n);
+                if (c != null) out.add(c);
+            }
+        }
         return out;
     }
 

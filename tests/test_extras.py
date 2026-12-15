@@ -529,3 +529,38 @@ class InviteTests(unittest.TestCase):
         self.assertEqual(be.parse_invite(t), "84.12.5.9:51234")
         self.assertEqual(be.parse_invite("play.beispiel.net:25566"), "play.beispiel.net:25566")
         self.assertIsNone(be.parse_invite("hallo welt 26.3"))
+
+
+class CustomCapeTests(unittest.TestCase):
+    def test_import_and_register(self):
+        import tempfile
+        from pathlib import Path
+        from PIL import Image
+        import backend as be
+        import cosmetics3d
+        import avatar
+        import skin3d
+        tmp = Path(tempfile.mkdtemp())
+        old = be.data_dir
+        be.data_dir = lambda: tmp
+        try:
+            im = Image.new("RGBA", (64, 32), (0, 0, 0, 0))
+            for x in range(1, 11):
+                for y in range(1, 17):
+                    im.putpixel((x, y), (200, 30 + x * 15, 100 + y * 8, 255))
+            src = tmp / "Mein Cape.png"
+            im.save(src)
+            cid = be.import_cape(src)
+            self.assertEqual(cid, "custom_Mein_Cape")
+            out = Image.open(tmp / "capes" / "Mein_Cape.png")
+            self.assertEqual(out.size, (64, 64))
+            self.assertIn(cid, cosmetics3d.MODELS)
+            r = avatar.render_avatar(skin3d.default_skin(), 160, 6, size=(100, 130), equipped=[cid], t=0.4)
+            self.assertEqual(r.size, (100, 130))
+            Image.new("RGBA", (50, 50)).save(tmp / "bad.png")
+            with self.assertRaises(ValueError):
+                be.import_cape(tmp / "bad.png")
+            be.delete_custom_cape("Mein_Cape")
+            self.assertNotIn(cid, cosmetics3d.MODELS)
+        finally:
+            be.data_dir = old

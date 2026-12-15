@@ -1410,6 +1410,93 @@ def remove_banner(ip: str) -> None:
         pass
 
 
+# --------------------------------------------------------------------------- Eigene Capes
+CAPE_PREFIX = "custom_"
+
+
+def custom_capes_dir() -> Path:
+    p = data_dir() / "capes"
+    p.mkdir(parents=True, exist_ok=True)
+    return p
+
+
+def _cape_slug(name: str) -> str:
+    slug = re.sub(r"[^A-Za-z0-9_-]+", "_", name).strip("_")[:32]
+    return slug or "cape"
+
+
+def normalize_cape(img):
+    """Beliebige Cape-PNG (64x32, 22x17 oder HD-Vielfache davon) -> 64x64-Bild fuer das Spiel."""
+    from PIL import Image
+    img = img.convert("RGBA")
+    w, h = img.size
+    if w < 22 or h < 17 or w > 4096 or h > 4096:
+        raise ValueError("Das Bild hat keine Cape-Groesse (erwartet z. B. 64x32 oder 22x17).")
+    if abs(w * 17 - h * 22) <= max(w, h):          # 22:17 (OptiFine-Format)
+        part = img.resize((22, 17), Image.NEAREST)
+    elif w == h * 2:                                # 64:32 (Mojang-Format, auch HD)
+        part = img.resize((64, 32), Image.NEAREST)
+    else:
+        raise ValueError("Das Bild hat keine Cape-Groesse (erwartet z. B. 64x32 oder 22x17).")
+    out = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+    out.paste(part, (0, 0))
+    return out
+
+
+def import_cape(src: Path, name: str = "") -> str:
+    """Cape-PNG uebernehmen. Gibt die Kosmetik-ID zurueck (custom_<name>)."""
+    from PIL import Image
+    src = Path(src)
+    if src.suffix.lower() != ".png":
+        raise ValueError("Bitte eine PNG-Datei waehlen.")
+    if src.stat().st_size > 5_000_000:
+        raise ValueError("Die Datei ist zu gross.")
+    with Image.open(src) as im:
+        im.load()
+        out = normalize_cape(im)
+    slug = _cape_slug(name or src.stem)
+    out.save(custom_capes_dir() / f"{slug}.png")
+    register_custom_capes()
+    return CAPE_PREFIX + slug
+
+
+def list_custom_capes() -> list[str]:
+    return sorted(p.stem for p in custom_capes_dir().glob("*.png"))
+
+
+def delete_custom_cape(slug: str) -> None:
+    try:
+        (custom_capes_dir() / f"{_cape_slug(slug)}.png").unlink()
+    except OSError:
+        pass
+    register_custom_capes()
+
+
+def register_custom_capes() -> None:
+    """Eigene Capes in Katalog und 3D-Modelle (Vorschau im Launcher) eintragen."""
+    import cosmetics3d
+    from PIL import Image
+    cosmetics3d.CATALOG[:] = [c for c in cosmetics3d.CATALOG if not c["id"].startswith(CAPE_PREFIX)]
+    for k in [k for k in cosmetics3d.MODELS if k.startswith(CAPE_PREFIX)]:
+        del cosmetics3d.MODELS[k]
+    for slug in list_custom_capes():
+        try:
+            with Image.open(custom_capes_dir() / f"{slug}.png") as im:
+                face = im.convert("RGBA").crop((1, 1, 11, 17))
+        except (OSError, ValueError):
+            continue
+        hexes = []
+        for y in range(16):
+            for x in range(10):
+                r, g, b, a = face.getpixel((x, y))
+                hexes.append("%02x%02x%02x" % ((r, g, b) if a > 40 else (70, 74, 90)))
+        cid = CAPE_PREFIX + slug
+        cosmetics3d.MODELS[cid] = {"parent": "cape", "boxes": [(-5.0, 8.0, -3.2, 5.0, 24.0, -2.2)],
+                                   "color": (250, 204, 40), "frames": ["".join(hexes)]}
+        cosmetics3d.CATALOG.append({"id": cid, "name": "Eigenes Cape: " + slug, "desc": "Eigenes Cape",
+                                    "type": "model", "slot": "cape", "animated": False, "color": (250, 204, 40)})
+
+
 def sync_servers(cfg: Config, instance: Path) -> None:
     """Vor dem Start: eigene Server in die Serverliste und Banner in den Ordner fuer den Mod kopieren."""
     for s in reversed(cfg.servers):
@@ -1424,6 +1511,14 @@ def sync_servers(cfg: Config, instance: Path) -> None:
         (instance / "legendeninsel" / "friends.txt").write_text("\n".join(names), encoding="utf-8")
     except OSError as e:
         append_log(f"[Freunde] {e!r}")
+    cdst = instance / "legendeninsel" / "capes"     # eigene Capes fuer den Mod
+    cdst.mkdir(parents=True, exist_ok=True)
+    mine = {f"{n}.png" for n in list_custom_capes()}
+    for n in mine:
+        shutil.copyfile(custom_capes_dir() / n, cdst / n)
+    for f in cdst.glob("*.png"):
+        if f.name not in mine:
+            f.unlink()
     target = instance / "legendeninsel" / "banners"
     target.mkdir(parents=True, exist_ok=True)
     wanted = set()

@@ -32,11 +32,16 @@ public final class CosmeticModels {
 
         /** frames > 1: animierte Textur aus <id>_f0.png ... und wird der Reihe nach gezeigt. */
         Model(String id, boolean onHead, ModelPart part, Animator animator, int frames) {
+            this(id, onHead, part, animator, frames, null);
+        }
+
+        /** override != null: feste Textur (eigene Capes). */
+        Model(String id, boolean onHead, ModelPart part, Animator animator, int frames, Identifier override) {
             this.id = id;
-            this.texture = Identifier.fromNamespaceAndPath("legendeninsel", "textures/cosmetics/" + id + ".png");
+            this.texture = override != null ? override : Identifier.fromNamespaceAndPath("legendeninsel", "textures/cosmetics/" + id + ".png");
             this.frames = new Identifier[Math.max(1, frames)];
             for (int i = 0; i < this.frames.length; i++) {
-                this.frames[i] = frames > 1
+                this.frames[i] = override != null ? override : frames > 1
                         ? Identifier.fromNamespaceAndPath("legendeninsel", "textures/cosmetics/" + id + "_f" + i + ".png")
                         : this.texture;
             }
@@ -57,6 +62,19 @@ public final class CosmeticModels {
 
     public static Model get(String id) {
         if (MODELS.isEmpty()) init();
+        if (id != null && id.startsWith(CustomCapes.PREFIX)) {
+            Identifier tex = CustomCapes.texture(id);
+            if (tex == null) return null;
+            Model m = MODELS.get(id);
+            if (m == null || !tex.equals(m.texture)) {
+                m = new Model(id, false, build(root -> root.addOrReplaceChild("cape",
+                        cubes(new float[][] {{-5f, 0f, 2.2f, 10f, 16f, 1f}}), PartPose.ZERO)),
+                        (root, age, limb, sneak) -> root.getChild("cape").xRot = 0.08f + limb * 0.7f + (sneak ? 0.3f : 0f),
+                        1, tex);
+                MODELS.put(id, m);
+            }
+            return m;
+        }
         return MODELS.get(id);
     }
 

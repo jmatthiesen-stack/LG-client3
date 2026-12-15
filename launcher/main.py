@@ -210,6 +210,7 @@ class App(ctk.CTk):
         self._build_shots()
         self._build_mods()
         self._build_friends()
+        be.register_custom_capes()
         self._build_cosmetics()
         self._build_shop()
         self._build_skins()
@@ -1695,7 +1696,7 @@ class App(ctk.CTk):
         top = ctk.CTkFrame(p, fg_color="transparent")
         top.grid(row=0, column=0, columnspan=2, sticky="ew", padx=28, pady=(22, 6))
         self._title(top, "Capes", inline=True)
-        self.cp_tab = ctk.CTkSegmentedButton(p, values=["Legenden-Capes", "Offizielle Capes"], selected_color=AQUA,
+        self.cp_tab = ctk.CTkSegmentedButton(p, values=["Legenden-Capes", "Eigene Capes", "Offizielle Capes"], selected_color=AQUA,
                                              selected_hover_color=AQUA, unselected_color=PANEL, text_color="#FFFFFF",
                                              command=self._cp_tab)
         self.cp_tab.grid(row=1, column=0, sticky="w", padx=28, pady=(0, 8))
@@ -1707,6 +1708,8 @@ class App(ctk.CTk):
         self.cp_grid.grid(row=0, column=0, sticky="nsew")
         self.cp_official = ctk.CTkScrollableFrame(holder, fg_color="transparent")
         self.cp_official.grid(row=0, column=0, sticky="nsew")
+        self.cp_custom = ctk.CTkScrollableFrame(holder, fg_color="transparent")
+        self.cp_custom.grid(row=0, column=0, sticky="nsew")
         side = ctk.CTkFrame(p, fg_color=PANEL, corner_radius=16, border_width=1, border_color=PANEL_HI, width=330)
         side.grid(row=1, column=1, rowspan=2, sticky="ns", padx=(8, 28), pady=(0, 14))
         side.pack_propagate(False)
@@ -1729,9 +1732,82 @@ class App(ctk.CTk):
         self._cp_tab("Legenden-Capes")
 
     def _cp_tab(self, which):
-        (self.cp_grid if which == "Legenden-Capes" else self.cp_official).tkraise()
+        {"Legenden-Capes": self.cp_grid, "Eigene Capes": self.cp_custom}.get(which, self.cp_official).tkraise()
         if which == "Offizielle Capes":
             self._cp_load_official()
+        elif which == "Eigene Capes":
+            self._render_custom_capes()
+
+    def _render_custom_capes(self):
+        for w in self.cp_custom.winfo_children():
+            w.destroy()
+        bar = ctk.CTkFrame(self.cp_custom, fg_color=PANEL, corner_radius=14)
+        bar.pack(fill="x", padx=6, pady=(0, 8))
+        ctk.CTkLabel(bar, text="Cape-PNG von einer Webseite (z. B. 64x32) herunterladen und hier hinzufuegen. "
+                               "Im Spiel siehst nur du sie.", text_color=MUTED, wraplength=380, justify="left",
+                     anchor="w").pack(side="left", padx=14, pady=12)
+        AnimButton(bar, text="+ PNG hinzufuegen", width=150, fg_color=AQUA, text_color="#FFFFFF", hover_color=HOVER,
+                   command=self._cp_import).pack(side="right", padx=12)
+        cols = 4
+        for c in range(cols):
+            self.cp_custom.grid_columnconfigure(c, weight=1, uniform="cc")
+        grid = ctk.CTkFrame(self.cp_custom, fg_color="transparent")
+        grid.pack(fill="both", expand=True)
+        for c in range(cols):
+            grid.grid_columnconfigure(c, weight=1, uniform="cc")
+        cur = self._cp_current()
+        skin = Image.open(io.BytesIO(self.sk_data)).convert("RGBA") if getattr(self, "sk_data", None) else \
+            skin3d.default_skin()
+        slugs = be.list_custom_capes()
+        if not slugs:
+            ctk.CTkLabel(grid, text="Noch keine eigenen Capes.", text_color=MUTED).grid(row=0, column=0, padx=12, pady=20)
+        for i, slug in enumerate(slugs):
+            cid = be.CAPE_PREFIX + slug
+            sel = cid == cur
+            card = ctk.CTkFrame(grid, fg_color=PANEL_HI if sel else PANEL, corner_radius=14,
+                                border_width=2 if sel else 1, border_color=AQUA if sel else PANEL_HI)
+            card.grid(row=i // cols, column=i % cols, padx=6, pady=6, sticky="nsew")
+            try:
+                th = avatar.render_avatar(skin, 160, 6, slim=bool(self.sk_slim.get()), size=(150, 200),
+                                          equipped=[cid], t=0.4)
+                ci = ctk.CTkImage(light_image=th, dark_image=th, size=(120, 160))
+                self.cp_refs.append(ci)
+                lbl = ctk.CTkLabel(card, text="", image=ci, cursor="hand2")
+            except Exception:  # noqa: BLE001
+                lbl = ctk.CTkLabel(card, text="(Vorschau fehlt)", text_color=MUTED)
+            lbl.pack(padx=8, pady=(10, 2))
+            lbl.bind("<Button-1>", lambda e, x=cid: self._cp_pick({"id": x}))
+            ctk.CTkLabel(card, text=slug, font=("Segoe UI", 12, "bold"), text_color=CREAM, wraplength=130).pack()
+            AnimButton(card, text="Loeschen", height=24, width=90, fg_color=PANEL_HI, hover_color=CORAL,
+                       command=lambda x=slug: self._cp_delete(x)).pack(pady=(2, 10))
+
+    def _cp_import(self):
+        try:
+            from tkinter import filedialog
+            files = filedialog.askopenfilenames(title="Cape-PNG waehlen", parent=self,
+                                                filetypes=[("Cape-Bilder", "*.png")])
+        except Exception:  # noqa: BLE001
+            return
+        ok, bad = 0, ""
+        for f in files:
+            try:
+                be.import_cape(Path(f))
+                ok += 1
+            except (ValueError, OSError) as e:
+                bad = str(e)
+        if ok:
+            self._sk_msg(f"{ok} Cape(s) hinzugefuegt.", AQUA)
+        elif bad:
+            self._sk_msg(bad, CORAL)
+        self._render_custom_capes()
+
+    def _cp_delete(self, slug):
+        cid = be.CAPE_PREFIX + slug
+        self.av_equipped = [i for i in self.av_equipped if i != cid]
+        be.delete_custom_cape(slug)
+        self._cos_save()
+        self._render_custom_capes()
+        self._render_capes()
 
     def _cp_current(self):
         return next((i for i in self.av_equipped if self._slot_of(i) == "cape"), None)
