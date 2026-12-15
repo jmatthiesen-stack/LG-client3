@@ -27,6 +27,8 @@ from ui_anim import AnimButton, fade_border, slide_in
 import avatar
 import capeedit
 import legal
+import shutil
+import texmix
 import cosmetics3d
 import shop
 import mascot
@@ -223,6 +225,7 @@ class App(ctk.CTk):
         self._build_bedrock()
         self._build_settings()
         self._build_legal()
+        self._build_tex()
         self.show("play")
         self._build_mascot()
         self.after(4000, self._check_update)
@@ -274,6 +277,7 @@ class App(ctk.CTk):
                                ("mods", "Mods", "\u25a6"), ("shots", "Screenshots", "\u25a4"))),
                   ("COMMUNITY", (("friends", "Freunde", "\u2665"), ("skins", "Skins", "\u263a"), ("capes", "Capes", "\u25ac"),
                                  ("cosmetics", "Kosmetik", "\u2605"), ("shop", "Shop", "\u2756"),
+                                 ("tex", "Texturen", "\u25a9"),
                                  ("bedrock", "Bedrock", "\u25c8"))),
                   ("LAUNCHER", (("settings", "Einstellungen", "\u2699"), ("legal", "Impressum", "\u00a7"))))
         for gname, items in groups:
@@ -2540,6 +2544,7 @@ class App(ctk.CTk):
         "Shop": ("Bundles und Creator-Sets - alles kostenlos", "\u2756", "#FACC28"),
         "Bedrock": ("Mit der Bedrock-Edition auf die Insel", "\u25c8", "#4ADE80"),
         "Einstellungen": ("Design, Leistung und Launcher", "\u2699", "#58A6FF"),
+        "Texturen": ("Mische einzelne Items aus mehreren Resource Packs", "\u25a9", "#F59E0B"),
         "Impressum": ("Quellen, Urheber und rechtliche Hinweise", "\u00a7", "#9AA5B1"),
     }
 
@@ -2605,6 +2610,188 @@ class App(ctk.CTk):
     def _label(self, parent, text):
         ctk.CTkLabel(parent, text=text, text_color=CREAM, font=("Segoe UI", 14, "bold")).pack(
             anchor="w", pady=(8, 0))
+
+    # ------------------------------------------------------------- Texturen-Mischer
+    def _tex_dir(self) -> Path:
+        d = be.profile_dir(self.cfg.profile) / "resourcepacks"
+        d.mkdir(parents=True, exist_ok=True)
+        return d
+
+    def _build_tex(self):
+        p = self._page("tex")
+        self._title(p, "Texturen")
+        self.tx_packs: list = []
+        self.tx_cov: dict = {}
+        self.tx_sel: dict = {}
+        self.tx_cat = texmix.CATEGORIES[0]
+        self.tx_refs: list = []
+        self.tx_auto = True
+        try:
+            self.tx_sel = json.loads((be.data_dir() / "texmix.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            self.tx_sel = {}
+        bar = ctk.CTkFrame(p, fg_color=PANEL, corner_radius=14, border_width=1, border_color=PANEL_HI)
+        bar.pack(fill="x", padx=28, pady=(0, 8))
+        self.tx_info = ctk.CTkLabel(bar, text="", text_color=MUTED, wraplength=420, justify="left", anchor="w")
+        self.tx_info.pack(side="left", padx=14, pady=12)
+        AnimButton(bar, text="Mix bauen", width=110, fg_color=GOLD, text_color="#1A1204", hover_color="#FFD27A",
+                   command=self._tex_build).pack(side="right", padx=(6, 12))
+        AnimButton(bar, text="Neu einlesen", width=110, fg_color=PANEL_HI, hover_color=HOVER,
+                   command=self._tex_scan).pack(side="right", padx=6)
+        AnimButton(bar, text="+ Pack hinzufuegen", width=150, fg_color=AQUA, text_color="#FFFFFF", hover_color=HOVER,
+                   command=self._tex_add).pack(side="right", padx=6)
+        row = ctk.CTkFrame(p, fg_color="transparent")
+        row.pack(fill="x", padx=28, pady=(0, 6))
+        ctk.CTkLabel(row, text="Bereich", text_color=CREAM).pack(side="left")
+        ctk.CTkOptionMenu(row, values=texmix.CATEGORIES, width=220, fg_color=PANEL_HI, button_color=HOVER,
+                          command=self._tex_set_cat).pack(side="left", padx=8)
+        self.tx_all_menu = ctk.CTkOptionMenu(row, values=["(kein Pack)"], width=200, fg_color=PANEL_HI,
+                                             button_color=HOVER)
+        self.tx_all_menu.pack(side="right")
+        AnimButton(row, text="Alles in diesem Bereich aus:", width=210, height=30, fg_color=PANEL_HI,
+                   hover_color=HOVER, command=self._tex_all).pack(side="right", padx=8)
+        self.tx_box = ctk.CTkScrollableFrame(p, fg_color="transparent")
+        self.tx_box.pack(fill="both", expand=True, padx=22, pady=(0, 4))
+        self.tx_msg = ctk.CTkLabel(p, text="", text_color=MUTED, anchor="w", wraplength=760, justify="left")
+        self.tx_msg.pack(fill="x", padx=30, pady=(0, 10))
+        self._tex_scan()
+
+    def _tex_scan(self):
+        for pk in self.tx_packs:
+            try:
+                pk.close()
+            except Exception:  # noqa: BLE001
+                pass
+        self.tx_packs = []
+        for path in texmix.scan_folder(self._tex_dir()):
+            try:
+                self.tx_packs.append(texmix.Pack(path))
+            except (OSError, zipfile.BadZipFile):
+                continue
+        self.tx_cov = texmix.coverage(self.tx_packs)
+        names = [pk.name for pk in self.tx_packs]
+        self.tx_all_menu.configure(values=names or ["(kein Pack)"])
+        self.tx_all_menu.set(names[0] if names else "(kein Pack)")
+        self.tx_sel = {k: v for k, v in self.tx_sel.items() if v in names}
+        self.tx_info.configure(text=(f"{len(names)} Resource Pack(s) gefunden im Ordner 'resourcepacks'. Waehle pro Item, "
+                                     "aus welchem Pack es kommen soll." if names else
+                                     "Noch keine Packs. Lege .zip-Packs in den Ordner 'resourcepacks' oder nutze "
+                                     "'+ Pack hinzufuegen'."))
+        self._tex_render()
+
+    def _tex_add(self):
+        try:
+            from tkinter import filedialog
+            files = filedialog.askopenfilenames(title="Resource Packs waehlen", parent=self,
+                                                filetypes=[("Resource Pack", "*.zip")])
+        except Exception:  # noqa: BLE001
+            return
+        for f in files:
+            try:
+                shutil.copyfile(f, self._tex_dir() / Path(f).name)
+            except OSError as e:
+                self.tx_msg.configure(text=f"Konnte nicht kopieren: {e}", text_color=CORAL)
+        self._tex_scan()
+
+    def _tex_set_cat(self, c):
+        self.tx_cat = c
+        self._tex_render()
+
+    def _tex_thumb(self, pack, item):
+        key = (pack.name, item["id"])
+        cache = getattr(self, "_tx_thumbs", None)
+        if cache is None:
+            cache = self._tx_thumbs = {}
+        if key in cache:
+            return cache[key]
+        img = None
+        try:
+            raw = texmix.thumbnail_bytes(pack, item)
+            if raw:
+                im = Image.open(io.BytesIO(raw)).convert("RGBA")
+                if im.height > im.width * 2:                      # animierte Streifen: erstes Bild
+                    im = im.crop((0, 0, im.width, im.width))
+                im.thumbnail((256, 256))
+                scale = max(1, 40 // max(1, max(im.size)))
+                im = im.resize((min(40, im.width * scale), min(40, im.height * scale)), Image.NEAREST)
+                img = ctk.CTkImage(light_image=im, dark_image=im, size=im.size)
+        except Exception:  # noqa: BLE001
+            img = None
+        cache[key] = img
+        return img
+
+    def _tex_render(self):
+        for w in self.tx_box.winfo_children():
+            w.destroy()
+        self.tx_refs = []
+        shown = 0
+        for item in (i for i in texmix.ITEMS if i["cat"] == self.tx_cat):
+            have = [pk for pk in self.tx_packs if pk.name in self.tx_cov.get(item["id"], [])]
+            if not have:
+                continue
+            shown += 1
+            sel = self.tx_sel.get(item["id"])
+            card = ctk.CTkFrame(self.tx_box, fg_color=PANEL, corner_radius=12, border_width=1,
+                                border_color=AQUA if sel else PANEL_HI)
+            card.pack(fill="x", padx=6, pady=4)
+            ctk.CTkLabel(card, text=item["label"], text_color=CREAM, font=("Segoe UI", 13, "bold"), width=190,
+                         anchor="w").pack(side="left", padx=(14, 6), pady=8)
+            opts = ctk.CTkFrame(card, fg_color="transparent")
+            opts.pack(side="left", fill="x", expand=True, padx=4)
+            for pk in have:
+                th = self._tex_thumb(pk, item)
+                if th is not None:
+                    self.tx_refs.append(th)
+                on = sel == pk.name
+                AnimButton(opts, text=pk.name[:18], image=th, compound="left", height=44, corner_radius=10,
+                           fg_color=AQUA if on else PANEL_HI, hover_color=HOVER,
+                           text_color="#FFFFFF", font=("Segoe UI", 11),
+                           command=lambda i=item["id"], n=pk.name: self._tex_pick(i, n)).pack(side="left", padx=3)
+            AnimButton(card, text="Keins", width=60, height=30, fg_color=PANEL_HI if sel else CORAL, hover_color=HOVER,
+                       command=lambda i=item["id"]: self._tex_pick(i, None)).pack(side="right", padx=10)
+        if not shown:
+            ctk.CTkLabel(self.tx_box, text="In deinen Packs gibt es in diesem Bereich nichts zu waehlen.",
+                         text_color=MUTED).pack(pady=24)
+        n = len(self.tx_sel)
+        self.tx_msg.configure(text=f"{n} Item(s) ausgewaehlt. 'Mix bauen' erzeugt daraus dein Pack.", text_color=MUTED)
+
+    def _tex_pick(self, item_id, pack_name):
+        if pack_name is None:
+            self.tx_sel.pop(item_id, None)
+        else:
+            self.tx_sel[item_id] = pack_name
+        self._tex_save()
+        self._tex_render()
+
+    def _tex_all(self):
+        name = self.tx_all_menu.get()
+        for item in texmix.ITEMS:
+            if item["cat"] == self.tx_cat and name in self.tx_cov.get(item["id"], []):
+                self.tx_sel[item["id"]] = name
+        self._tex_save()
+        self._tex_render()
+
+    def _tex_save(self):
+        try:
+            (be.data_dir() / "texmix.json").write_text(json.dumps(self.tx_sel), encoding="utf-8")
+        except OSError:
+            pass
+
+    def _tex_build(self):
+        if not self.tx_sel:
+            self.tx_msg.configure(text="Waehle zuerst mindestens ein Item aus.", text_color=CORAL)
+            return
+        dest = self._tex_dir() / texmix.MIX_NAME
+        try:
+            r = texmix.build_mix(self.tx_sel, self.tx_packs, dest)
+            on = texmix.activate_in_options(be.profile_dir(self.cfg.profile) / "options.txt")
+        except (OSError, zipfile.BadZipFile, ValueError) as e:
+            self.tx_msg.configure(text=f"Fehler beim Bauen: {e}", text_color=CORAL)
+            return
+        note = ("Es ist schon fuer das Spiel eingeschaltet." if on else
+                "Schalte es im Spiel unter Optionen > Ressourcenpakete ein (ganz nach oben).")
+        self.tx_msg.configure(text=f"Fertig: {r['items']} Items, {r['files']} Dateien -> '{texmix.MIX_NAME}'. {note}",
+                              text_color=AQUA)
 
     def _build_legal(self):
         outer = self._page("legal")

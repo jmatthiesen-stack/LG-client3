@@ -664,3 +664,47 @@ class CapePngTests(unittest.TestCase):
             self.assertEqual(Image.open(out).size, (64, 32))
         finally:
             be.data_dir = old
+
+
+class TexMixTests(unittest.TestCase):
+    def _png(self, color):
+        import io
+        from PIL import Image
+        b = io.BytesIO()
+        Image.new("RGBA", (16, 16), color).save(b, "PNG")
+        return b.getvalue()
+
+    def test_mix(self):
+        import json
+        import tempfile
+        import zipfile
+        from pathlib import Path
+        import texmix
+        tmp = Path(tempfile.mkdtemp())
+        a = tmp / "Gelb.zip"
+        with zipfile.ZipFile(a, "w") as z:
+            z.writestr("pack.mcmeta", json.dumps({"pack": {"pack_format": 99, "description": "x"}}))
+            z.writestr("assets/minecraft/textures/item/diamond_sword.png", self._png((255, 255, 0, 255)))
+            z.writestr("assets/minecraft/textures/item/diamond_axe.png", self._png((255, 255, 0, 255)))
+        b = tmp / "Blau"
+        (b / "assets/minecraft/textures/item").mkdir(parents=True)
+        (b / "pack.mcmeta").write_text(json.dumps({"pack": {"pack_format": 98, "description": "y"}}))
+        (b / "assets/minecraft/textures/item/diamond_sword.png").write_bytes(self._png((0, 0, 255, 255)))
+        packs = [texmix.Pack(p) for p in texmix.scan_folder(tmp)]
+        self.assertEqual({p.name for p in packs}, {"Gelb", "Blau"})
+        cov = texmix.coverage(packs)
+        self.assertEqual(sorted(cov["diamond_sword"]), ["Blau", "Gelb"])
+        self.assertEqual(cov["diamond_axe"], ["Gelb"])
+        out = tmp / texmix.MIX_NAME
+        r = texmix.build_mix({"diamond_sword": "Blau", "diamond_axe": "Gelb"}, packs, out)
+        self.assertEqual(r["items"], 2)
+        with zipfile.ZipFile(out) as z:
+            self.assertEqual(json.loads(z.read("pack.mcmeta"))["pack"]["pack_format"], 98)
+            self.assertIn("assets/minecraft/textures/item/diamond_axe.png", z.namelist())
+        opt = tmp / "options.txt"
+        opt.write_text('lang:de_de\nresourcePacks:["vanilla","file/Alt.zip"]\n')
+        self.assertTrue(texmix.activate_in_options(opt))
+        self.assertIn('"file/LegendenInsel-Mix.zip"]', opt.read_text())
+        self.assertIsNotNone(texmix.thumbnail_bytes(packs[0], texmix.BY_ID["diamond_sword"]))
+        for p in packs:
+            p.close()

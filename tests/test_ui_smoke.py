@@ -83,7 +83,7 @@ class Smoke(test_backend.Base):
 
     def test_builds_and_switches_pages(self):
         app = self.make()
-        for page in ("play", "profiles", "mods", "friends", "cosmetics", "skins", "capes", "capeedit", "settings", "legal"):
+        for page in ("play", "profiles", "mods", "friends", "cosmetics", "skins", "capes", "capeedit", "settings", "legal", "tex"):
             app.show(page)
             self.assertEqual(app.page, page)
         app._spin()
