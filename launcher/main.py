@@ -26,6 +26,7 @@ import ui_anim
 from ui_anim import AnimButton, fade_border, slide_in
 import avatar
 import capeedit
+import legal
 import cosmetics3d
 import shop
 import mascot
@@ -221,6 +222,7 @@ class App(ctk.CTk):
         self._build_capes()
         self._build_bedrock()
         self._build_settings()
+        self._build_legal()
         self.show("play")
         self._build_mascot()
         self.after(4000, self._check_update)
@@ -273,7 +275,7 @@ class App(ctk.CTk):
                   ("COMMUNITY", (("friends", "Freunde", "\u2665"), ("skins", "Skins", "\u263a"), ("capes", "Capes", "\u25ac"),
                                  ("cosmetics", "Kosmetik", "\u2605"), ("shop", "Shop", "\u2756"),
                                  ("bedrock", "Bedrock", "\u25c8"))),
-                  ("LAUNCHER", (("settings", "Einstellungen", "\u2699"),)))
+                  ("LAUNCHER", (("settings", "Einstellungen", "\u2699"), ("legal", "Impressum", "\u00a7"))))
         for gname, items in groups:
             ctk.CTkLabel(bar, text=gname, font=("Segoe UI", 10, "bold"), text_color=MUTED, anchor="w").pack(
                 fill="x", padx=24, pady=(10, 2))
@@ -2538,6 +2540,7 @@ class App(ctk.CTk):
         "Shop": ("Bundles und Creator-Sets - alles kostenlos", "\u2756", "#FACC28"),
         "Bedrock": ("Mit der Bedrock-Edition auf die Insel", "\u25c8", "#4ADE80"),
         "Einstellungen": ("Design, Leistung und Launcher", "\u2699", "#58A6FF"),
+        "Impressum": ("Quellen, Urheber und rechtliche Hinweise", "\u00a7", "#9AA5B1"),
     }
 
     def _title(self, parent, text, inline=False):
@@ -2602,6 +2605,24 @@ class App(ctk.CTk):
     def _label(self, parent, text):
         ctk.CTkLabel(parent, text=text, text_color=CREAM, font=("Segoe UI", 14, "bold")).pack(
             anchor="w", pady=(8, 0))
+
+    def _build_legal(self):
+        outer = self._page("legal")
+        p = ctk.CTkScrollableFrame(outer, fg_color=BG)
+        p.pack(fill="both", expand=True)
+        self._title(p, "Impressum")
+        s = self._section(p, "Anbieter", "Angaben zum Betreiber dieses Clients.")
+        filled = {k: v for k, v in legal.OPERATOR.items() if v}
+        if filled:
+            for k, v in filled.items():
+                ctk.CTkLabel(s, text=f"{k}: {v}", text_color=CREAM, anchor="w", justify="left").pack(anchor="w")
+        else:
+            ctk.CTkLabel(s, text=legal.OPERATOR_HINT, text_color=MUTED, wraplength=640, justify="left",
+                         anchor="w").pack(anchor="w")
+        for title, text in legal.CREDITS:
+            card = self._section(p, title)
+            ctk.CTkLabel(card, text=text, text_color=CREAM, wraplength=640, justify="left", anchor="w").pack(anchor="w")
+        ctk.CTkFrame(p, height=16, fg_color="transparent").pack()
 
     def _build_settings(self):
         outer = self._page("settings")
