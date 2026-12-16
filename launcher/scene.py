@@ -216,7 +216,8 @@ def background(w: int, h: int) -> Image.Image:
     return img
 
 
-def render_scene(w: int, h: int, t: float, skin, slim: bool = False) -> Image.Image:
+def render_scene(w: int, h: int, t: float, skin, slim: bool = False, look=None, yaw=None, name: str = "") -> Image.Image:
+    """look: Liste getragener Kosmetik (None = Vorfuehr-Show); yaw: Drehwinkel (None = sanftes Schwenken)."""
     img = background(w, h).copy()
     d = ImageDraw.Draw(img)
     hor = int(h * 0.50)
@@ -249,6 +250,10 @@ def render_scene(w: int, h: int, t: float, skin, slim: bool = False) -> Image.Im
         d.ellipse((x, yy, x + 14, yy + 4), fill=(236, 248, 252))
     if skin is not None:
         st = script(t)
+        if look is not None:                      # echte Ausruestung des Spielers statt Vorfuehr-Show
+            p = t % CYCLE
+            st = {"emote": "wave" if p < 3.5 else None, "equipped": list(look), "pose": None, "melon": 0.0,
+                  "act": "idle"}
         fig_h = int(h * 0.92)
         fw = int(fig_h * 0.62)
         extras_ids = list(st["equipped"])
@@ -261,14 +266,44 @@ def render_scene(w: int, h: int, t: float, skin, slim: bool = False) -> Image.Im
         for i in extras_ids:
             extras += avatar._extras(i, t, pose)
         extras += _melon_extra(st["melon"])
-        yaw = 14 + 10 * math.sin(t * 0.5)
+        if yaw is None:
+            yaw = 14 + 10 * math.sin(t * 0.5)
         fig = skin3d_render(skin, yaw, slim, (fw, fig_h), pose, extras)
         fx = int(w * 0.36 - fw / 2)
         fy = int(h * 0.955 - fig_h)
         # Schatten
         d.ellipse((fx + fw * 0.15, h * 0.93, fx + fw * 0.85, h * 0.975), fill=(190, 172, 130))
         img.paste(fig, (fx, fy), fig)
+        if name:
+            _nametag(img, name, fx, fy, fig)
     return img
+
+
+def _nametag(img, name: str, fx: int, fy: int, fig) -> None:
+    """Namensschild ueber dem Kopf (Position aus dem tatsaechlichen Umriss der Figur)."""
+    from PIL import ImageFont
+    bb = fig.getchannel("A").getbbox()
+    if not bb:
+        return
+    try:
+        font = ImageFont.load_default(size=max(12, img.height // 34))
+    except TypeError:
+        font = ImageFont.load_default()
+    d = ImageDraw.Draw(img, "RGBA")
+    tw = d.textlength(name, font=font)
+    th = font.size if hasattr(font, "size") else 12
+    cx = fx + (bb[0] + bb[2]) / 2
+    ty = fy + bb[1] - th - 14
+    pad = 7
+    d.rounded_rectangle((cx - tw / 2 - pad, ty - 3, cx + tw / 2 + pad, ty + th + 5), radius=6, fill=(8, 14, 26, 150))
+    # Farbverlauf-Schrift cyan -> gold wie das Standard-Namensschild im Spiel
+    x = cx - tw / 2
+    n = max(1, len(name) - 1)
+    for i, ch in enumerate(name):
+        k = i / n
+        col = (int(94 + (250 - 94) * k), int(224 + (204 - 224) * k), int(255 + (60 - 255) * k), 255)
+        d.text((x, ty), ch, font=font, fill=col)
+        x += d.textlength(ch, font=font)
 
 
 def skin3d_render(skin, yaw, slim, size, pose, extras):

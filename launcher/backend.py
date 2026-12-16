@@ -274,6 +274,7 @@ class Config:
     mascot_visible: bool = True                   # kleiner Buddy im Launcher
     mod_check_hours: int = 24                     # Mod-Updates nur alle N Stunden pruefen (0 = immer) - spart Daten
     minimize_on_launch: bool = False              # Launcher beim Spielstart verkleinern
+    auto_update: bool = True                      # Updates im Hintergrund suchen und selbst installieren
     java_args: str = ""                           # zusaetzliche JVM-Argumente (Fortgeschrittene)
 
     def __post_init__(self):
@@ -324,7 +325,7 @@ class Config:
 
     _KEYS = ("client_id", "account", "friends", "discord_app_id", "discord_invite", "discord_presence",
              "skins", "theme", "profiles", "active_profile", "animations", "mod_check_hours",
-             "minimize_on_launch", "java_args", "mascot_visible", "accent", "accent2", "design", "servers")
+             "minimize_on_launch", "auto_update", "java_args", "mascot_visible", "accent", "accent2", "design", "servers")
 
     @classmethod
     def load(cls) -> "Config":

@@ -101,6 +101,10 @@ class Hero(tk.Canvas):
         self.skin = None           # PIL-Bild des Spieler-Skins (oder None)
         self.skin_slim = False
         self.player_name = ""
+        self.look = None           # getragene Kosmetik (None = Vorfuehr-Show)
+        self.yaw = 14.0            # per Maus einstellbarer Drehwinkel
+        self.turned_at = 0.0       # wann zuletzt gedreht wurde
+        self._drag_x = None
         self._photo = None
         self._photo_size = None
         self._rend = None
@@ -115,11 +119,30 @@ class Hero(tk.Canvas):
         # Schneeflocken (x, Starthoehe, Tempo, Groesse, Schwingung)
         self.snow = [(rnd.random(), rnd.random(), 0.04 + rnd.random() * 0.07, rnd.choice((2, 2, 3, 4)),
                       rnd.random() * 6.28) for _ in range(70)]
+        self.bind("<ButtonPress-1>", self._turn_start)
+        self.bind("<B1-Motion>", self._turn_move)
+        self.bind("<ButtonRelease-1>", lambda e: setattr(self, "_drag_x", None))
         if animated:
             self.after(60, self._tick)
         else:  # Sparmodus: Szene nur bei Groessenaenderung einmal zeichnen
             self.bind("<Configure>", lambda e: self._draw())
             self.bind("<Map>", lambda e: self._draw())
+
+    def _turn_start(self, e):
+        self._drag_x = e.x
+
+    def _turn_move(self, e):
+        if self._drag_x is None:
+            return
+        self.yaw = (self.yaw + (e.x - self._drag_x) * 0.9) % 360
+        self._drag_x = e.x
+        self.turned_at = time.time()
+        if not self.animated:
+            self._draw()
+
+    def set_look(self, equipped):
+        """Getragene Kosmetik der Figur (Liste von IDs) setzen; None = Vorfuehr-Show."""
+        self.look = None if equipped is None else list(equipped)
 
     def set_skin(self, img, slim: bool, name: str = ""):
         """Zeigt die Figur des Spielers auf der Insel (aufzurufen im UI-Thread)."""
@@ -146,13 +169,16 @@ class Hero(tk.Canvas):
         slim = self.skin_slim
         t = time.time() - self._t0
         W, H = int(w), int(h)
+        look, name = self.look, self.player_name
+        # Nach dem Drehen bleibt die Figur 4 Sekunden stehen, dann schwenkt sie sanft weiter
+        yaw = self.yaw if time.time() - self.turned_at < 4 else self.yaw + 10 * math.sin(t * 0.5)
 
         def job():
             k = 0.62 if W > 640 else 1.0   # kleiner rechnen, dann hochskalieren: viel schneller
             try:
-                small = scene.render_scene(max(80, int(W * k)), max(80, int(H * k)), t, skin, slim)
+                small = scene.render_scene(max(80, int(W * k)), max(80, int(H * k)), t, skin, slim, look, yaw, name)
             except ValueError:   # kaputter Skin: Standardfigur zeigen
-                small = scene.render_scene(max(80, int(W * k)), max(80, int(H * k)), t, skin3d.default_skin(), False)
+                small = scene.render_scene(max(80, int(W * k)), max(80, int(H * k)), t, skin3d.default_skin(), False, look, yaw, name)
             return small.resize((W, H), Image.BILINEAR) if k < 1.0 else small
 
         if self.animated and self._photo is not None:
@@ -220,6 +246,7 @@ class App(ctk.CTk):
         self._build_cosmetics()
         self._build_shop()
         self._build_capeedit()
+        self.hero.set_look(self.av_equipped)
         self._build_skins()
         self._build_capes()
         self._build_bedrock()
@@ -1496,6 +1523,7 @@ class App(ctk.CTk):
     def _cos_save(self):
         self.cfg.profile["cosmetics"] = list(self.av_equipped)
         self.cfg.save()
+        self.hero.set_look(self.av_equipped)
 
     def _sk_msg(self, text, color=MUTED):
         for w in (getattr(self, "sk_msg", None), getattr(self, "cos_msg", None), getattr(self, "cp_msg", None)):
@@ -2425,6 +2453,15 @@ class App(ctk.CTk):
             try:
                 account = be.refresh_account(self.cfg)
                 skins.upload(account["access_token"], data, slim)
+                img_new = Image.open(io.BytesIO(data)).convert("RGBA")
+                self.ui(lambda: self.hero.set_skin(img_new, slim, self.cfg.account.get("name", "")))
+                try:     # Zwischenspeicher fuer die Startseite aktualisieren
+                    uid = self.cfg.account.get("uuid")
+                    if uid:
+                        (skins.skins_dir() / f"me_{uid}.png").write_bytes(data)
+                        (skins.skins_dir() / f"me_{uid}.json").write_text(json.dumps({"slim": slim}), encoding="utf-8")
+                except OSError:
+                    pass
                 self.ui(lambda: self._sk_msg("Skin gewechselt. Im Spiel siehst du ihn nach dem naechsten "
                                              "Start (oder Serverwechsel).", AQUA))
             except Exception as e:  # noqa: BLE001
@@ -2871,7 +2908,10 @@ class App(ctk.CTk):
         s = self._section(p, "Spiel & Leistung")
         self.var_check = ctk.BooleanVar(value=self.cfg.mod_check_hours > 0)
         self.var_min = ctk.BooleanVar(value=self.cfg.minimize_on_launch)
-        for text, var in (("Mod-Updates nur alle 24 Stunden pruefen (spart Daten und Startzeit)", self.var_check),
+        self.var_autoup = ctk.BooleanVar(value=self.cfg.auto_update)
+        for text, var in (("Updates automatisch suchen und installieren (der Launcher startet dabei kurz neu)",
+                           self.var_autoup),
+                          ("Mod-Updates nur alle 24 Stunden pruefen (spart Daten und Startzeit)", self.var_check),
                           ("Launcher beim Spielstart verkleinern", self.var_min)):
             ctk.CTkSwitch(s, text=text, variable=var, progress_color=AQUA, text_color=CREAM,
                           command=self._save_cid).pack(anchor="w", pady=4)
@@ -3115,6 +3155,7 @@ class App(ctk.CTk):
         self.cfg.animations = bool(self.var_anim.get())
         self.cfg.mod_check_hours = 24 if self.var_check.get() else 0
         self.cfg.minimize_on_launch = bool(self.var_min.get())
+        self.cfg.auto_update = bool(self.var_autoup.get())
         self.cfg.java_args = self.java_entry.get().strip()
         self.cfg.save()
         self.set_status("Einstellungen gespeichert.", AQUA)
@@ -3217,6 +3258,11 @@ class App(ctk.CTk):
 
     # ------------------------------------------------------------- Auto-Update
     def _check_update(self):
+        """Sucht im Hintergrund nach Updates - beim Start und danach alle 20 Minuten, solange der Launcher offen ist."""
+        self.after(20 * 60 * 1000, self._check_update)
+        if getattr(self, "update_bar", None) is not None and self.update_bar.winfo_exists():
+            return
+
         def work():
             info = be.check_update()
             if info:
@@ -3232,7 +3278,17 @@ class App(ctk.CTk):
         AnimButton(bar, text="Jetzt aktualisieren", width=140, height=28, fg_color=BG, text_color=GOLD,
                       hover_color=PANEL_HI, command=lambda: self._do_update(info)).pack(side="left", padx=4)
         AnimButton(bar, text="Spaeter", width=70, height=28, fg_color="transparent", text_color=BG,
-                      hover_color=CREAM, command=bar.destroy).pack(side="left", padx=(0, 10))
+                      hover_color=CREAM, command=lambda: (setattr(self, "_auto_cancel", True), bar.destroy())
+                      ).pack(side="left", padx=(0, 10))
+        if self.cfg.auto_update and not self.busy:      # selbst installieren, wenn der Spieler nicht dazwischenfunkt
+            self._auto_cancel = False
+            self.set_status(f"Update (Build {info['build']}) wird in 8 Sekunden automatisch installiert ...", AQUA)
+            self.after(8000, lambda: self._auto_update(info))
+
+    def _auto_update(self, info: dict):
+        if getattr(self, "_auto_cancel", False) or self.busy or not self.cfg.auto_update:
+            return                                       # Spiel laeuft oder Spieler hat 'Spaeter' gedrueckt
+        self._do_update(info)
 
     def _do_update(self, info: dict):
         try:
