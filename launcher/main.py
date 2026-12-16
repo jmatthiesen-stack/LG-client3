@@ -280,17 +280,18 @@ class App(ctk.CTk):
                                  ("tex", "Texturen", "\u25a9"),
                                  ("bedrock", "Bedrock", "\u25c8"))),
                   ("LAUNCHER", (("settings", "Einstellungen", "\u2699"), ("legal", "Impressum", "\u00a7"))))
+        navf = ctk.CTkScrollableFrame(bar, fg_color="transparent", corner_radius=0)
         for gname, items in groups:
-            ctk.CTkLabel(bar, text=gname, font=("Segoe UI", 10, "bold"), text_color=MUTED, anchor="w").pack(
+            ctk.CTkLabel(navf, text=gname, font=("Segoe UI", 10, "bold"), text_color=MUTED, anchor="w").pack(
                 fill="x", padx=24, pady=(10, 2))
             for key, label, icon in items:
-                row = ctk.CTkFrame(bar, fg_color="transparent", height=40)
-                row.pack(fill="x", padx=(10, 10), pady=1)
+                row = ctk.CTkFrame(navf, fg_color="transparent", height=36)
+                row.pack(fill="x", padx=(4, 4), pady=0)
                 ind = ctk.CTkFrame(row, width=4, height=22, corner_radius=2, fg_color="transparent")
                 ind.pack(side="left", padx=(2, 4))
-                b = AnimButton(row, text=f"{icon}   {label}", anchor="w", height=38, corner_radius=10,
+                b = AnimButton(row, text=f"{icon}   {label}", anchor="w", height=34, corner_radius=10,
                                   fg_color="transparent", hover_color=PANEL_HI, text_color=CREAM,
-                                  font=("Segoe UI", 14), command=lambda k=key: self.show(k))
+                                  font=("Segoe UI", 13), command=lambda k=key: self.show(k))
                 b.pack(side="left", fill="x", expand=True)
                 self.nav[key] = b
                 self.nav_ind[key] = ind
@@ -298,6 +299,7 @@ class App(ctk.CTk):
         box.pack(side="bottom", fill="x", padx=12, pady=(6, 14))
         prof = ctk.CTkFrame(bar, fg_color="transparent")
         prof.pack(side="bottom", fill="x", padx=14)
+        navf.pack(side="top", fill="both", expand=True, padx=(4, 2), pady=(0, 6))   # scrollbar: nichts wird abgeschnitten
         ctk.CTkLabel(prof, text="PROFIL", text_color=MUTED, font=("Segoe UI", 10, "bold")).pack(anchor="w", padx=4)
         self.prof_menu = ctk.CTkOptionMenu(prof, values=["Standard"], fg_color=PANEL_HI, button_color=HOVER,
                                            button_hover_color=HOVER, corner_radius=10,
