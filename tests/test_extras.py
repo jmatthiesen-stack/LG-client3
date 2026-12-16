@@ -708,3 +708,35 @@ class TexMixTests(unittest.TestCase):
         self.assertIsNotNone(texmix.thumbnail_bytes(packs[0], texmix.BY_ID["diamond_sword"]))
         for p in packs:
             p.close()
+
+
+class CrashSuspectTests(unittest.TestCase):
+    def _jar(self, folder, name, mod_id, pkg):
+        import json
+        import zipfile
+        with zipfile.ZipFile(folder / name, "w") as z:
+            z.writestr("fabric.mod.json", json.dumps({"id": mod_id, "name": mod_id.title()}))
+            z.writestr(pkg.replace(".", "/") + "/Foo.class", b"x")
+
+    def test_find_and_fix(self):
+        import tempfile
+        from pathlib import Path
+        import backend as be
+        tmp = Path(tempfile.mkdtemp())
+        self._jar(tmp, "sodium-1.jar", "sodium", "me.jellysquid.mods")
+        text = ("---- Minecraft Crash Report ----\nSuspected Mods: Sodium (sodium)\n"
+                "java.lang.NullPointerException\n\tat net.minecraft.client.Foo.bar(Foo.java:1)\n"
+                "\tat me.jellysquid.mods.Foo.render(Foo.java:5)\n")
+        sus = be.find_suspects(text, tmp)
+        self.assertEqual(sus[0]["id"], "sodium")
+        self.assertEqual(sus[0]["file"], "sodium-1.jar")
+        text2 = "java.lang.Error\n\tat me.jellysquid.mods.Foo.render(Foo.java:5)\n"
+        self.assertEqual(be.find_suspects(text2, tmp)[0]["id"], "sodium")
+        s = be.crash_summary(tmp, 0, 1, "java.lang.OutOfMemoryError: Java heap space")
+        self.assertIn("ram_up", s["fixes"])
+        cfg = be.Config()
+        cfg.profile["mods"]["sodium"] = True
+        cfg.save = lambda: None
+        msgs = be.apply_fixes(cfg, ["ram_up"], sus)
+        self.assertFalse(cfg.profile["mods"]["sodium"])
+        self.assertTrue(any("ausgeschaltet" in m for m in msgs))

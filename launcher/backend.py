@@ -995,8 +995,140 @@ def analyze_crash(text: str, exit_code: int | None = None) -> list[dict]:
     return out[:3]
 
 
+# Welche Rueckmeldung zu welchem automatischen Fix gehoert (Schluessel = Titel aus CRASH_RULES)
+CRASH_FIXES = {
+    "Minecraft hat nicht genug Arbeitsspeicher": "ram_up",
+    "Zu viel Arbeitsspeicher eingestellt": "ram_down",
+    "Falsche Java-Version": "java_reset",
+    "Eine Mod passt nicht zu dieser Minecraft-Version": "extras_off",
+    "Mods passen nicht zusammen oder es fehlt eine Mod": "mods_resync",
+    "Es fehlt eine benoetigte Mod": "mods_resync",
+}
+_CORE_MODS = {"legendeninsel", "fabric-api", "fabricloader", "minecraft", "java", "fabric"}
+_IGNORE_PKG = ("net.minecraft", "java.", "javax.", "jdk.", "sun.", "com.mojang", "net.fabricmc", "org.spongepowered",
+               "io.netty", "org.lwjgl", "com.google", "org.apache", "it.unimi", "org.slf4j", "org.objectweb", "com.sun",
+               "net.neoforged", "org.quiltmc", "com.llamalad7")
+
+
+def mod_index(mods_dir: Path) -> list[dict]:
+    """Alle Mod-Jars im Ordner: {id, name, file, pkgs} (aus fabric.mod.json und den Klassenpfaden)."""
+    import zipfile
+    out = []
+    for jar in sorted(mods_dir.glob("*.jar")):
+        try:
+            with zipfile.ZipFile(jar) as z:
+                meta = json.loads(z.read("fabric.mod.json").decode("utf-8-sig"))
+                pkgs = {"/".join(n.split("/")[:3]).replace("/", ".") for n in z.namelist()
+                        if n.endswith(".class") and n.count("/") >= 2}
+            out.append({"id": str(meta.get("id", "")), "name": str(meta.get("name") or meta.get("id", "")),
+                        "file": jar.name, "pkgs": pkgs})
+        except (OSError, KeyError, ValueError, zipfile.BadZipFile):
+            continue
+    return out
+
+
+def find_suspects(text: str, mods_dir: Path) -> list[dict]:
+    """Sucht die Mods, die am Absturz schuld sein koennten. Liefert [{id, name, file, reason}] (wahrscheinlichste zuerst)."""
+    idx = mod_index(mods_dir) if mods_dir.is_dir() else []
+    by_id = {m["id"].lower(): m for m in idx}
+    found: dict[str, dict] = {}
+
+    def add(mid: str, reason: str, name: str = ""):
+        key = (mid or "").lower()
+        if not key or key in ("minecraft", "java", "unknown"):
+            return
+        m = by_id.get(key)
+        if key not in found:
+            found[key] = {"id": m["id"] if m else mid, "name": (m["name"] if m else name) or mid,
+                          "file": m["file"] if m else "", "reason": reason}
+
+    for m in re.finditer(r"Suspected Mods?:\s*([^\n]+)", text):
+        if m.group(1).strip().lower().startswith("none"):
+            continue
+        for part in re.finditer(r"([^,()]+?)\s*\(([\w.-]+)\)", m.group(1)):
+            add(part.group(2), "Der Absturzbericht nennt sie als Verdaechtige.", part.group(1).strip())
+    for m in re.finditer(r"Mod '([^']+)' \(([\w.-]+)\)[^\n]*?(requires|conflicts|breaks|is incompatible|"
+                         r"depends|failed|could not)", text, re.I):
+        add(m.group(2), "Der Mod-Lader meldet ein Problem mit dieser Mod (fehlende oder unpassende Abhaengigkeit).",
+            m.group(1))
+    for m in re.finditer(r"([\w.-]+)\.mixins?\.json", text):
+        if re.search(r"(apply failed|InvalidInjection|Mixin transformation|MixinTransformerError)", text):
+            add(m.group(1).split(".")[0], "Eine ihrer Mixin-Aenderungen passt nicht zu dieser Minecraft-Version.")
+    pkg_hits: list[str] = []
+    for m in re.finditer(r"^\s+at ([\w.$]+)\.[\w$<>]+\(", text, re.M):
+        cls = m.group(1)
+        if cls.startswith(_IGNORE_PKG):
+            continue
+        pkg_hits.append(cls)
+    for cls in pkg_hits[:40]:
+        key3 = ".".join(cls.split(".")[:3])
+        for mod in idx:
+            if key3 in mod["pkgs"] and mod["id"]:
+                add(mod["id"], "Sie kommt im Fehlerprotokoll direkt vor dem Absturz vor.")
+                break
+        if len(found) >= 3:
+            break
+    return list(found.values())[:3]
+
+
+def apply_fixes(cfg: Config, fixes: list[str], suspects: list[dict]) -> list[str]:
+    """Behebt, was sich automatisch beheben laesst. Gibt verstaendliche Meldungen zurueck."""
+    msgs: list[str] = []
+    pr = cfg.profile
+    slugs = {m.slug for m in CATALOG}
+    for sus in suspects:
+        mid = sus["id"].lower()
+        if mid in _CORE_MODS:
+            msgs.append(f"'{sus['name']}' gehoert zum Client und wird nicht ausgeschaltet - bitte dem Team melden.")
+            continue
+        cand = {mid, sus["name"].lower().replace(" ", "-")}
+        hit = next((sl for sl in slugs if sl.lower() in cand), None)
+        if hit:
+            pr["mods"][hit] = False
+            msgs.append(f"Mod '{sus['name']}' ausgeschaltet.")
+            continue
+        extra = [m for m in pr.get("extra_mods", []) if str(m.get("slug", "")).lower() in cand]
+        if extra:
+            pr["extra_mods"] = [m for m in pr["extra_mods"] if m not in extra]
+            msgs.append(f"Zusatz-Mod '{sus['name']}' entfernt.")
+            continue
+        msgs.append(f"'{sus['name']}' kann ich nicht automatisch ausschalten (Datei: {sus['file'] or 'unbekannt'}).")
+    for fx in dict.fromkeys(fixes):
+        if fx == "ram_up":
+            new = min(max(2, int(pr["ram_gb"]) + 2), max(2, total_ram_gb() - 2))
+            if new > int(pr["ram_gb"]):
+                pr["ram_gb"] = new
+                msgs.append(f"Arbeitsspeicher auf {new} GB erhoeht.")
+            else:
+                msgs.append("Mehr Arbeitsspeicher geht nicht - dein PC hat nicht mehr frei. Schliesse andere Programme.")
+        elif fx == "ram_down":
+            new = max(2, min(int(pr["ram_gb"]), total_ram_gb() - 2))
+            pr["ram_gb"] = new
+            msgs.append(f"Arbeitsspeicher auf {new} GB gesenkt.")
+        elif fx == "java_reset":
+            try:
+                mc = str(game_dir())
+                info = mll.runtime.get_version_runtime_information(MC_VERSION, mc)
+                if info:
+                    shutil.rmtree(Path(mc) / "runtime" / info["name"], ignore_errors=True)
+                    msgs.append("Java wird beim naechsten Start neu geladen.")
+            except Exception:  # noqa: BLE001
+                msgs.append("Java konnte nicht zurueckgesetzt werden.")
+        elif fx == "extras_off" and pr.get("extra_mods"):
+            pr["extra_mods"] = []
+            msgs.append("Alle selbst hinzugefuegten Zusatz-Mods entfernt.")
+        elif fx == "mods_resync":
+            try:
+                (data_dir() / ("mods_state.json" if pr["id"] == "default" else f"mods_state_{pr['id']}.json")).unlink()
+            except OSError:
+                pass
+            msgs.append("Mods werden beim naechsten Start neu geprueft und geladen.")
+    cfg.save()
+    return msgs or ["Es gab nichts, was ich automatisch aendern konnte."]
+
+
 def crash_summary(instance: Path, since: float, exit_code: int | None, log_text: str) -> dict:
-    """Fasst Analyse + Fundort des Berichts zusammen (fuer die Anzeige im Launcher)."""
+    """Fasst Analyse, Verdaechtige und moegliche Fixes zusammen (fuer die Anzeige im Launcher)."""
     report = None
     try:
         report = find_crash_report(instance, since)
@@ -1008,7 +1140,13 @@ def crash_summary(instance: Path, since: float, exit_code: int | None, log_text:
             text += "\n" + report.read_text(encoding="utf-8", errors="replace")[:200_000]
         except OSError:
             pass
-    return {"findings": analyze_crash(text, exit_code), "report": str(report) if report else ""}
+    findings = analyze_crash(text, exit_code)
+    try:
+        suspects = find_suspects(text, instance / "mods")
+    except Exception:  # noqa: BLE001
+        suspects = []
+    fixes = [CRASH_FIXES[f["title"]] for f in findings if f["title"] in CRASH_FIXES]
+    return {"findings": findings, "suspects": suspects, "fixes": fixes, "report": str(report) if report else ""}
 
 
 # --------------------------------------------------------------------------- Auto-Update

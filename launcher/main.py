@@ -3131,37 +3131,71 @@ class App(ctk.CTk):
     def _show_crash(self, summary: dict, code):
         win = ctk.CTkToplevel(self)
         win.title("Minecraft ist abgestuerzt")
-        win.geometry("520x420")
+        win.geometry("580x640")
         win.configure(fg_color=BG)
         try:
             win.attributes("-topmost", True)
         except Exception:  # noqa: BLE001
             pass
         ctk.CTkLabel(win, text="Das Spiel ist abgestuerzt", font=("Georgia", 22, "bold"), text_color=CORAL).pack(
-            anchor="w", padx=22, pady=(20, 0))
-        ctk.CTkLabel(win, text=f"Beendet mit Code {code}. Das ist meine Analyse:", text_color=MUTED).pack(
-            anchor="w", padx=22, pady=(2, 10))
+            anchor="w", padx=22, pady=(18, 0))
+        ctk.CTkLabel(win, text=f"Beendet mit Code {code}. Das habe ich herausgefunden:", text_color=MUTED).pack(
+            anchor="w", padx=22, pady=(2, 8))
+        body = ctk.CTkScrollableFrame(win, fg_color="transparent")
+        body.pack(fill="both", expand=True, padx=12)
+        suspects = summary.get("suspects", [])
+        if suspects:
+            ctk.CTkLabel(body, text="MOGLICHER VERURSACHER", text_color=MUTED, font=("Segoe UI", 10, "bold")).pack(
+                anchor="w", padx=10, pady=(4, 0))
+            for sus in suspects:
+                box = ctk.CTkFrame(body, fg_color=PANEL, corner_radius=10, border_width=2, border_color=CORAL)
+                box.pack(fill="x", padx=10, pady=5)
+                ctk.CTkLabel(box, text=f"Mod: {sus['name']}", font=("Segoe UI", 15, "bold"), text_color=CORAL,
+                             anchor="w").pack(fill="x", padx=14, pady=(10, 0))
+                ctk.CTkLabel(box, text=sus["reason"] + (f"  (Datei: {sus['file']})" if sus.get("file") else ""),
+                             text_color=CREAM, anchor="w", justify="left", wraplength=480).pack(fill="x", padx=14,
+                                                                                                pady=(2, 10))
+        ctk.CTkLabel(body, text="URSACHE", text_color=MUTED, font=("Segoe UI", 10, "bold")).pack(
+            anchor="w", padx=10, pady=(8, 0))
         for f in summary.get("findings", []):
-            box = ctk.CTkFrame(win, fg_color=PANEL, corner_radius=10)
-            box.pack(fill="x", padx=22, pady=5)
+            box = ctk.CTkFrame(body, fg_color=PANEL, corner_radius=10)
+            box.pack(fill="x", padx=10, pady=5)
             ctk.CTkLabel(box, text=f["title"], font=("Segoe UI", 14, "bold"), text_color=GOLD, anchor="w").pack(
                 fill="x", padx=14, pady=(10, 0))
             ctk.CTkLabel(box, text=f["advice"], text_color=CREAM, anchor="w", justify="left",
-                         wraplength=450).pack(fill="x", padx=14, pady=(2, 10))
+                         wraplength=480).pack(fill="x", padx=14, pady=(2, 10))
+        self.crash_msg = ctk.CTkLabel(win, text="", text_color=AQUA, wraplength=520, justify="left", anchor="w")
+        self.crash_msg.pack(fill="x", padx=22, pady=(6, 0))
+        fixable = bool(summary.get("fixes") or suspects)
+
+        def fix_and_restart():
+            msgs = be.apply_fixes(self.cfg, summary.get("fixes", []), suspects)
+            self.crash_msg.configure(text="\n".join(msgs))
+            self._refresh_profile_widgets()
+            win.after(1800, lambda: (win.destroy(), self.on_play()))
+
         row = ctk.CTkFrame(win, fg_color="transparent")
-        row.pack(fill="x", padx=22, pady=14)
-        AnimButton(row, text="Protokoll oeffnen", width=150, fg_color=PANEL_HI, hover_color=HOVER,
-                      command=lambda: be.open_path(str(be.log_path()))).pack(side="left")
+        row.pack(fill="x", padx=22, pady=(10, 4))
+        if fixable:
+            AnimButton(row, text="Fehler beheben und neu starten", height=36, fg_color=AQUA, text_color="#FFFFFF",
+                       hover_color=HOVER, command=fix_and_restart).pack(side="left", fill="x", expand=True)
+        AnimButton(row, text="Nochmal starten", height=36, width=140, fg_color=GOLD, text_color=BG, hover_color=CREAM,
+                   command=lambda: (win.destroy(), self.on_play())).pack(side="left", padx=(8, 0))
+        row2 = ctk.CTkFrame(win, fg_color="transparent")
+        row2.pack(fill="x", padx=22, pady=(4, 14))
+        AnimButton(row2, text="Protokoll", width=100, fg_color=PANEL_HI, hover_color=HOVER,
+                   command=lambda: be.open_path(str(be.log_path()))).pack(side="left")
         if summary.get("report"):
-            AnimButton(row, text="Absturzbericht", width=130, fg_color=PANEL_HI, hover_color=HOVER,
-                          command=lambda: be.open_path(summary["report"])).pack(side="left", padx=8)
-        AnimButton(row, text="Schliessen", width=110, fg_color=GOLD, text_color=BG, hover_color=CREAM,
-                      command=win.destroy).pack(side="right")
-        AnimButton(win, text="Fehler an den Entwickler melden", fg_color=AQUA, text_color=BG, hover_color=CREAM,
-                      command=lambda: self._report_error(
-                          "Spiel abgestuerzt (Code %s)" % code,
-                          "\n".join(f["title"] for f in summary.get("findings", [])) or f"Code {code}")
-                      ).pack(padx=22, pady=(0, 16), anchor="w")
+            AnimButton(row2, text="Absturzbericht", width=120, fg_color=PANEL_HI, hover_color=HOVER,
+                       command=lambda: be.open_path(summary["report"])).pack(side="left", padx=6)
+        AnimButton(row2, text="Melden", width=90, fg_color=PANEL_HI, hover_color=HOVER,
+                   command=lambda: self._report_error(
+                       "Spiel abgestuerzt (Code %s)" % code,
+                       "\n".join([f"Verdaechtig: {x['name']}" for x in suspects]
+                                  + [f["title"] for f in summary.get("findings", [])]) or f"Code {code}")
+                   ).pack(side="left")
+        AnimButton(row2, text="Schliessen", width=100, fg_color=PANEL_HI, hover_color=HOVER,
+                   command=win.destroy).pack(side="right")
 
     def _offer_report(self, kind: str, detail: str):
         try:
