@@ -1,6 +1,6 @@
 package de.legendeninsel.net;
 
-import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.network.chat.Component;
@@ -13,8 +13,8 @@ public final class TestCommands {
 
     public static void init() {
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) ->
-                dispatcher.register(ClientCommandManager.literal("legendeninsel")
-                        .then(ClientCommandManager.literal("crash").executes(ctx -> {
+                dispatcher.register(ClientCommands.literal("legendeninsel")
+                        .then(ClientCommands.literal("crash").executes(ctx -> {
                             ctx.getSource().sendFeedback(Component.literal(
                                     "Test-Absturz in 1 Sekunde ... (Der Launcher analysiert ihn danach.)"));
                             countdown = 20;
