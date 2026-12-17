@@ -55,7 +55,7 @@ def _post(path: str, body: dict) -> dict:
     return _check(requests.post(API + path, json=body, headers=_headers(), timeout=30)).json()
 
 
-def _hit(m: dict, mc: str) -> dict:
+def _hit(m: dict, ok=lambda v: False) -> dict:
     authors = m.get("authors") or []
     logo = m.get("logo") or {}
     idx = m.get("latestFilesIndexes") or []
@@ -64,19 +64,27 @@ def _hit(m: dict, mc: str) -> dict:
             "icon_url": logo.get("thumbnailUrl") or logo.get("url") or "",
             "downloads": int(m.get("downloadCount", 0)),
             "author": authors[0].get("name", "") if authors else "",
-            "compatible": any(i.get("gameVersion") == mc for i in idx) if idx else True}
+            "compatible": any(ok(i.get("gameVersion", "")) for i in idx) if idx else True}
 
 
 def search(query: str = "", category_id: int | None = None, sort: str = "downloads", offset: int = 0,
-           limit: int = 20, class_id: int = CLASS_MODS, compatible_only: bool = True) -> tuple[list[dict], int]:
+           limit: int = 20, class_id: int = CLASS_MODS, compatible_only: bool = True,
+           mc: str | None = None) -> tuple[list[dict], int]:
+    """Mods: nur fuer Version mc (Standard MC_VERSION). Modpacks: alle Fabric-Packs, 'compatible' zeigt, ob sie
+    zu einer vom Launcher unterstuetzten Version gehoeren (die Oberflaeche blendet den Rest aus)."""
+    mc = mc or be.MC_VERSION
+    pack = class_id == CLASS_PACKS
     params = {"gameId": GAME_ID, "classId": class_id, "searchFilter": query.strip(),
               "sortField": SORTS.get(sort, 6), "sortOrder": "desc", "index": max(0, offset), "pageSize": limit}
-    if compatible_only:
-        params.update(gameVersion=be.MC_VERSION, modLoaderType=LOADER_FABRIC)
+    if pack:
+        params["modLoaderType"] = LOADER_FABRIC
+    elif compatible_only:
+        params.update(gameVersion=mc, modLoaderType=LOADER_FABRIC)
     if category_id:
         params["categoryId"] = category_id
     data = _get("/mods/search", **params)
-    hits = [_hit(m, be.MC_VERSION) for m in data.get("data", [])]
+    ok = be.is_supported_version if pack else (lambda v: v == mc)
+    hits = [_hit(m, ok) for m in data.get("data", [])]
     total = int((data.get("pagination") or {}).get("totalCount", len(hits)))
     return hits, min(total, 10000)    # CurseForge laesst nur die ersten 10000 Treffer abrufen
 
@@ -104,6 +112,13 @@ def pick_file(mod_id: int, mc: str | None = None) -> dict | None:
     return max(data, key=_release_rank) if data else None
 
 
+def pick_pack_file(mod_id: int) -> dict | None:
+    """Neueste Modpack-Datei (Fabric) fuer irgendeine vom Launcher unterstuetzte Minecraft-Version."""
+    data = _get(f"/mods/{mod_id}/files", modLoaderType=LOADER_FABRIC, pageSize=50).get("data", [])
+    data = [f for f in data if any(be.is_supported_version(v) for v in f.get("gameVersions", []))]
+    return max(data, key=_release_rank) if data else None
+
+
 def file_entry(f: dict) -> dict | None:
     """Download-Eintrag im gleichen Format wie bei Modrinth. None, wenn der Autor Downloads ausserhalb sperrt."""
     url = f.get("downloadUrl")
@@ -113,14 +128,14 @@ def file_entry(f: dict) -> dict | None:
     return {"filename": f["fileName"], "url": url, "hashes": {"sha1": sha1} if sha1 else {}, "primary": True}
 
 
-def resolve(mod_id: int, found: dict, log) -> None:
+def resolve(mod_id: int, found: dict, log, mc: str | None = None) -> None:
     """Wie backend._resolve, nur fuer CurseForge: Mod + benoetigte Abhaengigkeiten in 'found' eintragen."""
     pid = f"cf:{mod_id}"
     if pid in found or mod_id == FABRIC_API_ID:
         return
-    f = pick_file(mod_id)
+    f = pick_file(mod_id, mc)
     if f is None:
-        log(f"  ! CurseForge-Mod {mod_id} gibt es nicht fuer {be.MC_VERSION}/Fabric - uebersprungen")
+        log(f"  ! CurseForge-Mod {mod_id} gibt es nicht fuer {mc or be.MC_VERSION}/Fabric - uebersprungen")
         return
     if f.get("fileName", "").lower().startswith("fabric-api"):
         return
@@ -131,7 +146,7 @@ def resolve(mod_id: int, found: dict, log) -> None:
     found[pid] = {"project_id": pid, "files": [entry]}
     for dep in f.get("dependencies", []):
         if dep.get("relationType") == 3 and dep.get("modId"):    # 3 = benoetigt
-            resolve(int(dep["modId"]), found, log)
+            resolve(int(dep["modId"]), found, log, mc)
 
 
 def files_by_id(file_ids: list[int]) -> dict[int, dict]:

@@ -25,7 +25,9 @@ import minecraft_launcher_lib as mll
 import requests
 
 APP_NAME = "LegendenInsel"
-MC_VERSION = "26.3"
+MC_VERSION = "26.3"        # Standard-Version (nur dafuer gibt es die Legenden-Insel-Mod)
+MIN_MC = "1.21.11"         # aelteste Version, die der Launcher anbietet
+FALLBACK_VERSIONS = ["26.3", "1.21.11"]
 REDIRECT_PORT = 8765
 REDIRECT_URI = f"http://localhost:{REDIRECT_PORT}"
 MODRINTH = "https://api.modrinth.com/v2"
@@ -161,7 +163,43 @@ PRESETS = {
 
 
 def new_profile(pid: str = "default", name: str = "Standard") -> dict:
-    return {"id": pid, "name": name, "ram_gb": 4, "mods": {}, "preset": "normal", "preset_applied": "normal"}
+    return {"id": pid, "name": name, "ram_gb": 4, "mods": {}, "preset": "normal", "preset_applied": "normal",
+            "mc_version": MC_VERSION}
+
+
+def mc_of(profile: dict) -> str:
+    """Minecraft-Version des Profils."""
+    return str(profile.get("mc_version") or MC_VERSION)
+
+
+def version_key(v: str) -> tuple:
+    """'1.21.11' -> (1, 21, 11)."""
+    return tuple(int(x) for x in re.findall(r"\d+", v.split("-")[0]))
+
+
+def is_supported_version(v: str) -> bool:
+    """Releases ab MIN_MC (keine Snapshots wie 26w10a)."""
+    return bool(re.fullmatch(r"\d+(\.\d+){1,2}", v)) and version_key(v) >= version_key(MIN_MC)
+
+
+_versions_cache: list[str] = []
+
+
+def supported_versions(refresh: bool = False) -> list[str]:
+    """Alle stabilen Minecraft-Versionen mit Fabric ab MIN_MC, neueste zuerst (live von Fabric, sonst Notliste)."""
+    global _versions_cache
+    if _versions_cache and not refresh:
+        return list(_versions_cache)
+    try:
+        r = requests.get("https://meta.fabricmc.net/v2/versions/game", headers=HEADERS, timeout=15)
+        r.raise_for_status()
+        vs = [x["version"] for x in r.json() if x.get("stable") and is_supported_version(x["version"])]
+    except (requests.RequestException, ValueError, KeyError):
+        vs = []
+    if vs:
+        _versions_cache = sorted(set(vs), key=version_key, reverse=True)
+        return list(_versions_cache)
+    return sorted(FALLBACK_VERSIONS, key=version_key, reverse=True)
 
 
 def profile_dir(profile: dict) -> Path:
@@ -622,31 +660,33 @@ def _ver_key(version_id: str) -> tuple:
     return tuple(int(x) for x in m.group(1).split(".") if x.isdigit()) if m else ()
 
 
-def find_fabric_id() -> str | None:
-    """Neueste installierte Fabric-Version fuer MC_VERSION (oder None)."""
+def find_fabric_id(mcv: str | None = None) -> str | None:
+    """Neueste installierte Fabric-Version fuer die Minecraft-Version (oder None)."""
+    mcv = mcv or MC_VERSION
     mc = str(game_dir())
     ids = [v["id"] for v in mll.utils.get_installed_versions(mc)
-           if v["id"].startswith("fabric-loader-") and v["id"].endswith("-" + MC_VERSION)]
+           if v["id"].startswith("fabric-loader-") and v["id"].endswith("-" + mcv)]
     return max(ids, key=_ver_key) if ids else None
 
 
-def ensure_installed(cb: dict, log: Log = lambda _t: None) -> str:
+def ensure_installed(cb: dict, log: Log = lambda _t: None, mcv: str | None = None) -> str:
+    mcv = mcv or MC_VERSION
     mc = str(game_dir())
     try:
-        mll.install.install_minecraft_version(MC_VERSION, mc, callback=cb)
-        if find_fabric_id() is None:
+        mll.install.install_minecraft_version(mcv, mc, callback=cb)
+        if find_fabric_id(mcv) is None:
             kwargs = {"callback": cb}
             # Der Fabric-Installer ist ein Java-Programm: ohne System-Java Mojangs Java dafuer nutzen
             if "java" in inspect.signature(mll.fabric.install_fabric).parameters:
-                kwargs["java"] = java_executable(cb, log)
-            mll.fabric.install_fabric(MC_VERSION, mc, **kwargs)
+                kwargs["java"] = java_executable(cb, log, mcv)
+            mll.fabric.install_fabric(mcv, mc, **kwargs)
     except requests.RequestException as e:
         # Offline: eine bereits fertige Installation reicht zum Spielen.
-        if find_fabric_id() is None:
+        if find_fabric_id(mcv) is None:
             raise RuntimeError("Minecraft/Fabric sind noch nicht installiert und es gibt keine "
                                f"Internetverbindung ({e.__class__.__name__}).") from e
         log("  Offline - nutze die bereits installierte Version.")
-    fid = find_fabric_id()
+    fid = find_fabric_id(mcv)
     if fid is None:
         raise RuntimeError("Fabric konnte nicht installiert werden.")
     return fid
@@ -665,11 +705,11 @@ def _java_major(exe: str) -> int | None:
     return int(m.group(2) or 0) if major == 1 else major  # "1.8.0" -> 8
 
 
-def java_executable(cb: dict, log: Log = lambda _t: None) -> str:
+def java_executable(cb: dict, log: Log = lambda _t: None, mcv: str | None = None) -> str:
     """Mojangs mitgeliefertes Java (wird bei Bedarf geladen), sonst ein System-Java >= 17."""
     mc = str(game_dir())
     try:
-        info = mll.runtime.get_version_runtime_information(MC_VERSION, mc)
+        info = mll.runtime.get_version_runtime_information(mcv or MC_VERSION, mc)
     except Exception:  # noqa: BLE001
         info = None
     if info:
@@ -708,9 +748,9 @@ def _get(path: str, **params):
     return requests.get(MODRINTH + path, params=params, headers=HEADERS, timeout=25)
 
 
-def latest_version(project: str) -> dict | None:
+def latest_version(project: str, mcv: str | None = None) -> dict | None:
     r = _get(f"/project/{project}/version", loaders=json.dumps(["fabric"]),
-             game_versions=json.dumps([MC_VERSION]))
+             game_versions=json.dumps([mcv or MC_VERSION]))
     if r.status_code == 404:
         return None
     r.raise_for_status()
@@ -720,10 +760,10 @@ def latest_version(project: str) -> dict | None:
     return pool[0] if pool else None
 
 
-def _resolve(project: str, found: dict, log: Log) -> None:
-    ver = latest_version(project)
+def _resolve(project: str, found: dict, log: Log, mcv: str | None = None) -> None:
+    ver = latest_version(project, mcv)
     if ver is None:
-        log(f"  ! '{project}' gibt es nicht fuer {MC_VERSION}/Fabric - uebersprungen")
+        log(f"  ! '{project}' gibt es nicht fuer {mcv or MC_VERSION}/Fabric - uebersprungen")
         return
     pid = ver["project_id"]
     if pid in found:
@@ -732,7 +772,7 @@ def _resolve(project: str, found: dict, log: Log) -> None:
     for dep in ver.get("dependencies", []):
         dpid = dep.get("project_id")
         if dep.get("dependency_type") == "required" and dpid and dpid not in found:
-            _resolve(dpid, found, log)
+            _resolve(dpid, found, log, mcv)
 
 
 def _sha1(path: Path) -> str:
@@ -778,12 +818,15 @@ def _own_mod_jar() -> Path | None:
     return max(found, key=lambda p: p.stat().st_mtime) if found else None
 
 
-def _copy_local_mods(state: dict, mods_dir: Path, log: Log) -> None:
+def _copy_local_mods(state: dict, mods_dir: Path, log: Log, mcv: str | None = None) -> None:
     for name in state.get("_local", []):
         (mods_dir / name).unlink(missing_ok=True)
     for stale in mods_dir.glob("legendeninsel-*.jar"):  # Altlasten aus frueheren Versionen
         stale.unlink(missing_ok=True)
-    own = _own_mod_jar()
+    own = _own_mod_jar() if (mcv or MC_VERSION) == MC_VERSION else None
+    if (mcv or MC_VERSION) != MC_VERSION:
+        log(f"  Hinweis: Die Legenden-Insel-Mod gibt es nur fuer Minecraft {MC_VERSION} - "
+            f"in {mcv} laeuft Minecraft mit Fabric und deinen Mods, aber ohne unsere HUD/Kosmetik.")
     sources = [own] if own else []
     for p in (app_root() / "local_mods").glob("*.jar"):
         if not p.name.startswith("legendeninsel-"):
@@ -794,7 +837,7 @@ def _copy_local_mods(state: dict, mods_dir: Path, log: Log) -> None:
         copied.append(p.name)
         log(f"  + lokale Mod: {p.name}")
     state["_local"] = copied
-    if own is None:
+    if own is None and (mcv or MC_VERSION) == MC_VERSION:
         log("  Hinweis: Die Legenden-Insel-HUD-Mod ist noch nicht gebaut (siehe README, Schritt 3).")
 
 
@@ -802,7 +845,7 @@ def _write_state(state_file: Path, state: dict) -> None:
     state_file.write_text(json.dumps(state, indent=2), encoding="utf-8")
 
 
-def _resolve_curseforge(cfg: "Config", slug: str, found: dict, log: Log) -> None:
+def _resolve_curseforge(cfg: "Config", slug: str, found: dict, log: Log, mcv: str | None = None) -> None:
     """Mods aus dem CurseForge-Reiter (Eintrag 'cf:<id>'). Ohne Schluessel wird nur uebersprungen."""
     import curseforge
     curseforge.KEY = cfg.eff_cf_key
@@ -810,7 +853,7 @@ def _resolve_curseforge(cfg: "Config", slug: str, found: dict, log: Log) -> None
         log(f"  ! CurseForge-Mod {slug[3:]} uebersprungen - kein CurseForge-Schluessel (Einstellungen).")
         return
     try:
-        curseforge.resolve(int(slug[3:]), found, log)
+        curseforge.resolve(int(slug[3:]), found, log, mcv)
     except curseforge.NoKey:
         log("  ! CurseForge hat den Schluessel abgelehnt - CurseForge-Mods uebersprungen.")
     except (ValueError, KeyError) as e:
@@ -848,6 +891,7 @@ def dedupe_jars(mods_dir: Path, prefer_remove: set[str], log: Log) -> None:
 
 def sync_mods(cfg: Config, log: Log, progress: Progress) -> None:
     pr = cfg.profile
+    mcv = mc_of(pr)
     mods_dir = profile_dir(pr) / "mods"
     mods_dir.mkdir(exist_ok=True)
     state_file = data_dir() / ("mods_state.json" if pr["id"] == "default" else f"mods_state_{pr['id']}.json")
@@ -862,11 +906,11 @@ def sync_mods(cfg: Config, log: Log, progress: Progress) -> None:
             wanted.append(slug)
     hours = int(cfg.mod_check_hours)
     installed = [fn for k, fn in state.items() if not k.startswith("_")]
-    if (hours > 0 and installed and state.get("_wanted") == wanted
+    if (hours > 0 and installed and state.get("_wanted") == wanted and state.get("_mc", MC_VERSION) == mcv
             and time.time() - state.get("_checked", 0) < hours * 3600
             and all((mods_dir / fn).exists() for fn in installed)):
         log(f"  Mods sind aktuell (Pruefung nur alle {hours} h, spart Daten).")
-        _copy_local_mods(state, mods_dir, log)
+        _copy_local_mods(state, mods_dir, log, mcv)
         _write_state(state_file, state)
         _require_fabric_api(mods_dir)
         return
@@ -876,17 +920,17 @@ def sync_mods(cfg: Config, log: Log, progress: Progress) -> None:
         for i, slug in enumerate(wanted):
             progress(0.3 * i / len(wanted))
             if slug.startswith("cf:"):
-                _resolve_curseforge(cfg, slug, found, log)
+                _resolve_curseforge(cfg, slug, found, log, mcv)
             else:
-                _resolve(slug, found, log)
+                _resolve(slug, found, log, mcv)
     except requests.RequestException as e:
         log(f"  Modrinth nicht erreichbar ({e.__class__.__name__}) - nutze bereits installierte Mods.")
-        _copy_local_mods(state, mods_dir, log)
+        _copy_local_mods(state, mods_dir, log, mcv)
         _write_state(state_file, state)
         _require_fabric_api(mods_dir)
         return
 
-    new_state: dict = {"_local": state.get("_local", []), "_wanted": wanted, "_checked": time.time()}
+    new_state: dict = {"_local": state.get("_local", []), "_wanted": wanted, "_mc": mcv, "_checked": time.time()}
     items = list(found.items())
     for i, (pid, ver) in enumerate(items):
         f = next((x for x in ver["files"] if x.get("primary")), ver["files"][0])
@@ -910,7 +954,7 @@ def sync_mods(cfg: Config, log: Log, progress: Progress) -> None:
         if not pid.startswith("_") and new_state.get(pid) != fn:
             (mods_dir / fn).unlink(missing_ok=True)
 
-    _copy_local_mods(new_state, mods_dir, log)
+    _copy_local_mods(new_state, mods_dir, log, mcv)
     dedupe_jars(mods_dir, {fn for k, fn in new_state.items() if k.startswith("cf:")}, log)
     _write_state(state_file, new_state)
     _require_fabric_api(mods_dir)
@@ -1163,7 +1207,7 @@ def apply_fixes(cfg: Config, fixes: list[str], suspects: list[dict]) -> list[str
         elif fx == "java_reset":
             try:
                 mc = str(game_dir())
-                info = mll.runtime.get_version_runtime_information(MC_VERSION, mc)
+                info = mll.runtime.get_version_runtime_information(mc_of(pr), mc)
                 if info:
                     shutil.rmtree(Path(mc) / "runtime" / info["name"], ignore_errors=True)
                     msgs.append("Java wird beim naechsten Start neu geladen.")

@@ -817,3 +817,32 @@ class CurseForgeTests(unittest.TestCase):
         mb.add_extra(c, {"slug": "cf:5", "title": "T", "source": "curseforge", "cf_id": 5})
         self.assertTrue(mb.is_added(c, "cf:5"))
         self.assertEqual(c.profile["extra_mods"][0]["cf_id"], 5)
+
+
+class VersionTests(unittest.TestCase):
+    def test_version_helpers(self):
+        self.assertTrue(be.is_supported_version("1.21.11"))
+        self.assertTrue(be.is_supported_version("26.3"))
+        self.assertFalse(be.is_supported_version("1.21.10"))
+        self.assertFalse(be.is_supported_version("1.20.1"))
+        self.assertFalse(be.is_supported_version("26w10a"))
+        self.assertLess(be.version_key("1.21.11"), be.version_key("26.1"))
+        self.assertEqual(be.mc_of({}), be.MC_VERSION)
+        self.assertEqual(be.mc_of({"mc_version": "1.21.11"}), "1.21.11")
+
+    def test_pack_checks_accept_older_supported(self):
+        import modpacks
+        self.assertEqual(modpacks.check_mrpack({"dependencies": {"minecraft": "1.21.11", "fabric-loader": "1"}}),
+                         "1.21.11")
+        self.assertEqual(modpacks.check_cf_manifest(
+            {"minecraft": {"version": "1.21.11", "modLoaders": [{"id": "fabric-0.18"}]}}), "1.21.11")
+        with self.assertRaises(modpacks.PackError):
+            modpacks.check_mrpack({"dependencies": {"minecraft": "1.20.1", "fabric-loader": "1"}})
+
+    def test_own_mod_only_for_default_version(self):
+        d = Path(tempfile.mkdtemp())
+        logs = []
+        with mock.patch.object(be, "_own_mod_jar", return_value=None) as m:
+            be._copy_local_mods({}, d, logs.append, "1.21.11")
+            m.assert_not_called()
+        self.assertTrue(any("nur fuer Minecraft" in l for l in logs))

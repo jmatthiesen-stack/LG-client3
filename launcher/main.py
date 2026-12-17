@@ -694,6 +694,15 @@ class App(ctk.CTk):
         self.ram_slider = ctk.CTkSlider(right, from_=2, to=self.max_ram, number_of_steps=self.max_ram - 2,
                                         width=360, progress_color=AQUA, command=self._set_ram)
         self.ram_slider.pack(anchor="w", padx=20, pady=(2, 8))
+        ctk.CTkLabel(right, text="Minecraft-Version", text_color=CREAM, font=("Segoe UI", 14, "bold")).pack(
+            anchor="w", padx=20, pady=(8, 0))
+        self.mc_menu = ctk.CTkOptionMenu(right, values=sorted(set(be.FALLBACK_VERSIONS + [be.mc_of(self.cfg.profile)]),
+                                                              key=be.version_key, reverse=True),
+                                         width=260, fg_color=PANEL_HI, button_color=HOVER, command=self._pf_mc)
+        self.mc_menu.pack(anchor="w", padx=20, pady=(4, 2))
+        self.mc_note = ctk.CTkLabel(right, text="", text_color=MUTED, wraplength=460, justify="left", anchor="w")
+        self.mc_note.pack(anchor="w", padx=20, pady=(0, 6))
+        threading.Thread(target=self._load_mc_versions, daemon=True).start()
         ctk.CTkLabel(right, text="Voreinstellung", text_color=CREAM, font=("Segoe UI", 14, "bold")).pack(
             anchor="w", padx=20, pady=(8, 0))
         self.preset_names = {v["name"]: k for k, v in be.PRESETS.items()}
@@ -772,7 +781,35 @@ class App(ctk.CTk):
         pr = self.cfg.profile
         preset = be.PRESETS.get(pr["preset"], be.PRESETS["normal"])["name"]
         self.chips.configure(text=f"Profil: {pr['name']}   \u00b7   {pr['ram_gb']} GB RAM   \u00b7   {preset}"
-                                  f"   \u00b7   Minecraft {be.MC_VERSION} + Fabric")
+                                  f"   \u00b7   Minecraft {be.mc_of(pr)} + Fabric")
+
+    def _load_mc_versions(self):
+        vs = be.supported_versions()
+
+        def apply():
+            cur = be.mc_of(self.cfg.profile)
+            self.mc_menu.configure(values=sorted(set(vs + [cur]), key=be.version_key, reverse=True))
+
+        self.ui(apply)
+
+    def _mc_note(self):
+        v = be.mc_of(self.cfg.profile)
+        self.mc_menu.set(v)
+        self.mc_note.configure(text="" if v == be.MC_VERSION else
+                               f"In {v} laeuft Minecraft mit Fabric und deinen Mods - die Legenden-Insel-Mod "
+                               f"(HUD, Kosmetik, Menues) gibt es nur fuer {be.MC_VERSION}.")
+
+    def _pf_mc(self, v):
+        if self.busy:
+            self.set_status("Versionswechsel ist waehrend des Starts nicht moeglich.", CORAL)
+            self._mc_note()
+            return
+        self.cfg.profile["mc_version"] = v
+        self.cfg.save()
+        self._mc_note()
+        self._update_chips()
+        self._pf_say(f"Minecraft {v} gewaehlt - beim naechsten Start wird es geladen, Mods werden passend geholt.",
+                     AQUA)
 
     def _pf_say(self, text, color=MUTED):
         self.pf_msg.configure(text=text, text_color=color)
@@ -784,6 +821,7 @@ class App(ctk.CTk):
         self.prof_menu.configure(values=names)
         self.prof_menu.set(pr["name"])
         self.pf_title.configure(text=pr["name"])
+        self._mc_note()
         self.pf_name.delete(0, "end")
         self.pf_name.insert(0, pr["name"])
         pr["ram_gb"] = max(2, min(self.max_ram, int(pr["ram_gb"])))
@@ -1021,7 +1059,7 @@ class App(ctk.CTk):
         self._title(p, "Modpacks")
         ctk.CTkLabel(p, text="Oben zwischen Modrinth und CurseForge umschalten. Ein Modpack wird als eigenes Profil "
                              "installiert - deine anderen Profile und Welten bleiben unberuehrt. Es klappt nur bei "
-                             f"Packs fuer Minecraft {be.MC_VERSION} mit Fabric.",
+                             f"Fabric-Packs ab Minecraft {be.MIN_MC} - die Version stellt sich dabei von selbst ein.",
                      text_color=MUTED, wraplength=720, justify="left").pack(anchor="w", padx=28, pady=(2, 8))
         self.packs_browse = modbrowser_ui.ModBrowser(p, self.cfg, self.ui, on_change=self._pack_installed,
                                                      kind="pack", busy_check=lambda: self.busy)
@@ -3627,9 +3665,9 @@ class App(ctk.CTk):
             self.ui(self._refresh_account)
             cb = be.make_callback(lambda t: (status(t), logf(t)), prog)
             status("Minecraft & Fabric werden vorbereitet ...")
-            version_id = be.ensure_installed(cb, logf)
+            version_id = be.ensure_installed(cb, logf, be.mc_of(self.cfg.profile))
             status("Java wird geprueft ...")
-            java = be.java_executable(cb, logf)
+            java = be.java_executable(cb, logf, be.mc_of(self.cfg.profile))
             status("Mods werden synchronisiert ...")
             be.sync_mods(self.cfg, logf, prog)
             try:
@@ -3652,7 +3690,7 @@ class App(ctk.CTk):
                 self.ui(self.iconify)
             if self.cfg.discord_presence and self.cfg.eff_discord_app_id.isdigit():
                 rpc = DiscordPresence(self.cfg.eff_discord_app_id)
-                if rpc.set_activity(f"Spielt Minecraft {be.MC_VERSION}", "Legenden Insel"):
+                if rpc.set_activity(f"Spielt Minecraft {be.mc_of(self.cfg.profile)}", "Legenden Insel"):
                     logf("Discord-Status gesetzt.")
                 else:
                     logf("Discord-Status nicht gesetzt (Discord nicht gefunden?).")

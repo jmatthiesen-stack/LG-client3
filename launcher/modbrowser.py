@@ -26,7 +26,9 @@ SOURCES = [("Modrinth", "modrinth"), ("CurseForge", "curseforge")]
 def build_facets(category: str | None, mc: str | None = None, kind: str = "mod",
                  compatible_only: bool = True) -> list:
     facets = [["project_type:" + ("modpack" if kind == "pack" else "mod")]]
-    if compatible_only:
+    if compatible_only and kind == "pack":     # Packs: jede vom Launcher unterstuetzte Version
+        facets += [[f"versions:{v}" for v in be.supported_versions()], ["categories:fabric"]]
+    elif compatible_only:
         facets += [[f"versions:{mc or be.MC_VERSION}"], ["categories:fabric"]]
     if category:
         facets.append([f"categories:{category}"])
@@ -35,14 +37,14 @@ def build_facets(category: str | None, mc: str | None = None, kind: str = "mod",
 
 def search(query: str = "", category: str | None = None, sort: str = "downloads", offset: int = 0,
            limit: int = PAGE, source: str = "modrinth", kind: str = "mod",
-           compatible_only: bool = True) -> tuple[list[dict], int]:
+           compatible_only: bool = True, mc: str | None = None) -> tuple[list[dict], int]:
     """Gibt (Treffer, Gesamtzahl) zurueck. Treffer: slug, title, desc, icon_url, downloads, author, source."""
     if source == "curseforge":
         import curseforge as cf
         cat = int(category) if category else None
         return cf.search(query, cat, sort, offset, limit, cf.CLASS_PACKS if kind == "pack" else cf.CLASS_MODS,
-                         compatible_only)
-    params = {"query": query.strip(), "facets": json.dumps(build_facets(category, None, kind, compatible_only)),
+                         compatible_only, mc)
+    params = {"query": query.strip(), "facets": json.dumps(build_facets(category, mc, kind, compatible_only)),
               "index": sort, "offset": max(0, offset), "limit": limit}
     r = requests.get(be.MODRINTH + "/search", params=params, headers=be.HEADERS, timeout=20)
     r.raise_for_status()
@@ -50,7 +52,9 @@ def search(query: str = "", category: str | None = None, sort: str = "downloads"
     hits = [{"slug": h["slug"], "title": h.get("title", h["slug"]), "desc": h.get("description", ""),
              "icon_url": h.get("icon_url") or "", "downloads": int(h.get("downloads", 0)),
              "author": h.get("author", ""), "source": "modrinth",
-             "compatible": be.MC_VERSION in (h.get("versions") or []) and "fabric" in (h.get("categories") or [])}
+             "compatible": (any(be.is_supported_version(v) for v in (h.get("versions") or [])) if kind == "pack"
+                            else (mc or be.MC_VERSION) in (h.get("versions") or []))
+             and "fabric" in (h.get("categories") or [])}
             for h in data.get("hits", [])]
     return hits, int(data.get("total_hits", len(hits)))
 

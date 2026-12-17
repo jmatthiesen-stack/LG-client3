@@ -110,34 +110,39 @@ def mrpack_jobs(index: dict) -> list[dict]:
     return jobs
 
 
-def check_mrpack(index: dict) -> None:
+def _unsupported(mc: str | None, loaders: str) -> PackError:
+    return PackError(f"Dieses Modpack ist fuer Minecraft {mc or '?'} ({loaders or '?'}). Der Launcher kann Fabric-Packs "
+                     f"ab Minecraft {be.MIN_MC} starten.")
+
+
+def check_mrpack(index: dict) -> str:
+    """Gibt die Minecraft-Version des Packs zurueck oder wirft PackError."""
     deps = index.get("dependencies", {})
-    if deps.get("minecraft") != be.MC_VERSION or "fabric-loader" not in deps:
-        raise PackError(f"Dieses Modpack ist fuer Minecraft {deps.get('minecraft', '?')} "
-                        f"({', '.join(k for k in deps if k != 'minecraft') or '?'}), "
-                        f"der Launcher spielt Minecraft {be.MC_VERSION} mit Fabric.")
+    mc = deps.get("minecraft")
+    if not mc or not be.is_supported_version(mc) or "fabric-loader" not in deps:
+        raise _unsupported(mc, ", ".join(k for k in deps if k != "minecraft"))
+    return mc
 
 
 def _modrinth_pack_file(slug: str) -> tuple[str, str, str | None]:
-    r = be._get(f"/project/{slug}/version", loaders=json.dumps(["fabric"]),
-                game_versions=json.dumps([be.MC_VERSION]))
+    r = be._get(f"/project/{slug}/version", loaders=json.dumps(["fabric"]))
     r.raise_for_status()
-    versions = r.json()
+    versions = [v for v in r.json() if any(be.is_supported_version(g) for g in v.get("game_versions", []))]
     pool = [v for v in versions if v.get("version_type") == "release"] or versions
     if not pool:
-        raise PackError(f"Das Modpack gibt es nicht fuer Minecraft {be.MC_VERSION} mit Fabric.")
+        raise PackError(f"Dieses Modpack gibt es nicht fuer Fabric ab Minecraft {be.MIN_MC}.")
     files = pool[0]["files"]
     f = next((x for x in files if x["filename"].endswith(".mrpack")), files[0])
     return f["url"], f["filename"], (f.get("hashes") or {}).get("sha1")
 
 
 # ------------------------------------------------------------------ CurseForge (manifest.json)
-def check_cf_manifest(m: dict) -> None:
+def check_cf_manifest(m: dict) -> str:
     mc = (m.get("minecraft") or {}).get("version")
     loaders = [str(x.get("id", "")) for x in (m.get("minecraft") or {}).get("modLoaders", [])]
-    if mc != be.MC_VERSION or not any(x.startswith("fabric") for x in loaders):
-        raise PackError(f"Dieses Modpack ist fuer Minecraft {mc or '?'} ({', '.join(loaders) or '?'}), "
-                        f"der Launcher spielt Minecraft {be.MC_VERSION} mit Fabric.")
+    if not mc or not be.is_supported_version(mc) or not any(x.startswith("fabric") for x in loaders):
+        raise _unsupported(mc, ", ".join(loaders))
+    return mc
 
 
 def cf_manifest_jobs(manifest: dict) -> tuple[list[dict], list[str]]:
@@ -183,9 +188,9 @@ def install(cfg, hit: dict, progress: Progress) -> dict:
         if source == "curseforge":
             import curseforge as cf
             cf.KEY = cfg.eff_cf_key
-            f = cf.pick_file(int(hit["cf_id"]))
+            f = cf.pick_pack_file(int(hit["cf_id"]))
             if not f:
-                raise PackError(f"Das Modpack gibt es nicht fuer Minecraft {be.MC_VERSION} mit Fabric.")
+                raise PackError(f"Dieses Modpack gibt es nicht fuer Fabric ab Minecraft {be.MIN_MC}.")
             entry = cf.file_entry(f)
             if entry is None:
                 raise PackError("Der Autor erlaubt den Download dieses Modpacks nur auf curseforge.com.")
@@ -198,17 +203,17 @@ def install(cfg, hit: dict, progress: Progress) -> dict:
         with zipfile.ZipFile(archive) as zf:
             if source == "curseforge":
                 manifest = json.loads(zf.read("manifest.json").decode("utf-8-sig"))
-                check_cf_manifest(manifest)
+                mcv = check_cf_manifest(manifest)
                 prefix = str(manifest.get("overrides") or "overrides").strip("/") + "/"
                 progress(0.1, "Mod-Liste von CurseForge holen ...")
                 jobs, skipped = cf_manifest_jobs(manifest)
                 name = str(manifest.get("name") or hit["title"])
             else:
                 index = json.loads(zf.read("modrinth.index.json").decode("utf-8-sig"))
-                check_mrpack(index)
+                mcv = check_mrpack(index)
                 prefix, jobs, skipped = "overrides/", mrpack_jobs(index), []
                 name = str(index.get("name") or hit["title"])
-            pr = _new_pack_profile(cfg, name or hit["title"], hit)
+            pr = _new_pack_profile(cfg, name or hit["title"], hit, mcv)
             root = be.profile_dir(pr)
             errors = _fetch_all(jobs, root, progress)
             progress(0.96, "Konfiguration entpacken ...")
@@ -235,12 +240,13 @@ def install(cfg, hit: dict, progress: Progress) -> dict:
     return pr
 
 
-def _new_pack_profile(cfg, name: str, hit: dict) -> dict:
+def _new_pack_profile(cfg, name: str, hit: dict, mcv: str) -> dict:
     name = re.sub(r"[^\w .+()\-]", "", name, flags=re.UNICODE).strip()[:26] or "Modpack"
     candidate, n = name, 2
     while any(p["name"].lower() == candidate.lower() for p in cfg.profiles):
         candidate, n = f"{name[:22]} {n}", n + 1
     pr = be.create_profile(cfg, candidate)
+    pr["mc_version"] = mcv
     pr["mods"] = {m.slug: False for m in be.CATALOG}       # sonst doppelte Mods (z.B. Sodium zweimal)
     pr["pack"] = {"key": pack_key(hit), "title": hit.get("title", name), "source": hit.get("source", "modrinth"),
                   "problems": []}

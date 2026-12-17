@@ -178,13 +178,14 @@ class ModBrowser(ctk.CTkFrame):
         cat, sort = self._selection()
         query, offset = self.query.get(), self.offset
         compat = not (kind == "pack" and self.all_versions.get())
+        mcv = be.mc_of(self.cfg.profile)
         name = self._source_label()
         self.info.configure(text=f"Lade von {name} ...", text_color=MUTED)
 
         def work():
             try:
                 hits, total = mb.search(query, cat, sort, offset, source=source, kind=kind,
-                                        compatible_only=compat)
+                                        compatible_only=compat, mc=mcv)
             except curseforge.NoKey:
                 self.ui(lambda: gen == self.gen and self._need_key(
                     "CurseForge hat den Schluessel abgelehnt - bitte pruefen und neu eingeben."))
@@ -204,16 +205,22 @@ class ModBrowser(ctk.CTkFrame):
             return
         self.more.pack_forget()
         self.total = total
+        hide = self.kind == "pack" and not self.all_versions.get()
         for h in hits:
+            if hide and not h.get("compatible", True):
+                continue
             self._card(h)
         self.offset += len(hits)
         what = "Modpacks" if self.kind == "pack" else "Mods"
         if total:
-            note = "" if self.kind == "pack" and self.all_versions.get() else f" fuer Minecraft {be.MC_VERSION} (Fabric)"
+            if self.kind == "pack":
+                note = "" if self.all_versions.get() else f" (Fabric, Minecraft ab {be.MIN_MC})"
+            else:
+                note = f" fuer Minecraft {be.mc_of(self.cfg.profile)} (Fabric)"
             self.info.configure(text=f"{total} {what}{note} auf {self._source_label()} - {self.offset} angezeigt",
                                 text_color=MUTED)
         else:
-            self.info.configure(text=f"Keine {what} gefunden fuer Minecraft {be.MC_VERSION}.", text_color=MUTED)
+            self.info.configure(text=f"Keine {what} gefunden.", text_color=MUTED)
         if self.offset < total:
             self.more.pack(pady=10)
 
@@ -301,7 +308,7 @@ class ModBrowser(ctk.CTkFrame):
         if slug in self.installing or modpacks.installed_profile(self.cfg, h):
             return
         if not h.get("compatible", True):
-            self.info.configure(text=f"'{h['title']}' ist nicht fuer Minecraft {be.MC_VERSION} mit Fabric gebaut - "
+            self.info.configure(text=f"'{h['title']}' ist nicht fuer Fabric ab Minecraft {be.MIN_MC} gebaut - "
                                      "der Launcher kann es nicht installieren.", text_color=GOLD)
             return
         if self.busy_check and self.busy_check():
