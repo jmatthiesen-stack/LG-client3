@@ -185,6 +185,11 @@ def is_supported_version(v: str) -> bool:
 _versions_cache: list[str] = []
 
 
+def cached_versions() -> list[str]:
+    """Wie supported_versions, aber nie mit Netzwerk (fuer die Oberflaeche)."""
+    return list(_versions_cache) or sorted(FALLBACK_VERSIONS, key=version_key, reverse=True)
+
+
 def supported_versions(refresh: bool = False) -> list[str]:
     """Alle stabilen Minecraft-Versionen mit Fabric ab MIN_MC, neueste zuerst (live von Fabric, sonst Notliste)."""
     global _versions_cache

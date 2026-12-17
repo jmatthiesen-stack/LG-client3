@@ -111,3 +111,40 @@ def tint_cards(PANEL: str, PANEL_HI: str, accent: str):
         orig(self, master, *a, **kw)
     init._li_tinted = True  # type: ignore[attr-defined]
     ctk.CTkFrame.__init__ = init
+
+
+class NavItem(ctk.CTkFrame):
+    """Eintrag der schmalen Seitenleiste: grosses Symbol, darunter kleiner Text; ausgewaehlt = leuchtender Rahmen."""
+
+    def __init__(self, master, icon: str, label: str, command, fg="#14161E", hi="#1E212D", glow="#8B7CFF",
+                 text="#F1F2F8", muted="#8A8FA6", gold="#FFB84D"):
+        super().__init__(master, fg_color="transparent", corner_radius=14, width=88, height=62, border_width=2,
+                         border_color=fg)
+        self._c = dict(fg=fg, hi=hi, glow=glow, text=text, muted=muted, gold=gold)
+        self._sel = False
+        self.pack_propagate(False)
+        self._icon = ctk.CTkLabel(self, text=icon, font=("Segoe UI Symbol", 21), text_color=muted, height=30)
+        self._icon.pack(pady=(7, 0))
+        self._label = ctk.CTkLabel(self, text=label.upper(), font=("Segoe UI", 9, "bold"), text_color=muted,
+                                   height=14)
+        self._label.pack()
+        for w in (self, self._icon, self._label):
+            try:
+                w.bind("<Button-1>", lambda _e: command(), add="+")
+                w.bind("<Enter>", lambda _e: self._hover(True), add="+")
+                w.bind("<Leave>", lambda _e: self._hover(False), add="+")
+            except Exception:  # noqa: BLE001
+                pass
+
+    def _hover(self, on: bool):
+        if not self._sel:
+            self.configure(fg_color=self._c["hi"] if on else "transparent")
+            self._icon.configure(text_color=self._c["text"] if on else self._c["muted"])
+            self._label.configure(text_color=self._c["text"] if on else self._c["muted"])
+
+    def set_selected(self, sel: bool):
+        self._sel = sel
+        c = self._c
+        self.configure(fg_color=c["hi"] if sel else "transparent", border_color=c["glow"] if sel else c["fg"])
+        self._icon.configure(text_color=c["gold"] if sel else c["muted"])
+        self._label.configure(text_color=c["text"] if sel else c["muted"])

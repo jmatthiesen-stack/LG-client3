@@ -1,4 +1,4 @@
-"""Oberflaeche des Mod-Browsers (Reiter 'Entdecken' im Mods-Bereich)."""
+"""Oberflaeche der Entdecken-Seite: Mods, Modpacks, Ressourcenpakete und Shader (Modrinth + CurseForge)."""
 from __future__ import annotations
 
 import threading
@@ -11,17 +11,47 @@ import backend as be
 import curseforge
 import modbrowser as mb
 import modpacks
+import packfiles
 from theme import AQUA, BG, CORAL, CREAM, GOLD, HOVER, MUTED, PANEL, PANEL_HI
 
+SOURCE_COLORS = {"modrinth": "#1BD96A", "curseforge": "#F16436"}
 
-def _placeholder(letter: str, size: int = 48) -> ctk.CTkImage:
-    img = Image.new("RGBA", (size, size), (30, 52, 80, 255))
+
+def _placeholder(letter: str, size: int = 56) -> ctk.CTkImage:
+    img = Image.new("RGBA", (size, size), (30, 34, 52, 255))
     return ctk.CTkImage(light_image=img, dark_image=img, size=(size, size))
 
 
+def fmt_count(n: int) -> str:
+    return f"{int(n):,}".replace(",", ".")
+
+
+class Section(ctk.CTkFrame):
+    """Aufklappbarer Filter-Abschnitt (wie die Filter rechts bei grossen Launchern)."""
+
+    def __init__(self, master, title: str, open_: bool = True):
+        super().__init__(master, fg_color=PANEL, corner_radius=12, border_width=1, border_color=PANEL_HI)
+        self._title, self._open = title, open_
+        self.head = AnimButton(self, text="", anchor="w", height=34, corner_radius=12, fg_color="transparent",
+                               hover_color=PANEL_HI, text_color=CREAM, command=self.toggle)
+        self.head.pack(fill="x", padx=2, pady=2)
+        self.body = ctk.CTkFrame(self, fg_color="transparent")
+        self._sync()
+
+    def _sync(self):
+        self.head.configure(text=f"{self._title.upper()}   {'▾' if self._open else '▸'}")
+        if self._open:
+            self.body.pack(fill="x", padx=10, pady=(0, 10))
+        else:
+            self.body.pack_forget()
+
+    def toggle(self):
+        self._open = not self._open
+        self._sync()
+
+
 class ModBrowser(ctk.CTkFrame):
-    """Suchleiste, Quelle (Modrinth/CurseForge), Kategorien, Sortierung und Trefferliste mit Bildern.
-    kind='mod' fuer Mods, kind='pack' fuer Modpacks (werden als eigenes Profil installiert)."""
+    """Suche, Quelle, Filter und Trefferliste. kind: 'mod', 'pack', 'resource' oder 'shader'."""
 
     def __init__(self, master, cfg, ui, on_change=None, kind="mod", busy_check=None):
         super().__init__(master, fg_color=BG)
@@ -31,84 +61,150 @@ class ModBrowser(ctk.CTkFrame):
         self.offset = 0
         self.total = 0
         self.source = cfg.browse_source if cfg.browse_source in dict(mb.SOURCES).values() else "modrinth"
-        self.cats: list = list(mb.CATEGORIES)
+        self.cats: list = list(mb.categories_for("modrinth", kind))
         self.buttons: dict[str, ctk.CTkButton] = {}
         self.hits: dict[str, dict] = {}
         self.installing: set[str] = set()
         self.images: list = []  # Bilder festhalten, sonst loescht tkinter sie
-
-        top = ctk.CTkFrame(self, fg_color="transparent")
-        top.pack(fill="x", padx=6, pady=(0, 6))
-        self.src_switch = ctk.CTkSegmentedButton(top, values=[n for n, _ in mb.SOURCES], selected_color=AQUA,
-                                                 selected_hover_color=AQUA, unselected_color=PANEL, text_color=BG,
-                                                 command=self._set_source)
-        self.src_switch.set(self._source_label())
-        self.src_switch.pack(side="left")
         self.all_versions = ctk.BooleanVar(value=False)
-        if kind == "pack":
-            ctk.CTkCheckBox(top, text="Auch andere Minecraft-Versionen zeigen", variable=self.all_versions,
-                            text_color=MUTED, fg_color=AQUA, command=self.search).pack(side="left", padx=18)
-        bar = ctk.CTkFrame(self, fg_color="transparent")
-        bar.pack(fill="x", padx=6, pady=(0, 6))
-        self.query = ctk.CTkEntry(bar, width=260, placeholder_text="Modpack suchen ..." if kind == "pack"
-                                  else "Mod suchen ...", fg_color=PANEL, border_color=PANEL_HI)
-        self.query.pack(side="left", padx=(0, 8))
+        self.grid_columnconfigure(0, weight=1)
+        self.grid_rowconfigure(0, weight=1)
+
+        main = ctk.CTkFrame(self, fg_color=BG)
+        main.grid(row=0, column=0, sticky="nsew")
+        side = ctk.CTkFrame(self, fg_color="transparent", width=250)
+        side.grid(row=0, column=1, sticky="ns", padx=(10, 0))
+
+        # ---- Kopfzeile: Suchfeld + Quellen-Knoepfe
+        bar = ctk.CTkFrame(main, fg_color=PANEL, corner_radius=14, border_width=1, border_color=PANEL_HI)
+        bar.pack(fill="x", padx=2, pady=(0, 8))
+        what = mb.WHAT[kind].lower()
+        self.query = ctk.CTkEntry(bar, placeholder_text=f"{what} durchsuchen ...", fg_color="transparent",
+                                  border_width=0, height=40, font=("Segoe UI", 13))
+        self.query.pack(side="left", fill="x", expand=True, padx=(14, 6), pady=4)
         self.query.bind("<Return>", lambda _e: self.search())
-        self.cat = ctk.CTkOptionMenu(bar, values=[c[0] for c in self.cats], width=170, fg_color=PANEL,
-                                     button_color=PANEL_HI, command=lambda _v: self.search())
-        self.cat.pack(side="left", padx=(0, 8))
-        self.sort = ctk.CTkOptionMenu(bar, values=[s[0] for s in mb.SORTS], width=170, fg_color=PANEL,
-                                      button_color=PANEL_HI, command=lambda _v: self.search())
-        self.sort.pack(side="left", padx=(0, 8))
-        AnimButton(bar, text="Suchen", width=90, fg_color=AQUA, text_color=BG, hover_color=CREAM,
-                      command=self.search).pack(side="left")
-        self.info = ctk.CTkLabel(self, text="", text_color=MUTED, anchor="w", justify="left", wraplength=760)
-        self.info.pack(fill="x", padx=10)
+        self.src_btns: dict[str, AnimButton] = {}
+        for label, value in reversed(mb.SOURCES):
+            b = AnimButton(bar, text=label.upper(), width=118, height=34, corner_radius=10,
+                           command=lambda v=value: self._set_source(v))
+            b.pack(side="right", padx=(0, 8), pady=6)
+            self.src_btns[value] = b
+        self._style_sources()
+        self.info = ctk.CTkLabel(main, text="", text_color=MUTED, anchor="w", justify="left", wraplength=620)
+        self.info.pack(fill="x", padx=6)
         # Schluessel-Eingabe fuer CurseForge (nur sichtbar, wenn noetig)
-        self.keybox = ctk.CTkFrame(self, fg_color=PANEL, corner_radius=12, border_width=1, border_color=PANEL_HI)
-        ctk.CTkLabel(self.keybox, justify="left", anchor="w", wraplength=700, text_color=CREAM,
+        self.keybox = ctk.CTkFrame(main, fg_color=PANEL, corner_radius=12, border_width=1, border_color=PANEL_HI)
+        ctk.CTkLabel(self.keybox, justify="left", anchor="w", wraplength=600, text_color=CREAM,
                      text="CurseForge braucht einen kostenlosen Schluessel (API-Key):\n"
                           "1. console.curseforge.com oeffnen und mit Google/GitHub anmelden\n"
                           "2. Links 'API keys' waehlen und den Schluessel kopieren\n"
-                          "3. Hier einfuegen und speichern - gilt fuer Mods und Modpacks."
+                          "3. Hier einfuegen und speichern - gilt fuer alles von CurseForge."
                      ).pack(anchor="w", padx=14, pady=(12, 6))
         row = ctk.CTkFrame(self.keybox, fg_color="transparent")
         row.pack(fill="x", padx=14, pady=(0, 12))
-        self.key_entry = ctk.CTkEntry(row, width=420, show="*", placeholder_text="CurseForge-Schluessel",
+        self.key_entry = ctk.CTkEntry(row, width=360, show="*", placeholder_text="CurseForge-Schluessel",
                                       fg_color=BG, border_color=PANEL_HI)
         self.key_entry.pack(side="left", padx=(0, 8))
         AnimButton(row, text="Speichern", width=110, fg_color=AQUA, text_color=BG, hover_color=CREAM,
-                      command=self._save_key).pack(side="left")
-        self.list = ctk.CTkScrollableFrame(self, fg_color=BG)
+                   command=self._save_key).pack(side="left")
+        self.list = ctk.CTkScrollableFrame(main, fg_color=BG)
         self.list.pack(fill="both", expand=True, padx=0, pady=(2, 0))
         self.more = AnimButton(self.list, text="Mehr laden", fg_color=PANEL_HI, hover_color=HOVER,
-                                  command=self.load_more)
+                               command=self.load_more)
+
+        # ---- Filter rechts
+        sec = Section(side, "Spielversion")
+        sec.pack(fill="x", pady=(0, 8))
+        self.ver = ctk.CTkOptionMenu(sec.body, values=self._version_values(), width=210, fg_color=PANEL_HI,
+                                     button_color=HOVER, command=lambda _v: self.search())
+        self.ver.pack(fill="x")
+        self.ver.set(self._version_values()[0])
+        self.ver_note = ctk.CTkLabel(sec.body, text="", text_color=MUTED, wraplength=200, justify="left",
+                                     anchor="w", font=("Segoe UI", 11))
+        self.ver_note.pack(fill="x", pady=(4, 0))
+        sec = Section(side, "Kategorie")
+        sec.pack(fill="x", pady=(0, 8))
+        self.cat = ctk.CTkOptionMenu(sec.body, values=[c[0] for c in self.cats], width=210, fg_color=PANEL_HI,
+                                     button_color=HOVER, command=lambda _v: self.search())
+        self.cat.pack(fill="x")
+        sec = Section(side, "Sortierung")
+        sec.pack(fill="x", pady=(0, 8))
+        self.sort = ctk.CTkOptionMenu(sec.body, values=[s[0] for s in mb.SORTS], width=210, fg_color=PANEL_HI,
+                                      button_color=HOVER, command=lambda _v: self.search())
+        self.sort.pack(fill="x")
+        if kind == "pack":
+            sec = Section(side, "Anzeige")
+            sec.pack(fill="x", pady=(0, 8))
+            ctk.CTkCheckBox(sec.body, text="Auch nicht installierbare\nPacks zeigen", variable=self.all_versions,
+                            text_color=MUTED, fg_color=AQUA, command=self.search).pack(anchor="w")
+        AnimButton(side, text="Suchen", height=36, fg_color=AQUA, text_color=BG, hover_color=CREAM,
+                   command=self.search).pack(fill="x", pady=(4, 0))
         self._started = False
 
+    # ------------------------------------------------------------------ Hilfen
     def _source_label(self):
         return next(n for n, v in mb.SOURCES if v == self.source)
 
+    def _style_sources(self):
+        for value, b in self.src_btns.items():
+            on = value == self.source
+            b.configure(fg_color=SOURCE_COLORS[value] if on else PANEL_HI,
+                        text_color=BG if on else CREAM, hover_color=SOURCE_COLORS[value])
+
+    def _profile_mc(self) -> str:
+        return be.mc_of(self.cfg.profile)
+
+    def _version_values(self) -> list[str]:
+        base = "Alle unterstuetzten" if self.kind == "pack" else f"Profil ({self._profile_mc()})"
+        vs = [v for v in be.cached_versions() if v != self._profile_mc() or self.kind == "pack"]
+        return [base] + vs
+
+    def _mc_filter(self) -> str | None:
+        """None = Standard (Profil-Version bzw. alle bei Modpacks), sonst die gewaehlte Version."""
+        v = self.ver.get()
+        if v.startswith(("Profil", "Alle")):
+            return None if self.kind == "pack" else self._profile_mc()
+        return v
+
     def start(self):
-        """Beim Anzeigen laden; wurde die Quelle im anderen Reiter gewechselt, uebernehmen."""
+        """Beim Anzeigen laden; wurde die Quelle in einem anderen Reiter gewechselt, uebernehmen."""
         wanted = self.cfg.browse_source if self.cfg.browse_source in dict(mb.SOURCES).values() else "modrinth"
+        self.ver.configure(values=self._version_values())
+        if self.ver.get().startswith("Profil"):
+            self.ver.set(self._version_values()[0])
         if not self._started or wanted != self.source:
             self._started = True
             self.source = wanted
-            self.src_switch.set(self._source_label())
+            self._style_sources()
             self._load_cats()
             self.search()
+            threading.Thread(target=self._load_versions, daemon=True).start()
+
+    def _load_versions(self):
+        vs = be.supported_versions()
+
+        def apply():
+            cur = self.ver.get()
+            self.ver.configure(values=self._version_values())
+            self.ver.set(cur)
+
+        if vs:
+            self.ui(apply)
 
     # ------------------------------------------------------------------ Quelle / Schluessel
-    def _set_source(self, label):
-        self.source = dict(mb.SOURCES)[label]
-        self.cfg.browse_source = self.source
+    def _set_source(self, value):
+        if value == self.source:
+            return
+        self.source = value
+        self.cfg.browse_source = value
         self.cfg.save()
+        self._style_sources()
         self._load_cats()
         self.search()
 
     def _load_cats(self):
         """Kategorien der gewaehlten Quelle (CurseForge wird live geholt)."""
-        self.cats = list(mb.CATEGORIES)
+        self.cats = list(mb.categories_for("modrinth", self.kind))
         self.cat.configure(values=[c[0] for c in self.cats])
         self.cat.set("Alle")
         if self.source != "curseforge":
@@ -144,7 +240,7 @@ class ModBrowser(ctk.CTkFrame):
 
     def _need_key(self, text):
         self.info.configure(text=text, text_color=GOLD)
-        self.keybox.pack(fill="x", padx=8, pady=(4, 6), before=self.list)
+        self.keybox.pack(fill="x", padx=4, pady=(4, 6), before=self.list)
 
     # ------------------------------------------------------------------ Suche
     def _selection(self):
@@ -163,6 +259,9 @@ class ModBrowser(ctk.CTkFrame):
         self.buttons.clear()
         self.hits.clear()
         self.images.clear()
+        mcv = self._mc_filter()
+        self.ver_note.configure(text="" if self.kind != "mod" or mcv == be.MC_VERSION else
+                                f"Die Legenden-Insel-Mod gibt es nur fuer {be.MC_VERSION}.")
         if self.source == "curseforge":
             curseforge.KEY = self.cfg.eff_cf_key
             if not curseforge.has_key():
@@ -178,7 +277,7 @@ class ModBrowser(ctk.CTkFrame):
         cat, sort = self._selection()
         query, offset = self.query.get(), self.offset
         compat = not (kind == "pack" and self.all_versions.get())
-        mcv = be.mc_of(self.cfg.profile)
+        mcv = self._mc_filter()
         name = self._source_label()
         self.info.configure(text=f"Lade von {name} ...", text_color=MUTED)
 
@@ -211,14 +310,10 @@ class ModBrowser(ctk.CTkFrame):
                 continue
             self._card(h)
         self.offset += len(hits)
-        what = "Modpacks" if self.kind == "pack" else "Mods"
+        what = mb.WHAT[self.kind]
         if total:
-            if self.kind == "pack":
-                note = "" if self.all_versions.get() else f" (Fabric, Minecraft ab {be.MIN_MC})"
-            else:
-                note = f" fuer Minecraft {be.mc_of(self.cfg.profile)} (Fabric)"
-            self.info.configure(text=f"{total} {what}{note} auf {self._source_label()} - {self.offset} angezeigt",
-                                text_color=MUTED)
+            self.info.configure(text=f"{fmt_count(total)} {what} auf {self._source_label()} - "
+                                     f"{self.offset} angezeigt", text_color=MUTED)
         else:
             self.info.configure(text=f"Keine {what} gefunden.", text_color=MUTED)
         if self.offset < total:
@@ -226,30 +321,40 @@ class ModBrowser(ctk.CTkFrame):
 
     # ------------------------------------------------------------------ Karten
     def _card(self, h: dict):
-        row = ctk.CTkFrame(self.list, fg_color=PANEL, corner_radius=10, border_width=1, border_color=PANEL_HI)
-        row.pack(fill="x", padx=6, pady=3)
+        row = ctk.CTkFrame(self.list, fg_color=PANEL, corner_radius=14, border_width=1, border_color=PANEL_HI)
+        row.pack(fill="x", padx=4, pady=4)
         ph = _placeholder(h["title"][:1])
         self.images.append(ph)
-        img = ctk.CTkLabel(row, text="", image=ph, width=48, height=48)
-        img.pack(side="left", padx=(10, 8), pady=8)
-        mid = ctk.CTkFrame(row, fg_color="transparent")
-        mid.pack(side="left", fill="x", expand=True, pady=6)
-        ctk.CTkLabel(mid, text=h["title"], font=("Segoe UI", 14, "bold"), text_color=CREAM, anchor="w").pack(
-            fill="x")
-        ctk.CTkLabel(mid, text=h["desc"][:110], text_color=MUTED, anchor="w", justify="left",
-                     wraplength=430).pack(fill="x")
-        ctk.CTkLabel(mid, text=f"von {h['author']}  •  {mb.human_count(h['downloads'])} Downloads",
-                     text_color=AQUA, font=("Segoe UI", 11), anchor="w").pack(fill="x")
-        btn = AnimButton(row, width=120, command=lambda x=h: self._click(x))
-        btn.pack(side="right", padx=12)
+        img = ctk.CTkLabel(row, text="", image=ph, width=56, height=56)
+        img.pack(side="left", padx=(12, 10), pady=10)
+        right = ctk.CTkFrame(row, fg_color="transparent")
+        right.pack(side="right", padx=12)
+        ctk.CTkLabel(right, text=f"↓ {fmt_count(h['downloads'])}", text_color=MUTED,
+                     font=("Segoe UI", 11, "bold")).pack(anchor="e", pady=(10, 4))
+        btn = AnimButton(right, width=130, height=32, command=lambda x=h: self._click(x))
+        btn.pack(anchor="e", pady=(0, 10))
         self.buttons[h["slug"]] = btn
         self.hits[h["slug"]] = h
+        mid = ctk.CTkFrame(row, fg_color="transparent")
+        mid.pack(side="left", fill="x", expand=True, pady=8)
+        top = ctk.CTkFrame(mid, fg_color="transparent")
+        top.pack(fill="x")
+        ctk.CTkLabel(top, text=h["title"], font=("Segoe UI", 15, "bold"), text_color=CREAM, anchor="w").pack(
+            side="left")
+        ctk.CTkLabel(top, text=f"  von {h['author']}", text_color=MUTED, font=("Segoe UI", 11)).pack(side="left")
+        ctk.CTkLabel(mid, text=h["desc"][:120], text_color=MUTED, anchor="w", justify="left",
+                     wraplength=380).pack(fill="x", pady=(1, 3))
+        chips = ctk.CTkFrame(mid, fg_color="transparent")
+        chips.pack(fill="x")
+        for t in (h.get("tags") or [])[:3]:
+            ctk.CTkLabel(chips, text=str(t).replace("-", " ").capitalize(), fg_color=PANEL_HI, text_color=CREAM,
+                         corner_radius=7, font=("Segoe UI", 10), height=20).pack(side="left", padx=(0, 5))
         self._style(h["slug"])
         if h["icon_url"]:
             threading.Thread(target=self._load_icon, args=(img, h["icon_url"], self.gen), daemon=True).start()
 
     def _load_icon(self, label, url, gen):
-        path = mb.icon_file(url)
+        path = mb.icon_file(url, 56)
         if not path:
             return
 
@@ -259,7 +364,7 @@ class ModBrowser(ctk.CTkFrame):
             try:
                 im = Image.open(path)
                 im.load()
-                ci = ctk.CTkImage(light_image=im, dark_image=im, size=(48, 48))
+                ci = ctk.CTkImage(light_image=im, dark_image=im, size=(56, 56))
                 self.images.append(ci)
                 label.configure(image=ci)
             except Exception:  # noqa: BLE001
@@ -267,31 +372,34 @@ class ModBrowser(ctk.CTkFrame):
 
         self.ui(apply)
 
+    def _is_installed(self, h: dict) -> bool:
+        if self.kind == "pack":
+            return bool(modpacks.installed_profile(self.cfg, h))
+        if self.kind in packfiles.KINDS:
+            return bool(packfiles.installed(self.cfg, h, self.kind))
+        return mb.is_added(self.cfg, h["slug"])
+
     def _style(self, slug):
         btn = self.buttons.get(slug)
         if btn is None:
             return
-        if self.kind == "pack":
-            h = self.hits.get(slug, {})
-            if slug in self.installing:
-                btn.configure(text="Laedt ...", fg_color=PANEL_HI, hover_color=PANEL_HI, text_color=MUTED)
-            elif modpacks.installed_profile(self.cfg, h):
-                btn.configure(text="✔ Installiert", fg_color=PANEL_HI, hover_color=PANEL_HI, text_color=GOLD)
-            elif h.get("compatible", True):
-                btn.configure(text="Installieren", fg_color=AQUA, hover_color=CREAM, text_color=BG)
-            else:
-                btn.configure(text="Andere Version", fg_color=PANEL_HI, hover_color=PANEL_HI, text_color=MUTED)
-            return
-        if mb.is_added(self.cfg, slug):
-            btn.configure(text="✔ Hinzugefuegt", fg_color=PANEL_HI, hover_color=CORAL, text_color=GOLD)
+        h = self.hits.get(slug, {"slug": slug})
+        if slug in self.installing:
+            btn.configure(text="Laedt ...", fg_color=PANEL_HI, hover_color=PANEL_HI, text_color=MUTED)
+        elif self._is_installed(h):
+            btn.configure(text="✔ Installiert" if self.kind != "mod" else "✔ Hinzugefuegt", fg_color=PANEL_HI,
+                          hover_color=CORAL if self.kind == "mod" else PANEL_HI, text_color=GOLD)
+        elif self.kind == "pack" and not h.get("compatible", True):
+            btn.configure(text="Andere Version", fg_color=PANEL_HI, hover_color=PANEL_HI, text_color=MUTED)
         else:
-            btn.configure(text="Hinzufuegen", fg_color=AQUA, hover_color=CREAM, text_color=BG)
+            btn.configure(text="↓ INSTALLIEREN" if self.kind != "mod" else "↓ HINZUFUEGEN", fg_color=AQUA,
+                          hover_color=CREAM, text_color=BG)
 
     def _click(self, h):
-        if self.kind == "pack":
-            self._install(h)
-        else:
+        if self.kind == "mod":
             self._toggle(h)
+        else:
+            self._install(h)
 
     def _toggle(self, h):
         if mb.is_added(self.cfg, h["slug"]):
@@ -302,46 +410,54 @@ class ModBrowser(ctk.CTkFrame):
         if self.on_change:
             self.on_change()
 
-    # ------------------------------------------------------------------ Modpack installieren
+    # ------------------------------------------------------------------ Installieren (Modpack, Pakete, Shader)
     def _install(self, h):
         slug = h["slug"]
-        if slug in self.installing or modpacks.installed_profile(self.cfg, h):
+        if slug in self.installing or self._is_installed(h):
             return
-        if not h.get("compatible", True):
+        if self.kind == "pack" and not h.get("compatible", True):
             self.info.configure(text=f"'{h['title']}' ist nicht fuer Fabric ab Minecraft {be.MIN_MC} gebaut - "
                                      "der Launcher kann es nicht installieren.", text_color=GOLD)
             return
         if self.busy_check and self.busy_check():
-            self.info.configure(text="Waehrend des Spielstarts kann kein Modpack installiert werden.",
-                                text_color=CORAL)
+            self.info.configure(text="Waehrend des Spielstarts geht das nicht.", text_color=CORAL)
             return
         self.installing.add(slug)
         self._style(slug)
         curseforge.KEY = self.cfg.eff_cf_key
+        kind = self.kind
 
         def progress(frac, text):
             self.ui(lambda: self.info.configure(text=f"{h['title']}: {text} ({int(frac * 100)} %)",
                                                 text_color=AQUA))
 
         def work():
+            ok = False
             try:
-                pr = modpacks.install(self.cfg, h, progress)
+                if kind == "pack":
+                    pr = modpacks.install(self.cfg, h, progress)
+                    n = len(pr["pack"].get("problems", []))
+                    msg = (f"'{pr['name']}' ist installiert und als Profil ausgewaehlt - jetzt bei Spielen starten."
+                           + (f" {n} Mods konnten nicht geladen werden (siehe Protokoll)." if n else ""))
+                else:
+                    rec = packfiles.install(self.cfg, h, kind, progress)
+                    msg = (f"'{rec['title']}' ist im Profil '{self.cfg.profile['name']}' installiert. "
+                           + ("Ressourcenpakete schaltest du in Meine Mods oder im Spiel ein."
+                              if kind == "resource" else "Shader brauchen die Mod Iris (Mods-Reiter).")
+                           + ("" if rec["exact"] else f" Hinweis: Fuer Minecraft {rec['mc']} gibt es keine "
+                                                      "passende Version - es nimmt die neueste."))
+                ok, color = True, AQUA
             except modpacks.PackError as e:
-                msg, color, pr = str(e), CORAL, None
+                msg, color = str(e), CORAL
             except Exception as e:  # noqa: BLE001
-                be.append_log(f"[Modpack] {e!r}")
-                msg, color, pr = f"Installation fehlgeschlagen ({e.__class__.__name__}).", CORAL, None
-            else:
-                n = len(pr["pack"].get("problems", []))
-                msg = (f"'{pr['name']}' ist installiert und als Profil ausgewaehlt - jetzt bei Spielen starten."
-                       + (f" {n} Mods konnten nicht geladen werden (siehe Protokoll)." if n else ""))
-                color = AQUA
+                be.append_log(f"[Installieren] {e!r}")
+                msg, color = f"Installation fehlgeschlagen ({e.__class__.__name__}).", CORAL
 
             def done():
                 self.installing.discard(slug)
                 self._style(slug)
                 self.info.configure(text=msg, text_color=color)
-                if pr is not None and self.on_change:
+                if ok and self.on_change:
                     self.on_change()
 
             self.ui(done)

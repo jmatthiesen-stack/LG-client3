@@ -23,13 +23,29 @@ ICON_HOSTS = ("https://cdn.modrinth.com/", "https://media.forgecdn.net/")
 SOURCES = [("Modrinth", "modrinth"), ("CurseForge", "curseforge")]
 
 
+PROJECT_TYPES = {"mod": "mod", "pack": "modpack", "resource": "resourcepack", "shader": "shader"}
+WHAT = {"mod": "Mods", "pack": "Modpacks", "resource": "Ressourcenpakete", "shader": "Shader"}
+LOADER_TAGS = {"fabric", "forge", "neoforge", "quilt"}
+CATEGORIES_RESOURCE = [("Alle", None), ("Vanilla-Stil", "vanilla-like"), ("Realistisch", "realistic"),
+                       ("Schlicht", "simplistic"), ("Thema", "themed"), ("PvP", "combat"), ("Dekoration", "decoration"),
+                       ("Verbesserungen", "tweaks"), ("Hilfsmittel", "utility"), ("Oberflaeche", "gui"),
+                       ("Gegenstaende", "items"), ("Bloecke", "blocks"), ("Schriften", "fonts"), ("Audio", "audio"),
+                       ("Verflucht", "cursed")]
+CATEGORIES_SHADER = [("Alle", None), ("Vanilla-Stil", "vanilla-like"), ("Realistisch", "realistic"),
+                     ("Halb-realistisch", "semi-realistic"), ("Cartoon", "cartoon"), ("Fantasy", "fantasy"),
+                     ("Atmosphaere", "atmosphere"), ("Bloom", "bloom"), ("Schatten", "shadows"),
+                     ("Reflexionen", "reflections"), ("PBR", "pbr"), ("Verflucht", "cursed")]
+
+
 def build_facets(category: str | None, mc: str | None = None, kind: str = "mod",
                  compatible_only: bool = True) -> list:
-    facets = [["project_type:" + ("modpack" if kind == "pack" else "mod")]]
-    if compatible_only and kind == "pack":     # Packs: jede vom Launcher unterstuetzte Version
-        facets += [[f"versions:{v}" for v in be.supported_versions()], ["categories:fabric"]]
+    facets = [["project_type:" + PROJECT_TYPES.get(kind, "mod")]]
+    if compatible_only and kind == "pack":     # Packs: gewaehlte Version, sonst jede unterstuetzte
+        facets += [[f"versions:{v}" for v in ([mc] if mc else be.supported_versions())], ["categories:fabric"]]
     elif compatible_only:
-        facets += [[f"versions:{mc or be.MC_VERSION}"], ["categories:fabric"]]
+        facets.append([f"versions:{mc or be.MC_VERSION}"])
+        if kind == "mod":
+            facets.append(["categories:fabric"])
     if category:
         facets.append([f"categories:{category}"])
     return facets
@@ -42,7 +58,7 @@ def search(query: str = "", category: str | None = None, sort: str = "downloads"
     if source == "curseforge":
         import curseforge as cf
         cat = int(category) if category else None
-        return cf.search(query, cat, sort, offset, limit, cf.CLASS_PACKS if kind == "pack" else cf.CLASS_MODS,
+        return cf.search(query, cat, sort, offset, limit, cf.CLASSES.get(kind, cf.CLASS_MODS),
                          compatible_only, mc)
     params = {"query": query.strip(), "facets": json.dumps(build_facets(category, mc, kind, compatible_only)),
               "index": sort, "offset": max(0, offset), "limit": limit}
@@ -52,20 +68,27 @@ def search(query: str = "", category: str | None = None, sort: str = "downloads"
     hits = [{"slug": h["slug"], "title": h.get("title", h["slug"]), "desc": h.get("description", ""),
              "icon_url": h.get("icon_url") or "", "downloads": int(h.get("downloads", 0)),
              "author": h.get("author", ""), "source": "modrinth",
-             "compatible": (any(be.is_supported_version(v) for v in (h.get("versions") or [])) if kind == "pack"
-                            else (mc or be.MC_VERSION) in (h.get("versions") or []))
-             and "fabric" in (h.get("categories") or [])}
+             "tags": [t for t in (h.get("display_categories") or h.get("categories") or [])][:3],
+             "compatible": _compatible(h, kind, mc)}
             for h in data.get("hits", [])]
     return hits, int(data.get("total_hits", len(hits)))
+
+
+def _compatible(h: dict, kind: str, mc: str | None) -> bool:
+    versions = h.get("versions") or []
+    if kind == "pack":
+        return any(be.is_supported_version(v) for v in versions) and "fabric" in (h.get("categories") or [])
+    if kind == "mod":
+        return (mc or be.MC_VERSION) in versions and "fabric" in (h.get("categories") or [])
+    return (mc or be.MC_VERSION) in versions
 
 
 def categories_for(source: str, kind: str = "mod") -> list[tuple[str, str | None]]:
     """Kategorie-Auswahl fuer die Quelle: [(Anzeigename, Wert)]. CurseForge wird live geholt."""
     if source == "curseforge":
         import curseforge as cf
-        return [("Alle", None)] + [(n, str(i)) for n, i in
-                                    cf.categories(cf.CLASS_PACKS if kind == "pack" else cf.CLASS_MODS)]
-    return CATEGORIES
+        return [("Alle", None)] + [(n, str(i)) for n, i in cf.categories(cf.CLASSES.get(kind, cf.CLASS_MODS))]
+    return {"resource": CATEGORIES_RESOURCE, "shader": CATEGORIES_SHADER}.get(kind, CATEGORIES)
 
 
 def human_count(n: int) -> str:

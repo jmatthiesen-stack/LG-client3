@@ -23,7 +23,7 @@ from PIL import Image, ImageTk
 
 import appicon
 import ui_anim
-from ui_anim import AnimButton, fade_border, slide_in
+from ui_anim import AnimButton, NavItem, fade_border, slide_in
 import avatar
 import capeedit
 import legal
@@ -39,6 +39,7 @@ import diagnose
 import kits
 import modbrowser
 import modbrowser_ui
+import packfiles
 import backend as be
 import skin3d
 import skins
@@ -230,11 +231,12 @@ class App(ctk.CTk):
         self.logging_in = False
         self.page = "play"
         self.pages: dict[str, ctk.CTkFrame] = {}
-        self.nav: dict[str, ctk.CTkButton] = {}
+        self.nav: dict[str, NavItem] = {}
         self.mod_vars: dict[str, ctk.BooleanVar] = {}
 
         self.grid_columnconfigure(1, weight=1)
-        self.grid_rowconfigure(0, weight=1)
+        self.grid_rowconfigure(0, weight=0)
+        self.grid_rowconfigure(1, weight=1)
         self._build_sidebar()
         self._build_play()
         self._build_profiles()
@@ -253,7 +255,6 @@ class App(ctk.CTk):
         self._build_settings()
         self._build_legal()
         self._build_tex()
-        self._build_packs()
         self.show("play")
         self._build_mascot()
         self.after(4000, self._check_update)
@@ -283,76 +284,68 @@ class App(ctk.CTk):
 
     # ------------------------------------------------------------- Aufbau
     def _build_sidebar(self):
-        bar = ctk.CTkFrame(self, width=236, corner_radius=0, fg_color=PANEL)
-        bar.grid(row=0, column=0, sticky="ns")
+        bar = ctk.CTkFrame(self, width=108, corner_radius=0, fg_color=BG, border_width=0)
+        bar.grid(row=0, column=0, rowspan=2, sticky="ns")
         bar.grid_propagate(False)
-        head = ctk.CTkFrame(bar, fg_color="transparent")
-        head.pack(fill="x", padx=18, pady=(22, 18))
+        ctk.CTkFrame(bar, width=1, fg_color=PANEL_HI, corner_radius=0).place(relx=1.0, x=-1, rely=0, relheight=1)
         try:
             import logo as logo_mod
             _b = logo_mod.badge(40)
-            self._side_logo = ctk.CTkImage(light_image=_b, dark_image=_b, size=(58, 58))
-            ctk.CTkLabel(head, text="", image=self._side_logo, width=58, height=58).pack(side="left")
+            self._side_logo = ctk.CTkImage(light_image=_b, dark_image=_b, size=(52, 52))
+            ctk.CTkLabel(bar, text="", image=self._side_logo, width=52, height=52).pack(pady=(14, 8))
         except Exception:  # noqa: BLE001
-            pass
-        title = ctk.CTkFrame(head, fg_color="transparent")
-        title.pack(side="left", padx=(6, 0))
-        ctk.CTkLabel(title, text="LEGENDEN", font=("Segoe UI", 17, "bold"), text_color=CREAM, anchor="w").pack(
-            fill="x")
-        ctk.CTkLabel(title, text="INSEL", font=("Segoe UI", 17, "bold"), text_color=GOLD, anchor="w").pack(fill="x")
-        self.nav_ind: dict[str, ctk.CTkFrame] = {}
-        groups = (("SPIELEN", (("play", "Spielen", "\u25b6"), ("servers", "Server", "\u25a3"), ("profiles", "Profile", "\u25c6"),
-                               ("mods", "Mods", "\u25a6"), ("packs", "Modpacks", "\u2726"), ("shots", "Screenshots", "\u25a4"))),
-                  ("COMMUNITY", (("friends", "Freunde", "\u2665"), ("skins", "Skins", "\u263a"), ("capes", "Capes", "\u25ac"),
-                                 ("cosmetics", "Kosmetik", "\u2605"), ("shop", "Shop", "\u2756"),
-                                 ("tex", "Texturen", "\u25a9"),
-                                 ("bedrock", "Bedrock", "\u25c8"))),
-                  ("LAUNCHER", (("settings", "Einstellungen", "\u2699"), ("legal", "Impressum", "\u00a7"))))
-        navf = ctk.CTkScrollableFrame(bar, fg_color="transparent", corner_radius=0)
-        for gname, items in groups:
-            ctk.CTkLabel(navf, text=gname, font=("Segoe UI", 10, "bold"), text_color=MUTED, anchor="w").pack(
-                fill="x", padx=24, pady=(10, 2))
+            ctk.CTkLabel(bar, text="LI", font=("Segoe UI", 20, "bold"), text_color=GOLD).pack(pady=(18, 10))
+        groups = ((("play", "Spielen", "\u25b6"), ("servers", "Server", "\u25a3"), ("profiles", "Profile", "\u25c6"),
+                   ("mods", "Mods", "\u25a6"), ("shots", "Screenshots", "\u25a4")),
+                  (("friends", "Freunde", "\u2665"), ("skins", "Skins", "\u263a"), ("capes", "Capes", "\u25ac"),
+                   ("cosmetics", "Kosmetik", "\u2605"), ("shop", "Shop", "\u2756"), ("tex", "Texturen", "\u25a9"),
+                   ("bedrock", "Bedrock", "\u25c8")),
+                  (("settings", "Optionen", "\u2699"), ("legal", "Impressum", "\u00a7")))
+        self.nav_titles = {k: lbl for g in groups for k, lbl, _ in g}
+        navf = ctk.CTkScrollableFrame(bar, fg_color="transparent", corner_radius=0, width=90)
+        navf.pack(side="top", fill="both", expand=True, padx=(4, 2), pady=(0, 6))
+        for gi, items in enumerate(groups):
+            if gi:
+                ctk.CTkFrame(navf, height=1, fg_color=PANEL_HI).pack(fill="x", padx=14, pady=6)
             for key, label, icon in items:
-                row = ctk.CTkFrame(navf, fg_color="transparent", height=36)
-                row.pack(fill="x", padx=(4, 4), pady=0)
-                ind = ctk.CTkFrame(row, width=4, height=22, corner_radius=2, fg_color="transparent")
-                ind.pack(side="left", padx=(2, 4))
-                b = AnimButton(row, text=f"{icon}   {label}", anchor="w", height=34, corner_radius=10,
-                                  fg_color="transparent", hover_color=PANEL_HI, text_color=CREAM,
-                                  font=("Segoe UI", 13), command=lambda k=key: self.show(k))
-                b.pack(side="left", fill="x", expand=True)
-                self.nav[key] = b
-                self.nav_ind[key] = ind
-        box = ctk.CTkFrame(bar, fg_color=PANEL_HI, corner_radius=14)
-        box.pack(side="bottom", fill="x", padx=12, pady=(6, 14))
-        prof = ctk.CTkFrame(bar, fg_color="transparent")
-        prof.pack(side="bottom", fill="x", padx=14)
-        navf.pack(side="top", fill="both", expand=True, padx=(4, 2), pady=(0, 6))   # scrollbar: nichts wird abgeschnitten
-        ctk.CTkLabel(prof, text="PROFIL", text_color=MUTED, font=("Segoe UI", 10, "bold")).pack(anchor="w", padx=4)
-        self.prof_menu = ctk.CTkOptionMenu(prof, values=["Standard"], fg_color=PANEL_HI, button_color=HOVER,
-                                           button_hover_color=HOVER, corner_radius=10,
-                                           command=self._pick_profile_name)
-        self.prof_menu.pack(fill="x", pady=(2, 0))
-        who = ctk.CTkFrame(box, fg_color="transparent")
-        who.pack(fill="x", padx=12, pady=(12, 0))
-        self.acc_head = ctk.CTkLabel(who, text="\u263a", width=40, height=40, corner_radius=10, fg_color=HOVER,
-                                     text_color=CREAM, font=("Segoe UI", 18))
-        self.acc_head.pack(side="left")
-        col = ctk.CTkFrame(who, fg_color="transparent")
-        col.pack(side="left", padx=(8, 0))
-        self.acc_label = ctk.CTkLabel(col, text="", font=("Segoe UI", 14, "bold"), text_color=CREAM, anchor="w")
+                it = NavItem(navf, icon, label, lambda k=key: self.show(k), fg=BG, hi=PANEL_HI, glow=AQUA,
+                             text=CREAM, muted=MUTED, gold=GOLD)
+                it.pack(pady=2)
+                self.nav[key] = it
+        # ---- Kopfleiste ueber den Seiten: Titel links, Profil und Konto rechts
+        top = ctk.CTkFrame(self, height=62, corner_radius=0, fg_color=PANEL)
+        top.grid(row=0, column=1, sticky="ew")
+        top.pack_propagate(False)
+        left = ctk.CTkFrame(top, fg_color="transparent")
+        left.pack(side="left", padx=(22, 0))
+        self.top_title = ctk.CTkLabel(left, text="SPIELEN", font=("Segoe UI", 17, "bold"), text_color=CREAM,
+                                      anchor="w")
+        self.top_title.pack(fill="x", pady=(10, 0))
+        ctk.CTkLabel(left, text=f"Legenden Insel  \u00b7  Build {be.current_build()}", font=("Segoe UI", 10),
+                     text_color=MUTED, anchor="w").pack(fill="x")
+        self.acc_btn = AnimButton(top, text="", width=110, height=34, corner_radius=10, fg_color=BG,
+                                  hover_color=HOVER, command=self.on_account)
+        self.acc_btn.pack(side="right", padx=(8, 18))
+        chip = ctk.CTkFrame(top, fg_color=BG, corner_radius=12, border_width=1, border_color=PANEL_HI)
+        chip.pack(side="right", padx=6, pady=9)
+        self.acc_head = ctk.CTkLabel(chip, text="\u263a", width=34, height=34, corner_radius=8, fg_color=HOVER,
+                                     text_color=CREAM, font=("Segoe UI", 16))
+        self.acc_head.pack(side="left", padx=(6, 8), pady=5)
+        col = ctk.CTkFrame(chip, fg_color="transparent")
+        col.pack(side="left", padx=(0, 12))
+        self.acc_label = ctk.CTkLabel(col, text="", font=("Segoe UI", 13, "bold"), text_color=CREAM, anchor="w")
         self.acc_label.pack(fill="x")
-        self.acc_sub = ctk.CTkLabel(col, text="", font=("Segoe UI", 11), text_color=MUTED, anchor="w")
+        self.acc_sub = ctk.CTkLabel(col, text="", font=("Segoe UI", 10), text_color=MUTED, anchor="w")
         self.acc_sub.pack(fill="x")
-        self.acc_btn = AnimButton(box, text="", height=32, corner_radius=10, fg_color=BG, hover_color=HOVER,
-                                     command=self.on_account)
-        self.acc_btn.pack(fill="x", padx=12, pady=(10, 8))
-        ctk.CTkLabel(box, text=f"Build {be.current_build()}  \u00b7  Minecraft {be.MC_VERSION}",
-                     font=("Segoe UI", 10), text_color=MUTED).pack(pady=(0, 10))
+        self.prof_menu = ctk.CTkOptionMenu(top, values=["Standard"], fg_color=BG, button_color=HOVER,
+                                           button_hover_color=HOVER, corner_radius=10, width=150,
+                                           command=self._pick_profile_name)
+        self.prof_menu.pack(side="right", padx=6)
+        ctk.CTkLabel(top, text="PROFIL", text_color=MUTED, font=("Segoe UI", 10, "bold")).pack(side="right")
 
     def _page(self, key: str) -> ctk.CTkFrame:
         f = ctk.CTkFrame(self, fg_color=BG, corner_radius=0)
-        f.grid(row=0, column=1, sticky="nsew")
+        f.grid(row=1, column=1, sticky="nsew")
         self.pages[key] = f
         return f
 
@@ -834,10 +827,9 @@ class App(ctk.CTk):
                 self.mod_vars[m.slug].set(pr["mods"].get(m.slug, m.default))
         if hasattr(self, "mods_mine_list"):
             self._render_mine()
-            for slug in list(self.mods_browse.buttons):
-                self.mods_browse._style(slug)
-            for slug in list(getattr(getattr(self, "packs_browse", None), "buttons", {})):
-                self.packs_browse._style(slug)
+            for br in getattr(self, "browsers", {}).values():
+                for slug in list(br.buttons):
+                    br._style(slug)
         for w in self.pf_list.winfo_children():
             w.destroy()
         q = self.pf_search.get().strip().lower() if hasattr(self, "pf_search") else ""
@@ -1036,46 +1028,51 @@ class App(ctk.CTk):
             self._pf_say(f"{name}: RAM {self.cfg.ram_gb} GB, Zusatz-Mods reduziert, Grafik-Optionen werden "
                          "beim naechsten Start gesetzt.", AQUA)
 
+    DISCOVER_TABS = (("pack", "MODPACKS"), ("mod", "MODS"), ("resource", "RESSOURCENPAKETE"), ("shader", "SHADER"),
+                     ("mine", "MEINE DATEIEN"))
+
     def _build_mods(self):
         p = self._page("mods")
         self._title(p, "Mods")
-        ctk.CTkLabel(p, text="Mods werden beim Start automatisch (von Modrinth oder CurseForge) geladen und aktuell gehalten. "
-                             "Fabric API und die Legenden-Insel-HUD-Mod sind immer dabei.",
-                     text_color=MUTED, wraplength=720, justify="left").pack(anchor="w", padx=28, pady=(2, 8))
-        self.mods_tab = ctk.CTkSegmentedButton(p, values=["Meine Mods", "Entdecken"], selected_color=AQUA,
-                                               selected_hover_color=AQUA, unselected_color=PANEL,
-                                               text_color=BG, command=self._mods_tab)
-        self.mods_tab.pack(anchor="w", padx=28, pady=(0, 8))
+        row = ctk.CTkFrame(p, fg_color="transparent")
+        row.pack(fill="x", padx=24, pady=(0, 8))
+        self.disc_btns: dict[str, AnimButton] = {}
+        for key, label in self.DISCOVER_TABS:
+            b = AnimButton(row, text=label, height=36, corner_radius=10, fg_color=PANEL, hover_color=PANEL_HI,
+                           text_color=CREAM, border_width=2, border_color=PANEL_HI,
+                           command=lambda k=key: self._mods_tab(k))
+            b.pack(side="left", padx=(0, 8))
+            self.disc_btns[key] = b
         self.mods_mine = ctk.CTkFrame(p, fg_color=BG)
-        self.mods_browse = modbrowser_ui.ModBrowser(p, self.cfg, self.ui, on_change=self._render_mine)
         self.mods_mine_list = ctk.CTkScrollableFrame(self.mods_mine, fg_color=BG)
         self.mods_mine_list.pack(fill="both", expand=True)
+        self.browsers = {}
+        for key, _ in self.DISCOVER_TABS[:4]:
+            self.browsers[key] = modbrowser_ui.ModBrowser(
+                p, self.cfg, self.ui, kind=key, busy_check=lambda: self.busy,
+                on_change=(self._pack_installed if key == "pack" else self._render_mine))
+        self.mods_browse = self.browsers["mod"]
+        self.packs_browse = self.browsers["pack"]
         self._render_mine()
-        self.mods_tab.set("Meine Mods")
-        self._mods_tab("Meine Mods")
-
-    def _build_packs(self):
-        p = self._page("packs")
-        self._title(p, "Modpacks")
-        ctk.CTkLabel(p, text="Oben zwischen Modrinth und CurseForge umschalten. Ein Modpack wird als eigenes Profil "
-                             "installiert - deine anderen Profile und Welten bleiben unberuehrt. Es klappt nur bei "
-                             f"Fabric-Packs ab Minecraft {be.MIN_MC} - die Version stellt sich dabei von selbst ein.",
-                     text_color=MUTED, wraplength=720, justify="left").pack(anchor="w", padx=28, pady=(2, 8))
-        self.packs_browse = modbrowser_ui.ModBrowser(p, self.cfg, self.ui, on_change=self._pack_installed,
-                                                     kind="pack", busy_check=lambda: self.busy)
-        self.packs_browse.pack(fill="both", expand=True, padx=18, pady=(0, 14))
+        self._mods_tab("mod")
 
     def _pack_installed(self):
         self._refresh_profile_widgets()
 
     def _mods_tab(self, which):
-        if which == "Entdecken":
-            self.mods_mine.pack_forget()
-            self.mods_browse.pack(fill="both", expand=True, padx=18, pady=(0, 14))
-            self.mods_browse.start()
-        else:
-            self.mods_browse.pack_forget()
+        for key, b in self.disc_btns.items():
+            on = key == which
+            b.configure(border_color=AQUA if on else PANEL_HI, fg_color=PANEL_HI if on else PANEL,
+                        text_color=GOLD if on else CREAM)
+        for br in self.browsers.values():
+            br.pack_forget()
+        self.mods_mine.pack_forget()
+        if which == "mine":
+            self._render_mine()
             self.mods_mine.pack(fill="both", expand=True, padx=18, pady=(0, 14))
+        else:
+            self.browsers[which].pack(fill="both", expand=True, padx=18, pady=(0, 14))
+            self.browsers[which].start()
 
     def _render_mine(self):
         sc = self.mods_mine_list
@@ -1097,6 +1094,26 @@ class App(ctk.CTk):
                 ctk.CTkLabel(row, text=(m.get("desc") or "")[:70], text_color=MUTED).pack(side="left", padx=6)
                 AnimButton(row, text="Entfernen", width=100, fg_color=PANEL_HI, hover_color=CORAL,
                               command=lambda s=m["slug"]: self._remove_extra(s)).pack(side="right", padx=12)
+        for kind, heading in (("resource", "RESSOURCENPAKETE (dieses Profil)"), ("shader", "SHADER (dieses Profil)")):
+            recs = packfiles.records(self.cfg, kind)
+            if not recs:
+                continue
+            ctk.CTkLabel(sc, text=heading, text_color=GOLD, font=("Segoe UI", 12, "bold")).pack(
+                anchor="w", padx=10, pady=(12, 4))
+            for rec in recs:
+                row = ctk.CTkFrame(sc, fg_color=PANEL, corner_radius=10, border_width=1, border_color=PANEL_HI)
+                row.pack(fill="x", padx=6, pady=3)
+                lab = ctk.CTkLabel(row, text="", width=40, height=40)
+                lab.pack(side="left", padx=(10, 6), pady=6)
+                threading.Thread(target=self._mine_icon, args=(lab, rec.get("icon_url", "")), daemon=True).start()
+                ctk.CTkLabel(row, text=rec.get("title", rec["file"]), font=("Segoe UI", 14, "bold"),
+                             text_color=CREAM).pack(side="left", padx=6)
+                ctk.CTkLabel(row, text=rec["file"][:50], text_color=MUTED).pack(side="left", padx=6)
+                AnimButton(row, text="Entfernen", width=100, fg_color=PANEL_HI, hover_color=CORAL,
+                           command=lambda r=rec: self._remove_file(r)).pack(side="right", padx=12)
+                if kind == "resource":
+                    AnimButton(row, text="Einschalten", width=110, fg_color=AQUA, text_color=BG, hover_color=CREAM,
+                               command=lambda r=rec: self._activate_file(r)).pack(side="right", padx=4)
         for cat in be.CATEGORIES:
             ctk.CTkLabel(sc, text=cat.upper(), text_color=AQUA, font=("Segoe UI", 12, "bold")).pack(
                 anchor="w", padx=10, pady=(14, 4))
@@ -1127,6 +1144,20 @@ class App(ctk.CTk):
                 pass
 
         self.ui(apply)
+
+    def _remove_file(self, rec):
+        packfiles.remove(self.cfg, rec)
+        self._render_mine()
+        for br in self.browsers.values():
+            for slug in list(br.buttons):
+                br._style(slug)
+
+    def _activate_file(self, rec):
+        if packfiles.activate(self.cfg, rec):
+            self.set_status(f"'{rec['title']}' ist eingeschaltet - gilt beim naechsten Spielstart.", AQUA)
+        else:
+            self.set_status("Starte Minecraft einmal, dann kannst du das Paket hier einschalten "
+                            "(oder im Spiel unter Optionen > Ressourcenpakete).", GOLD)
 
     def _remove_extra(self, slug):
         modbrowser.remove_extra(self.cfg, slug)
@@ -2632,7 +2663,7 @@ class App(ctk.CTk):
     _TITLE_INFO = {
         "Server": ("Deine Server, Banner und Einladungen", "\u25a3", "#2DD4BF"),
         "Profile": ("Jedes Profil mit eigenen Mods und Einstellungen", "\u25c6", "#8B7CFF"),
-        "Mods": ("Mods suchen, installieren und verwalten", "\u25a6", "#FFB84D"),
+        "Mods": ("Modpacks, Mods, Ressourcenpakete und Shader von Modrinth & CurseForge", "\u25a6", "#FFB84D"),
         "Modpacks": ("Fertige Modpacks von Modrinth und CurseForge", "\u2726", "#FF8A4D"),
         "Freunde": ("Freunde, Discord und Einladungen", "\u2665", "#FF6B9A"),
         "Kosmetik": ("Emotes, Capes und Accessoires anprobieren", "\u2605", "#F2B84B"),
@@ -3183,12 +3214,10 @@ class App(ctk.CTk):
         if changed and self.cfg.animations and key in self.pages:
             slide_in(self.pages[key])
         for k, b in self.nav.items():
-            b.configure(fg_color=PANEL_HI if k == key else "transparent",
-                        text_color=GOLD if k == key else CREAM)
-            self.nav_ind[k].configure(fg_color=GOLD if k == key else "transparent")
+            b.set_selected(k == key)
+        if key in getattr(self, "nav_titles", {}):
+            self.top_title.configure(text=self.nav_titles[key].upper())
         self.page = key
-        if key == "packs":
-            self.packs_browse.start()
 
     def _set_mod(self, slug, var):
         self.cfg.mods[slug] = bool(var.get())
