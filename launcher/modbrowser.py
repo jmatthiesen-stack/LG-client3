@@ -1,4 +1,4 @@
-"""Mod-Browser: durchsucht Modrinth (wie bei NoRisk & Co.) und merkt sich zusaetzliche Mods im Profil."""
+"""Mod-Browser: durchsucht Modrinth und CurseForge (Mods und Modpacks) und merkt sich zusaetzliche Mods im Profil."""
 from __future__ import annotations
 
 import hashlib
@@ -19,28 +19,49 @@ CATEGORIES = [("Alle", None), ("Optimierung", "optimization"), ("Hilfsmittel", "
               ("Lager", "storage"), ("Transport", "transportation"), ("Weltgenerierung", "worldgen"),
               ("Bibliothek", "library"), ("Verwaltung", "management"), ("Minispiele", "minigame"),
               ("Gemeinschaft", "social"), ("Verflucht", "cursed")]
-ICON_HOST = "https://cdn.modrinth.com/"
+ICON_HOSTS = ("https://cdn.modrinth.com/", "https://media.forgecdn.net/")
+SOURCES = [("Modrinth", "modrinth"), ("CurseForge", "curseforge")]
 
 
-def build_facets(category: str | None, mc: str | None = None) -> list:
-    facets = [["project_type:mod"], [f"versions:{mc or be.MC_VERSION}"], ["categories:fabric"]]
+def build_facets(category: str | None, mc: str | None = None, kind: str = "mod",
+                 compatible_only: bool = True) -> list:
+    facets = [["project_type:" + ("modpack" if kind == "pack" else "mod")]]
+    if compatible_only:
+        facets += [[f"versions:{mc or be.MC_VERSION}"], ["categories:fabric"]]
     if category:
         facets.append([f"categories:{category}"])
     return facets
 
 
 def search(query: str = "", category: str | None = None, sort: str = "downloads", offset: int = 0,
-           limit: int = PAGE) -> tuple[list[dict], int]:
-    """Gibt (Treffer, Gesamtzahl) zurueck. Treffer: slug, title, desc, icon_url, downloads, author."""
-    params = {"query": query.strip(), "facets": json.dumps(build_facets(category)), "index": sort,
-              "offset": max(0, offset), "limit": limit}
+           limit: int = PAGE, source: str = "modrinth", kind: str = "mod",
+           compatible_only: bool = True) -> tuple[list[dict], int]:
+    """Gibt (Treffer, Gesamtzahl) zurueck. Treffer: slug, title, desc, icon_url, downloads, author, source."""
+    if source == "curseforge":
+        import curseforge as cf
+        cat = int(category) if category else None
+        return cf.search(query, cat, sort, offset, limit, cf.CLASS_PACKS if kind == "pack" else cf.CLASS_MODS,
+                         compatible_only)
+    params = {"query": query.strip(), "facets": json.dumps(build_facets(category, None, kind, compatible_only)),
+              "index": sort, "offset": max(0, offset), "limit": limit}
     r = requests.get(be.MODRINTH + "/search", params=params, headers=be.HEADERS, timeout=20)
     r.raise_for_status()
     data = r.json()
     hits = [{"slug": h["slug"], "title": h.get("title", h["slug"]), "desc": h.get("description", ""),
              "icon_url": h.get("icon_url") or "", "downloads": int(h.get("downloads", 0)),
-             "author": h.get("author", "")} for h in data.get("hits", [])]
+             "author": h.get("author", ""), "source": "modrinth",
+             "compatible": be.MC_VERSION in (h.get("versions") or []) and "fabric" in (h.get("categories") or [])}
+            for h in data.get("hits", [])]
     return hits, int(data.get("total_hits", len(hits)))
+
+
+def categories_for(source: str, kind: str = "mod") -> list[tuple[str, str | None]]:
+    """Kategorie-Auswahl fuer die Quelle: [(Anzeigename, Wert)]. CurseForge wird live geholt."""
+    if source == "curseforge":
+        import curseforge as cf
+        return [("Alle", None)] + [(n, str(i)) for n, i in
+                                    cf.categories(cf.CLASS_PACKS if kind == "pack" else cf.CLASS_MODS)]
+    return CATEGORIES
 
 
 def human_count(n: int) -> str:
@@ -53,7 +74,7 @@ def human_count(n: int) -> str:
 
 def icon_file(url: str, size: int = 48) -> Path | None:
     """Mod-Bild laden und (verkleinert) zwischenspeichern. None, wenn es nicht klappt."""
-    if not url.startswith(ICON_HOST):
+    if not url.startswith(ICON_HOSTS):
         return None
     folder = be.data_dir() / "icons"
     folder.mkdir(exist_ok=True)
@@ -90,7 +111,10 @@ def is_added(cfg, slug: str) -> bool:
 
 def add_extra(cfg, hit: dict) -> None:
     if not is_added(cfg, hit["slug"]):
-        extras(cfg).append({k: hit.get(k, "") for k in ("slug", "title", "desc", "icon_url")})
+        entry = {k: hit.get(k, "") for k in ("slug", "title", "desc", "icon_url")}
+        if hit.get("source") == "curseforge":
+            entry.update(source="curseforge", cf_id=int(hit["cf_id"]))
+        extras(cfg).append(entry)
         cfg.save()
 
 

@@ -253,6 +253,7 @@ class App(ctk.CTk):
         self._build_settings()
         self._build_legal()
         self._build_tex()
+        self._build_packs()
         self.show("play")
         self._build_mascot()
         self.after(4000, self._check_update)
@@ -301,7 +302,7 @@ class App(ctk.CTk):
         ctk.CTkLabel(title, text="INSEL", font=("Segoe UI", 17, "bold"), text_color=GOLD, anchor="w").pack(fill="x")
         self.nav_ind: dict[str, ctk.CTkFrame] = {}
         groups = (("SPIELEN", (("play", "Spielen", "\u25b6"), ("servers", "Server", "\u25a3"), ("profiles", "Profile", "\u25c6"),
-                               ("mods", "Mods", "\u25a6"), ("shots", "Screenshots", "\u25a4"))),
+                               ("mods", "Mods", "\u25a6"), ("packs", "Modpacks", "\u2726"), ("shots", "Screenshots", "\u25a4"))),
                   ("COMMUNITY", (("friends", "Freunde", "\u2665"), ("skins", "Skins", "\u263a"), ("capes", "Capes", "\u25ac"),
                                  ("cosmetics", "Kosmetik", "\u2605"), ("shop", "Shop", "\u2756"),
                                  ("tex", "Texturen", "\u25a9"),
@@ -797,6 +798,8 @@ class App(ctk.CTk):
             self._render_mine()
             for slug in list(self.mods_browse.buttons):
                 self.mods_browse._style(slug)
+            for slug in list(getattr(getattr(self, "packs_browse", None), "buttons", {})):
+                self.packs_browse._style(slug)
         for w in self.pf_list.winfo_children():
             w.destroy()
         q = self.pf_search.get().strip().lower() if hasattr(self, "pf_search") else ""
@@ -998,7 +1001,7 @@ class App(ctk.CTk):
     def _build_mods(self):
         p = self._page("mods")
         self._title(p, "Mods")
-        ctk.CTkLabel(p, text="Mods werden beim Start automatisch von Modrinth geladen und aktuell gehalten. "
+        ctk.CTkLabel(p, text="Mods werden beim Start automatisch (von Modrinth oder CurseForge) geladen und aktuell gehalten. "
                              "Fabric API und die Legenden-Insel-HUD-Mod sind immer dabei.",
                      text_color=MUTED, wraplength=720, justify="left").pack(anchor="w", padx=28, pady=(2, 8))
         self.mods_tab = ctk.CTkSegmentedButton(p, values=["Meine Mods", "Entdecken"], selected_color=AQUA,
@@ -1012,6 +1015,20 @@ class App(ctk.CTk):
         self._render_mine()
         self.mods_tab.set("Meine Mods")
         self._mods_tab("Meine Mods")
+
+    def _build_packs(self):
+        p = self._page("packs")
+        self._title(p, "Modpacks")
+        ctk.CTkLabel(p, text="Oben zwischen Modrinth und CurseForge umschalten. Ein Modpack wird als eigenes Profil "
+                             "installiert - deine anderen Profile und Welten bleiben unberuehrt. Es klappt nur bei "
+                             f"Packs fuer Minecraft {be.MC_VERSION} mit Fabric.",
+                     text_color=MUTED, wraplength=720, justify="left").pack(anchor="w", padx=28, pady=(2, 8))
+        self.packs_browse = modbrowser_ui.ModBrowser(p, self.cfg, self.ui, on_change=self._pack_installed,
+                                                     kind="pack", busy_check=lambda: self.busy)
+        self.packs_browse.pack(fill="both", expand=True, padx=18, pady=(0, 14))
+
+    def _pack_installed(self):
+        self._refresh_profile_widgets()
 
     def _mods_tab(self, which):
         if which == "Entdecken":
@@ -2578,6 +2595,7 @@ class App(ctk.CTk):
         "Server": ("Deine Server, Banner und Einladungen", "\u25a3", "#2DD4BF"),
         "Profile": ("Jedes Profil mit eigenen Mods und Einstellungen", "\u25c6", "#8B7CFF"),
         "Mods": ("Mods suchen, installieren und verwalten", "\u25a6", "#FFB84D"),
+        "Modpacks": ("Fertige Modpacks von Modrinth und CurseForge", "\u2726", "#FF8A4D"),
         "Freunde": ("Freunde, Discord und Einladungen", "\u2665", "#FF6B9A"),
         "Kosmetik": ("Emotes, Capes und Accessoires anprobieren", "\u2605", "#F2B84B"),
         "Shop": ("Bundles und Creator-Sets - alles kostenlos", "\u2756", "#FACC28"),
@@ -2939,6 +2957,10 @@ class App(ctk.CTk):
         self.cid = ctk.CTkEntry(s, width=460, fg_color=BG, border_color=PANEL_HI)
         self.cid.insert(0, self.cfg.client_id)
         self.cid.pack(anchor="w", pady=(4, 6))
+        self._label(s, "CurseForge-Schluessel (kostenlos von console.curseforge.com)")
+        self.cf_key = ctk.CTkEntry(s, width=460, show="*", fg_color=BG, border_color=PANEL_HI)
+        self.cf_key.insert(0, self.cfg.cf_key)
+        self.cf_key.pack(anchor="w", pady=(4, 6))
         self._label(s, "Eigene Discord Anwendungs-ID")
         self.dc_id = ctk.CTkEntry(s, width=460, fg_color=BG, border_color=PANEL_HI)
         self.dc_id.insert(0, self.cfg.discord_app_id)
@@ -3127,6 +3149,8 @@ class App(ctk.CTk):
                         text_color=GOLD if k == key else CREAM)
             self.nav_ind[k].configure(fg_color=GOLD if k == key else "transparent")
         self.page = key
+        if key == "packs":
+            self.packs_browse.start()
 
     def _set_mod(self, slug, var):
         self.cfg.mods[slug] = bool(var.get())
@@ -3145,6 +3169,7 @@ class App(ctk.CTk):
 
     def _save_cid(self):
         self.cfg.client_id = self.cid.get().strip()
+        self.cfg.cf_key = self.cf_key.get().strip()
         self.cfg.discord_app_id = self.dc_id.get().strip()
         inv = self.dc_inv.get().strip()
         if inv and not be.valid_invite(inv):

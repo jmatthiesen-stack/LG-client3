@@ -276,6 +276,8 @@ class Config:
     minimize_on_launch: bool = False              # Launcher beim Spielstart verkleinern
     auto_update: bool = True                      # Updates im Hintergrund suchen und selbst installieren
     java_args: str = ""                           # zusaetzliche JVM-Argumente (Fortgeschrittene)
+    cf_key: str = ""                              # eigener CurseForge-API-Schluessel (kostenlos)
+    browse_source: str = "modrinth"               # Mod-Browser: "modrinth" oder "curseforge"
 
     def __post_init__(self):
         self.ensure_profiles()
@@ -293,6 +295,10 @@ class Config:
     @property
     def eff_client_id(self) -> str:
         return (self.client_id or DEFAULT_CLIENT_ID).strip()
+
+    @property
+    def eff_cf_key(self) -> str:
+        return (self.cf_key or "").strip()
 
     @property
     def eff_discord_app_id(self) -> str:
@@ -325,7 +331,7 @@ class Config:
 
     _KEYS = ("client_id", "account", "friends", "discord_app_id", "discord_invite", "discord_presence",
              "skins", "theme", "profiles", "active_profile", "animations", "mod_check_hours",
-             "minimize_on_launch", "auto_update", "java_args", "mascot_visible", "accent", "accent2", "design", "servers")
+             "minimize_on_launch", "auto_update", "java_args", "cf_key", "browse_source", "mascot_visible", "accent", "accent2", "design", "servers")
 
     @classmethod
     def load(cls) -> "Config":
@@ -796,6 +802,50 @@ def _write_state(state_file: Path, state: dict) -> None:
     state_file.write_text(json.dumps(state, indent=2), encoding="utf-8")
 
 
+def _resolve_curseforge(cfg: "Config", slug: str, found: dict, log: Log) -> None:
+    """Mods aus dem CurseForge-Reiter (Eintrag 'cf:<id>'). Ohne Schluessel wird nur uebersprungen."""
+    import curseforge
+    curseforge.KEY = cfg.eff_cf_key
+    if not curseforge.has_key():
+        log(f"  ! CurseForge-Mod {slug[3:]} uebersprungen - kein CurseForge-Schluessel (Einstellungen).")
+        return
+    try:
+        curseforge.resolve(int(slug[3:]), found, log)
+    except curseforge.NoKey:
+        log("  ! CurseForge hat den Schluessel abgelehnt - CurseForge-Mods uebersprungen.")
+    except (ValueError, KeyError) as e:
+        log(f"  ! CurseForge-Mod {slug} nicht lesbar ({e.__class__.__name__})")
+
+
+def jar_mod_id(jar: Path) -> str | None:
+    """Mod-ID aus fabric.mod.json einer Jar-Datei (None, wenn keine Fabric-Mod)."""
+    import zipfile
+    try:
+        with zipfile.ZipFile(jar) as z:
+            return str(json.loads(z.read("fabric.mod.json").decode("utf-8-sig")).get("id") or "") or None
+    except (OSError, KeyError, ValueError, zipfile.BadZipFile):
+        return None
+
+
+def dedupe_jars(mods_dir: Path, prefer_remove: set[str], log: Log) -> None:
+    """Dieselbe Mod darf nur einmal im Ordner liegen (sonst bricht Fabric ab). Bei Doppelten fliegt zuerst die
+    CurseForge-Kopie raus (prefer_remove), sonst bleibt die neueste Datei."""
+    by_id: dict[str, list[Path]] = {}
+    for jar in mods_dir.glob("*.jar"):
+        mid = jar_mod_id(jar)
+        if mid:
+            by_id.setdefault(mid, []).append(jar)
+    for mid, jars in by_id.items():
+        if len(jars) < 2:
+            continue
+        keep = [j for j in jars if j.name not in prefer_remove] or jars
+        keep = [max(keep, key=lambda j: j.stat().st_mtime)]
+        for j in jars:
+            if j not in keep:
+                log(f"  - doppelte Mod '{mid}': {j.name} entfernt")
+                j.unlink(missing_ok=True)
+
+
 def sync_mods(cfg: Config, log: Log, progress: Progress) -> None:
     pr = cfg.profile
     mods_dir = profile_dir(pr) / "mods"
@@ -825,7 +875,10 @@ def sync_mods(cfg: Config, log: Log, progress: Progress) -> None:
     try:
         for i, slug in enumerate(wanted):
             progress(0.3 * i / len(wanted))
-            _resolve(slug, found, log)
+            if slug.startswith("cf:"):
+                _resolve_curseforge(cfg, slug, found, log)
+            else:
+                _resolve(slug, found, log)
     except requests.RequestException as e:
         log(f"  Modrinth nicht erreichbar ({e.__class__.__name__}) - nutze bereits installierte Mods.")
         _copy_local_mods(state, mods_dir, log)
@@ -858,6 +911,7 @@ def sync_mods(cfg: Config, log: Log, progress: Progress) -> None:
             (mods_dir / fn).unlink(missing_ok=True)
 
     _copy_local_mods(new_state, mods_dir, log)
+    dedupe_jars(mods_dir, {fn for k, fn in new_state.items() if k.startswith("cf:")}, log)
     _write_state(state_file, new_state)
     _require_fabric_api(mods_dir)
 

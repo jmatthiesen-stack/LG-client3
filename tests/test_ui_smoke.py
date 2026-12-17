@@ -54,7 +54,7 @@ def install_fakes():
     ctk.set_appearance_mode = lambda m: None
     ctk.BooleanVar = Var
     ctk.CTk = type("CTk", (Any,), {})
-    for n in ("CTkFrame", "CTkButton", "CTkLabel", "CTkSwitch", "CTkSlider", "CTkEntry", "CTkTextbox",
+    for n in ("CTkFrame", "CTkButton", "CTkLabel", "CTkSwitch", "CTkCheckBox", "CTkSlider", "CTkEntry", "CTkTextbox",
               "CTkProgressBar", "CTkScrollableFrame", "CTkOptionMenu", "CTkToplevel", "CTkSegmentedButton",
               "CTkImage"):
         setattr(ctk, n, type(n, (Any,), {}))
@@ -83,7 +83,7 @@ class Smoke(test_backend.Base):
 
     def test_builds_and_switches_pages(self):
         app = self.make()
-        for page in ("play", "profiles", "mods", "friends", "cosmetics", "skins", "capes", "capeedit", "settings", "legal", "tex"):
+        for page in ("play", "profiles", "mods", "friends", "cosmetics", "skins", "capes", "capeedit", "settings", "legal", "tex", "packs"):
             app.show(page)
             self.assertEqual(app.page, page)
         app._spin()

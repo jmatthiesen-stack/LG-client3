@@ -1,2 +1,3 @@
 launcher/bundled/
 __pycache__/
+launcher/cf_key.py

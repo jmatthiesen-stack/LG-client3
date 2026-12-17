@@ -740,3 +740,80 @@ class CrashSuspectTests(unittest.TestCase):
         msgs = be.apply_fixes(cfg, ["ram_up"], sus)
         self.assertFalse(cfg.profile["mods"]["sodium"])
         self.assertTrue(any("ausgeschaltet" in m for m in msgs))
+
+
+class ModpackTests(unittest.TestCase):
+    def test_safe_path(self):
+        import tempfile
+        import modpacks
+        base = Path(tempfile.mkdtemp())
+        self.assertIsNotNone(modpacks.safe_path(base, "mods/a.jar"))
+        for bad in ("../x", "mods/../../x", "C:/Windows/x", "..\\x"):
+            self.assertIsNone(modpacks.safe_path(base, bad), bad)
+
+    def test_mrpack_checks_and_jobs(self):
+        import modpacks
+        idx = {"dependencies": {"minecraft": be.MC_VERSION, "fabric-loader": "0.20.1"},
+               "files": [{"path": "mods/sodium.jar", "downloads": ["https://x/a.jar"], "hashes": {"sha1": "1"}},
+                         {"path": "mods/fabric-api-1.jar", "downloads": ["https://x/f.jar"]},
+                         {"path": "mods/server.jar", "downloads": ["https://x/s.jar"], "env": {"client": "unsupported"}},
+                         {"path": "mods/evil.jar", "downloads": ["http://x/e.jar"]}]}
+        modpacks.check_mrpack(idx)
+        jobs = modpacks.mrpack_jobs(idx)
+        self.assertEqual([j["path"] for j in jobs], ["mods/sodium.jar", "mods/evil.jar"])
+        self.assertEqual(jobs[1]["urls"], [])      # nur https
+        with self.assertRaises(modpacks.PackError):
+            modpacks.check_mrpack({"dependencies": {"minecraft": "1.7.10", "forge": "1"}})
+
+    def test_cf_manifest_check(self):
+        import modpacks
+        ok = {"minecraft": {"version": be.MC_VERSION, "modLoaders": [{"id": "fabric-0.20.1"}]}}
+        modpacks.check_cf_manifest(ok)
+        with self.assertRaises(modpacks.PackError):
+            modpacks.check_cf_manifest({"minecraft": {"version": be.MC_VERSION, "modLoaders": [{"id": "forge-1"}]}})
+
+    def test_overrides_extract_is_safe(self):
+        import io
+        import tempfile
+        import zipfile
+        import modpacks
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.writestr("overrides/config/a.toml", "x")
+            z.writestr("overrides/../evil.txt", "x")
+            z.writestr("overrides/run.bat", "x")
+            z.writestr("overrides/options.txt", "x")
+        dest = Path(tempfile.mkdtemp()) / "p"
+        dest.mkdir()
+        with zipfile.ZipFile(buf) as z:
+            n = modpacks.extract_overrides(z, "overrides/", dest)
+        self.assertEqual(n, 1)
+        self.assertTrue((dest / "config" / "a.toml").exists())
+        self.assertFalse((dest.parent / "evil.txt").exists())
+
+
+class CurseForgeTests(unittest.TestCase):
+    def test_entries_and_dedupe(self):
+        import tempfile
+        import zipfile
+        import json
+        import curseforge as cf
+        f = {"fileName": "m.jar", "downloadUrl": "https://edge/m.jar", "hashes": [{"algo": 1, "value": "ab"}]}
+        self.assertEqual(cf.file_entry(f)["hashes"], {"sha1": "ab"})
+        self.assertIsNone(cf.file_entry({"fileName": "x.jar", "downloadUrl": None}))
+        d = Path(tempfile.mkdtemp())
+        for name in ("a-cf.jar", "a-mr.jar", "b.jar"):
+            with zipfile.ZipFile(d / name, "w") as z:
+                z.writestr("fabric.mod.json", json.dumps({"id": "b" if name == "b.jar" else "same"}))
+        be.dedupe_jars(d, {"a-cf.jar"}, lambda m: None)
+        self.assertEqual(sorted(p.name for p in d.glob("*.jar")), ["a-mr.jar", "b.jar"])
+
+    def test_cf_slug_in_extras(self):
+        import modbrowser as mb
+        class C:
+            profile = {"extra_mods": []}
+            def save(self): pass
+        c = C()
+        mb.add_extra(c, {"slug": "cf:5", "title": "T", "source": "curseforge", "cf_id": 5})
+        self.assertTrue(mb.is_added(c, "cf:5"))
+        self.assertEqual(c.profile["extra_mods"][0]["cf_id"], 5)
