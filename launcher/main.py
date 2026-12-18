@@ -466,7 +466,7 @@ class App(ctk.CTk):
         launch.grid(row=0, column=1, rowspan=2, padx=22, pady=(8, 4))
         self.play_meta = ctk.CTkLabel(
             launch, text=f"{self.cfg.profile['name']}  ·  Minecraft {be.mc_of(self.cfg.profile)}",
-            font=("Segoe UI", 10), text_color=MUTED)
+            font=("Segoe UI", 10), text_color=MUTED, wraplength=230)
         self.play_meta.pack(pady=(0, 4))
         self.play_btn = AnimButton(launch, text="INSEL BETRETEN", width=240, height=54, corner_radius=16,
                                    fg_color=GOLD, hover_color="#FFD27A", text_color="#1A1204",
@@ -3780,6 +3780,13 @@ class App(ctk.CTk):
         for w in self.qj_rows.winfo_children():
             w.destroy()
         self.qj_imgs.clear()
+        if not res:
+            ctk.CTkLabel(self.qj_rows, text="Noch keine Server gespeichert.", text_color=MUTED,
+                         font=("Segoe UI", 11)).pack(pady=(10, 4))
+            AnimButton(self.qj_rows, text="+ Server hinzufuegen", width=190, height=30,
+                       fg_color=PANEL_HI, hover_color=HOVER, text_color=CREAM,
+                       command=lambda: self.show("servers")).pack(pady=(0, 8))
+            return
         for s, st in res[:6]:
             row = ctk.CTkFrame(self.qj_rows, fg_color=PANEL_HI, corner_radius=10, height=44)
             row.pack(fill="x", padx=4, pady=3)
