@@ -216,8 +216,19 @@ def background(w: int, h: int) -> Image.Image:
     return img
 
 
-def render_scene(w: int, h: int, t: float, skin, slim: bool = False, look=None, yaw=None, name: str = "") -> Image.Image:
-    """look: Liste getragener Kosmetik (None = Vorfuehr-Show); yaw: Drehwinkel (None = sanftes Schwenken)."""
+FIG_H, FIG_W = 0.92, 0.62      # Figurhoehe (Anteil der Szenenhoehe) und Seitenverhaeltnis
+FIG_CX = 0.36                  # Mitte der Figur (Anteil der Szenenbreite)
+
+
+def figure_box(w: int, h: int) -> tuple[int, int, int, int]:
+    """(x, y, Breite, Hoehe) der Figur in der Szene."""
+    fig_h = int(h * FIG_H)
+    fw = int(fig_h * FIG_W)
+    return int(w * FIG_CX - fw / 2), int(h * 0.955 - fig_h), fw, fig_h
+
+
+def render_decor(w: int, h: int, t: float) -> Image.Image:
+    """Himmel, Meer, Insel, Wellen, Schiff, Moewen, Glitzern, Schatten - alles ausser der Figur."""
     img = background(w, h).copy()
     d = ImageDraw.Draw(img)
     hor = int(h * 0.50)
@@ -248,45 +259,60 @@ def render_scene(w: int, h: int, t: float, skin, slim: bool = False, look=None, 
     for x in range(0, int(w * 0.5), 18):
         yy = h * 0.74 - x * 0.05 + math.sin(t * 1.4 + x * 0.05) * 3
         d.ellipse((x, yy, x + 14, yy + 4), fill=(236, 248, 252))
-    if skin is not None:
-        st = script(t)
-        if look is not None:                      # echte Ausruestung des Spielers statt Vorfuehr-Show
-            p = t % CYCLE
-            st = {"emote": "wave" if p < 3.5 else None, "equipped": list(look), "pose": None, "melon": 0.0,
-                  "act": "idle"}
-        fig_h = int(h * 0.92)
-        fw = int(fig_h * 0.62)
-        extras_ids = list(st["equipped"])
-        pose_over = st["pose"]
-        base_emote = st["emote"]
-        pose = avatar.emote_pose(base_emote, t)
-        if pose_over:
-            pose = {**pose, **pose_over}
-        extras = []
-        for i in extras_ids:
-            extras += avatar._extras(i, t, pose)
-        extras += _melon_extra(st["melon"])
-        if yaw is None:
-            yaw = 14 + 10 * math.sin(t * 0.5)
-        fig = skin3d_render(skin, yaw, slim, (fw, fig_h), pose, extras)
-        fx = int(w * 0.36 - fw / 2)
-        fy = int(h * 0.955 - fig_h)
-        # Schatten
-        d.ellipse((fx + fw * 0.15, h * 0.93, fx + fw * 0.85, h * 0.975), fill=(190, 172, 130))
-        img.paste(fig, (fx, fy), fig)
-        if name:
-            _nametag(img, name, fx, fy, fig)
+    fx, _fy, fw, _fh = figure_box(w, h)       # Schatten unter der Figur
+    d.ellipse((fx + fw * 0.15, h * 0.93, fx + fw * 0.85, h * 0.975), fill=(190, 172, 130))
     return img
 
 
-def _nametag(img, name: str, fx: int, fy: int, fig) -> None:
+def sprite_pad(h: int) -> int:
+    """Platz ueber dem Kopf fuer das Namensschild (im Figurenbild)."""
+    return max(30, int(h * 0.1))
+
+
+def render_figure(w: int, h: int, t: float, skin, slim: bool = False, look=None, yaw=None,
+                  name: str = "") -> tuple[Image.Image, int, int]:
+    """Nur die Figur (mit Namensschild) als durchsichtiges Bild plus Position (x, y) in der Szene."""
+    st = script(t)
+    if look is not None:                      # echte Ausruestung des Spielers statt Vorfuehr-Show
+        p = t % CYCLE
+        st = {"emote": "wave" if p < 3.5 else None, "equipped": list(look), "pose": None, "melon": 0.0,
+              "act": "idle"}
+    fx, fy, fw, fig_h = figure_box(w, h)
+    pose = avatar.emote_pose(st["emote"], t)
+    if st["pose"]:
+        pose = {**pose, **st["pose"]}
+    extras = []
+    for i in st["equipped"]:
+        extras += avatar._extras(i, t, pose)
+    extras += _melon_extra(st["melon"])
+    if yaw is None:
+        yaw = 14 + 10 * math.sin(t * 0.5)
+    fig = skin3d_render(skin, yaw, slim, (fw, fig_h), pose, extras)
+    pad = sprite_pad(h)
+    sprite = Image.new("RGBA", (fw, fig_h + pad), (0, 0, 0, 0))
+    sprite.paste(fig, (0, pad), fig)
+    if name:
+        _nametag(sprite, name, 0, pad, fig, ref_h=h)
+    return sprite, fx, fy - pad
+
+
+def render_scene(w: int, h: int, t: float, skin, slim: bool = False, look=None, yaw=None, name: str = "") -> Image.Image:
+    """look: Liste getragener Kosmetik (None = Vorfuehr-Show); yaw: Drehwinkel (None = sanftes Schwenken)."""
+    img = render_decor(w, h, t)
+    if skin is not None:
+        sprite, x, y = render_figure(w, h, t, skin, slim, look, yaw, name)
+        img.paste(sprite, (x, y), sprite)
+    return img
+
+
+def _nametag(img, name: str, fx: int, fy: int, fig, ref_h: int | None = None) -> None:
     """Namensschild ueber dem Kopf (Position aus dem tatsaechlichen Umriss der Figur)."""
     from PIL import ImageFont
     bb = fig.getchannel("A").getbbox()
     if not bb:
         return
     try:
-        font = ImageFont.load_default(size=max(12, img.height // 34))
+        font = ImageFont.load_default(size=max(12, (ref_h or img.height) // 34))
     except TypeError:
         font = ImageFont.load_default()
     d = ImageDraw.Draw(img, "RGBA")

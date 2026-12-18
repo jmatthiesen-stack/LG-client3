@@ -106,9 +106,13 @@ class Hero(tk.Canvas):
         self.yaw = 14.0            # per Maus einstellbarer Drehwinkel
         self.turned_at = 0.0       # wann zuletzt gedreht wurde
         self._drag_x = None
-        self._photo = None
-        self._photo_size = None
+        self._bg_photo = None
+        self._bg_size = None
+        self._fig_photo = None
+        self._fig_size = None
+        self._bg_item = None
         self._rend = None
+        self._rend_fig = None
         self._title_key = None
         self._texts = []
         self._t0 = time.time()
@@ -155,46 +159,77 @@ class Hero(tk.Canvas):
         try:
             self._draw()
         finally:  # ein Zeichenfehler darf die Animation nicht dauerhaft stoppen
-            self.after(45, self._tick)
+            self.after(30, self._tick)
 
     def _draw(self):
+        """Zwei Ebenen: der Hintergrund (Meer, Schiff ...) aendert sich nur wenige Mal pro Sekunde, die Figur
+        wird fluessig (ca. 30 Bilder/s) als kleines durchsichtiges Bild darueber gelegt."""
         if not self.winfo_ismapped():  # Seite nicht sichtbar: keine CPU verschwenden
             return
         w, h = self.winfo_width(), self.winfo_height()
         if w < 80 or h < 80:
             return
-        if self._rend is None:
-            self._rend = Renderer(24.0)
-            self._img_item = self.create_image(0, 0, anchor="nw")
-        skin = self.skin if self.skin is not None else skin3d.default_skin()
-        slim = self.skin_slim
-        t = time.time() - self._t0
         W, H = int(w), int(h)
-        look, name = self.look, self.player_name
+        skin = self.skin if self.skin is not None else skin3d.default_skin()
+        slim, look, name = self.skin_slim, self.look, self.player_name
+        if not self.animated:       # Sparmodus: einmal komplett zeichnen
+            self._show_bg(scene.render_scene(W, H, 0.0, skin, slim, look, self.yaw, name), W, H)
+            self._title_texts(w, h)
+            return
+        if self._rend is None:
+            self._rend = Renderer(10.0)       # Hintergrund
+            self._rend_fig = Renderer(40.0)   # Figur
+            self._bg_item = self.create_image(0, 0, anchor="nw")
+            self._fig_item = self.create_image(0, 0, anchor="nw")
+        t = time.time() - self._t0
         # Nach dem Drehen bleibt die Figur 4 Sekunden stehen, dann schwenkt sie sanft weiter
         yaw = self.yaw if time.time() - self.turned_at < 4 else self.yaw + 10 * math.sin(t * 0.5)
 
-        def job():
+        def bg_job():
             k = 0.62 if W > 640 else 1.0   # kleiner rechnen, dann hochskalieren: viel schneller
-            try:
-                small = scene.render_scene(max(80, int(W * k)), max(80, int(H * k)), t, skin, slim, look, yaw, name)
-            except ValueError:   # kaputter Skin: Standardfigur zeigen
-                small = scene.render_scene(max(80, int(W * k)), max(80, int(H * k)), t, skin3d.default_skin(), False, look, yaw, name)
+            small = scene.render_decor(max(80, int(W * k)), max(80, int(H * k)), t)
             return small.resize((W, H), Image.BILINEAR) if k < 1.0 else small
 
-        if self.animated and self._photo is not None:
-            self._rend.submit(job)
-            img = self._rend.take()
-        else:   # erstes Bild (und Sparmodus) sofort zeichnen
-            img = job()
+        def fig_job():
+            try:
+                sprite, x, y = scene.render_figure(W, H, t, skin, slim, look, yaw, name)
+            except ValueError:   # kaputter Skin: Standardfigur zeigen
+                sprite, x, y = scene.render_figure(W, H, t, skin3d.default_skin(), False, look, yaw, name)
+            return sprite, x, y, W, H
+
+        if self._bg_photo is None:      # allererstes Bild sofort, damit nie ein leerer Kasten erscheint
+            self._show_bg(bg_job(), W, H)
+        self._rend.submit(bg_job)
+        self._rend_fig.submit(fig_job)
+        img = self._rend.take()
         if img is not None and img.size == (W, H):
-            if self._photo is not None and self._photo_size == (W, H) and hasattr(self._photo, "paste"):
-                self._photo.paste(img.convert("RGB"))
-            else:
-                self._photo = ImageTk.PhotoImage(img.convert("RGB"))
-                self._photo_size = (W, H)
-                self.itemconfigure(self._img_item, image=self._photo)
+            self._show_bg(img, W, H)
+        res = self._rend_fig.take()
+        if res is not None and (res[3], res[4]) == (W, H):
+            self._show_fig(*res[:3])
         self._title_texts(w, h)
+
+    def _show_bg(self, img, W, H):
+        if self._bg_photo is not None and self._bg_size == (W, H) and hasattr(self._bg_photo, "paste"):
+            self._bg_photo.paste(img.convert("RGB"))
+        else:
+            self._bg_photo = ImageTk.PhotoImage(img.convert("RGB"))
+            self._bg_size = (W, H)
+            if getattr(self, "_bg_item", None) is None:
+                self._bg_item = self.create_image(0, 0, anchor="nw")
+            self.itemconfigure(self._bg_item, image=self._bg_photo)
+
+    def _show_fig(self, sprite, x, y):
+        if self._fig_photo is not None and self._fig_size == sprite.size and hasattr(self._fig_photo, "paste"):
+            self._fig_photo.paste(sprite)
+        else:
+            self._fig_photo = ImageTk.PhotoImage(sprite)
+            self._fig_size = sprite.size
+            self.itemconfigure(self._fig_item, image=self._fig_photo)
+        self.coords(self._fig_item, x, y)
+        self.tag_raise(self._fig_item)
+        for it in self._texts:
+            self.tag_raise(it)
 
     def _title_texts(self, w, h):
         key = (int(w), int(h), self.player_name)
@@ -2534,10 +2569,18 @@ class App(ctk.CTk):
     def _sk_apply(self):
         if self.busy:
             return
-        if not self.cfg.account.get("refresh_token"):
-            self._sk_msg("Zum Skin-Wechsel ist ein Microsoft-Konto noetig (Offline-Testkonto geht nicht).", CORAL)
-            return
         data, slim = self.sk_data, bool(self.sk_slim.get())
+        if not self.cfg.account.get("refresh_token"):
+            # Testkonto: Hochladen geht nicht, aber die Figur auf der Startseite traegt den Skin trotzdem
+            try:
+                skins.save_worn(data, slim)
+                self.hero.set_skin(Image.open(io.BytesIO(data)).convert("RGBA"), slim,
+                                   self.cfg.account.get("name", ""))
+                self._sk_msg("Skin angelegt - die Figur im Launcher traegt ihn. Im Spiel zeigt er sich erst mit "
+                             "einem Microsoft-Konto.", AQUA)
+            except OSError:
+                self._sk_msg("Der Skin konnte nicht gespeichert werden.", CORAL)
+            return
         self.sk_apply.configure(state="disabled", text="WIRD HOCHGELADEN ...")
 
         def work():
@@ -2545,6 +2588,7 @@ class App(ctk.CTk):
                 account = be.refresh_account(self.cfg)
                 skins.upload(account["access_token"], data, slim)
                 img_new = Image.open(io.BytesIO(data)).convert("RGBA")
+                skins.save_worn(data, slim)
                 self.ui(lambda: self.hero.set_skin(img_new, slim, self.cfg.account.get("name", "")))
                 try:     # Zwischenspeicher fuer die Startseite aktualisieren
                     uid = self.cfg.account.get("uuid")
@@ -3526,6 +3570,10 @@ class App(ctk.CTk):
     def _refresh_hero_skin(self):
         """Holt (einmalig, dann aus dem Zwischenspeicher) den Skin des Spielers fuer die Startszene."""
         uuid, name = self.cfg.account.get("uuid"), self.cfg.account.get("name", "")
+        worn = skins.load_worn()
+        if worn is not None:           # der im Launcher getragene Skin gilt vor allem anderen
+            self.hero.set_skin(worn[0], worn[1], name)
+            return
         if not uuid:
             self.hero.set_skin(None, False, "")
             return
@@ -3535,7 +3583,7 @@ class App(ctk.CTk):
         def work():
             data, slim = None, False
             try:
-                if cache.exists() and time.time() - cache.stat().st_mtime < 6 * 3600:
+                if cache.exists() and time.time() - cache.stat().st_mtime < 20 * 60:
                     data = cache.read_bytes()
                     slim = json.loads(meta.read_text(encoding="utf-8")).get("slim", False)
                 else:

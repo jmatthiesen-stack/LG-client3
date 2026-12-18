@@ -146,3 +146,19 @@ def set_cape(access_token: str, cape_id: str | None) -> None:
     if r.status_code == 429:
         raise RuntimeError("Zu viele Wechsel - bitte kurz warten.")
     raise RuntimeError(f"Cape-Wechsel fehlgeschlagen (HTTP {r.status_code}).")
+
+
+def save_worn(data: bytes, slim: bool) -> None:
+    """Der Skin, den der Spieler im Launcher 'traegt' - die Startseiten-Figur zeigt ihn (auch ohne Microsoft-Konto)."""
+    (skins_dir() / "worn.png").write_bytes(data)
+    (skins_dir() / "worn.json").write_text(json.dumps({"slim": bool(slim)}), encoding="utf-8")
+
+
+def load_worn():
+    """(Bild, slim) des getragenen Skins oder None."""
+    try:
+        img = Image.open(io.BytesIO((skins_dir() / "worn.png").read_bytes())).convert("RGBA")
+        slim = bool(json.loads((skins_dir() / "worn.json").read_text(encoding="utf-8")).get("slim", False))
+        return img, slim
+    except (OSError, ValueError):
+        return None

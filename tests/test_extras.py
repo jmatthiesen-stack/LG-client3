@@ -941,3 +941,18 @@ class PackFilesFlowTests(unittest.TestCase):
             packfiles.remove(cfg, rec)
             self.assertFalse((tmp / "resourcepacks" / "Faithful 1.zip").exists())
             self.assertEqual(packfiles.records(cfg), [])
+
+
+class WornSkinTests(unittest.TestCase):
+    def test_worn_skin_roundtrip(self):
+        import io
+        import skins
+        from PIL import Image
+        buf = io.BytesIO()
+        Image.new("RGBA", (64, 64), (200, 10, 10, 255)).save(buf, "PNG")
+        with mock.patch.object(be, "data_dir", return_value=Path(tempfile.mkdtemp())):
+            self.assertIsNone(skins.load_worn())
+            skins.save_worn(buf.getvalue(), True)
+            img, slim = skins.load_worn()
+        self.assertEqual(img.size, (64, 64))
+        self.assertTrue(slim)
