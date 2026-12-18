@@ -764,107 +764,140 @@ class App(ctk.CTk):
         self.pf_list = ctk.CTkScrollableFrame(body, fg_color="transparent", height=300)
         self.pf_list.pack(fill="x", pady=(0, 10))
 
-        right = ctk.CTkScrollableFrame(body, fg_color=PANEL, corner_radius=14, border_width=1,
-                                       border_color=PANEL_HI)
+        right = ctk.CTkScrollableFrame(body, fg_color=BG, corner_radius=0)
         right.pack(fill="both", expand=True)
-        self.pf_title = ctk.CTkLabel(right, text="", font=("Georgia", 20, "bold"), text_color=CREAM)
-        self.pf_title.pack(anchor="w", padx=20, pady=(16, 8))
-        nm = ctk.CTkFrame(right, fg_color="transparent")
-        nm.pack(fill="x", padx=20)
-        self.pf_name = ctk.CTkEntry(nm, width=240, fg_color=BG, border_color=PANEL_HI)
+        self.pf_title = ctk.CTkLabel(right, text="", font=("Georgia", 21, "bold"), text_color=CREAM,
+                                     anchor="w")
+        self.pf_title.pack(fill="x", padx=12, pady=(8, 2))
+        self.pf_msg = ctk.CTkLabel(right, text="", text_color=MUTED, wraplength=680, justify="left", anchor="w")
+        self.pf_msg.pack(fill="x", padx=12, pady=(0, 6))
+
+        self.pf_editor_tabs = ctk.CTkSegmentedButton(
+            right, values=["Start & Leistung", "HUD & Hotkeys", "Profil teilen"],
+            selected_color=AQUA, selected_hover_color=AQUA, unselected_color=PANEL,
+            unselected_hover_color=PANEL_HI, text_color=ON_AQUA, command=self._pf_editor_tab)
+        self.pf_editor_tabs.pack(fill="x", padx=10, pady=(0, 6))
+        self.pf_editor = ctk.CTkFrame(right, fg_color="transparent")
+        self.pf_editor.pack(fill="both", expand=True)
+        self.pf_general = ctk.CTkFrame(self.pf_editor, fg_color="transparent")
+        self.pf_hud_page = ctk.CTkFrame(self.pf_editor, fg_color="transparent")
+        self.pf_tools_page = ctk.CTkFrame(self.pf_editor, fg_color="transparent")
+
+        base = self._section(self.pf_general, "Profil & Leistung",
+                             "Name, Arbeitsspeicher, Minecraft-Version und Grafik-Voreinstellung.")
+        nm = ctk.CTkFrame(base, fg_color="transparent")
+        nm.pack(fill="x", pady=(2, 8))
+        self.pf_name = ctk.CTkEntry(nm, width=260, fg_color=BG, border_color=PANEL_HI,
+                                    placeholder_text="Profilname")
         self.pf_name.pack(side="left", padx=(0, 8))
-        AnimButton(nm, text="Umbenennen", width=110, fg_color=PANEL_HI, hover_color=HOVER,
-                      command=self._pf_rename).pack(side="left")
-        ctk.CTkLabel(right, text="Arbeitsspeicher", text_color=CREAM, font=("Segoe UI", 14, "bold")).pack(
-            anchor="w", padx=20, pady=(16, 0))
-        self.ram_label = ctk.CTkLabel(right, text="", text_color=AQUA)
-        self.ram_label.pack(anchor="w", padx=20)
-        self.max_ram = max(4, min(16, ram - 2))  # etwas fuers System uebrig lassen
-        self.ram_slider = ctk.CTkSlider(right, from_=2, to=self.max_ram, number_of_steps=self.max_ram - 2,
+        AnimButton(nm, text="Umbenennen", width=120, fg_color=PANEL_HI, hover_color=HOVER,
+                   command=self._pf_rename).pack(side="left")
+
+        ctk.CTkLabel(base, text="Arbeitsspeicher", text_color=CREAM,
+                     font=("Segoe UI", 13, "bold")).pack(anchor="w", pady=(4, 0))
+        self.ram_label = ctk.CTkLabel(base, text="", text_color=AQUA, font=("Segoe UI", 11, "bold"))
+        self.ram_label.pack(anchor="w")
+        self.max_ram = max(4, min(16, ram - 2))
+        self.ram_slider = ctk.CTkSlider(base, from_=2, to=self.max_ram, number_of_steps=self.max_ram - 2,
                                         width=360, progress_color=AQUA, command=self._set_ram)
-        self.ram_slider.pack(anchor="w", padx=20, pady=(2, 8))
-        ctk.CTkLabel(right, text="Minecraft-Version", text_color=CREAM, font=("Segoe UI", 14, "bold")).pack(
-            anchor="w", padx=20, pady=(8, 0))
-        self.mc_menu = ctk.CTkOptionMenu(right, values=sorted(set(be.FALLBACK_VERSIONS + [be.mc_of(self.cfg.profile)]),
-                                                              key=be.version_key, reverse=True),
-                                         width=260, fg_color=PANEL_HI, button_color=HOVER, command=self._pf_mc)
-        self.mc_menu.pack(anchor="w", padx=20, pady=(4, 2))
-        self.mc_note = ctk.CTkLabel(right, text="", text_color=MUTED, wraplength=460, justify="left", anchor="w")
-        self.mc_note.pack(anchor="w", padx=20, pady=(0, 6))
+        self.ram_slider.pack(anchor="w", pady=(2, 8))
+
+        ctk.CTkLabel(base, text="Minecraft-Version", text_color=CREAM,
+                     font=("Segoe UI", 13, "bold")).pack(anchor="w", pady=(3, 0))
+        self.mc_menu = ctk.CTkOptionMenu(
+            base, values=sorted(set(be.FALLBACK_VERSIONS + [be.mc_of(self.cfg.profile)]),
+                                key=be.version_key, reverse=True),
+            width=260, fg_color=PANEL_HI, button_color=HOVER, command=self._pf_mc)
+        self.mc_menu.pack(anchor="w", pady=(4, 2))
+        self.mc_note = ctk.CTkLabel(base, text="", text_color=MUTED, wraplength=620,
+                                    justify="left", anchor="w")
+        self.mc_note.pack(anchor="w", pady=(0, 6))
         threading.Thread(target=self._load_mc_versions, daemon=True).start()
-        ctk.CTkLabel(right, text="Voreinstellung", text_color=CREAM, font=("Segoe UI", 14, "bold")).pack(
-            anchor="w", padx=20, pady=(8, 0))
+
+        ctk.CTkLabel(base, text="Grafik-Voreinstellung", text_color=CREAM,
+                     font=("Segoe UI", 13, "bold")).pack(anchor="w", pady=(3, 0))
         self.preset_names = {v["name"]: k for k, v in be.PRESETS.items()}
-        self.preset_menu = ctk.CTkOptionMenu(right, values=list(self.preset_names), width=260, fg_color=PANEL_HI,
-                                             button_color=HOVER, command=self._pf_preset)
-        self.preset_menu.pack(anchor="w", padx=20, pady=(4, 2))
-        ctk.CTkLabel(right, text="Sparsam: weniger RAM, kurze Sichtweite, schnelle Grafik, wenig Effekte und "
-                                 "rechenintensive Zusatz-Mods aus. Alles bleibt einzeln aenderbar (Mods-Tab, "
-                                 "Optionen im Spiel).", text_color=MUTED, wraplength=460, justify="left").pack(
-            anchor="w", padx=20, pady=(0, 10))
-        self.pf_kit_info = ctk.CTkLabel(right, text="", text_color=MUTED, wraplength=460, justify="left",
-                                        anchor="w")
-        ctk.CTkLabel(right, text="Vorlage (Kit)", text_color=CREAM, font=("Segoe UI", 14, "bold")).pack(
-            anchor="w", padx=20, pady=(8, 0))
-        krow = ctk.CTkFrame(right, fg_color="transparent")
-        krow.pack(fill="x", padx=20, pady=(4, 2))
-        self.pf_kit_menu = ctk.CTkOptionMenu(krow, values=[v["name"] for v in kits.KITS.values()], width=200,
-                                             fg_color=PANEL_HI, button_color=HOVER)
+        self.preset_menu = ctk.CTkOptionMenu(base, values=list(self.preset_names), width=260,
+                                             fg_color=PANEL_HI, button_color=HOVER, command=self._pf_preset)
+        self.preset_menu.pack(anchor="w", pady=(4, 2))
+        ctk.CTkLabel(base, text="Sparsam reduziert RAM-Bedarf, Sichtweite und aufwendige Effekte. "
+                                 "Jeder Wert bleibt einzeln anpassbar.",
+                     text_color=MUTED, wraplength=620, justify="left").pack(anchor="w", pady=(0, 4))
+
+        kit_card = self._section(self.pf_general, "Profil-Vorlage",
+                                 "Mit einem Kit kannst du Mods, HUD und Tastenbelegung gemeinsam einrichten.")
+        self.pf_kit_info = ctk.CTkLabel(kit_card, text="", text_color=MUTED, wraplength=620,
+                                        justify="left", anchor="w")
+        row = ctk.CTkFrame(kit_card, fg_color="transparent")
+        row.pack(fill="x", pady=(2, 4))
+        self.pf_kit_menu = ctk.CTkOptionMenu(row, values=[v["name"] for v in kits.KITS.values()],
+                                             width=230, fg_color=PANEL_HI, button_color=HOVER)
         self.pf_kit_menu.pack(side="left", padx=(0, 8))
-        AnimButton(krow, text="Kit anwenden", width=120, fg_color=AQUA, text_color=ON_AQUA, hover_color=CREAM,
-                      command=self._pf_apply_kit).pack(side="left")
-        self.pf_kit_info.pack(fill="x", padx=20, pady=(2, 8))
-        ctk.CTkLabel(right, text="Anzeigen im Spiel (HUD)", text_color=CREAM, font=("Segoe UI", 14, "bold")).pack(
-            anchor="w", padx=20, pady=(6, 0))
-        self.hud_box = ctk.CTkFrame(right, fg_color="transparent")
-        self.hud_box.pack(fill="x", padx=20, pady=(2, 8))
+        AnimButton(row, text="Kit anwenden", width=130, fg_color=AQUA, text_color=ON_AQUA,
+                   hover_color=HOVER, command=self._pf_apply_kit).pack(side="left")
+        self.pf_kit_info.pack(fill="x", pady=(4, 0))
+
+        hud_card = self._section(self.pf_hud_page, "HUD-Anzeigen",
+                                 "Wähle die Informationen aus, die im Spiel eingeblendet werden.")
+        self.hud_box = ctk.CTkFrame(hud_card, fg_color="transparent")
+        self.hud_box.pack(fill="x", pady=(2, 6))
         self.hud_vars = {}
         for i, (hid, label) in enumerate(kits.HUD_LABELS):
             var = ctk.BooleanVar(value=False)
             self.hud_vars[hid] = var
             ctk.CTkSwitch(self.hud_box, text=label, variable=var, progress_color=AQUA, text_color=CREAM,
                           command=lambda h=hid: self._pf_hud(h)).grid(row=i // 3, column=i % 3, sticky="w",
-                                                                      padx=(0, 18), pady=3)
-        ctk.CTkLabel(right, text="Tastenbelegung (Hotkeys)", text_color=CREAM, font=("Segoe UI", 14, "bold")).pack(
-            anchor="w", padx=20, pady=(6, 0))
-        ctk.CTkLabel(right, text="Eine Taste pro Feld (z. B. H, F5, Shift, Space). Gilt fuer dieses Profil und wird "
-                                 "bei jedem Start gesetzt.", text_color=MUTED, wraplength=460, justify="left",
-                     anchor="w").pack(fill="x", padx=20)
-        self.hk_box = ctk.CTkFrame(right, fg_color="transparent")
-        self.hk_box.pack(fill="x", padx=20, pady=(4, 4))
+                                                                      padx=(0, 18), pady=4)
+
+        hotkey_card = self._section(self.pf_hud_page, "Tastenbelegung",
+                                    "Eine Taste pro Feld. Die Belegung gilt für dieses Profil und wird beim "
+                                    "Spielstart gesetzt.")
+        self.hk_box = ctk.CTkFrame(hotkey_card, fg_color="transparent")
+        self.hk_box.pack(fill="x", pady=(2, 6))
         self.hk_entries = {}
         for i, (key, label) in enumerate(kits.HOTKEY_ACTIONS):
             ctk.CTkLabel(self.hk_box, text=label, text_color=CREAM, anchor="w", width=230).grid(
-                row=i, column=0, sticky="w", pady=2)
-            e = ctk.CTkEntry(self.hk_box, width=110, fg_color=BG, border_color=PANEL_HI)
-            e.grid(row=i, column=1, sticky="w", padx=8, pady=2)
+                row=i, column=0, sticky="w", pady=3)
+            e = ctk.CTkEntry(self.hk_box, width=120, fg_color=BG, border_color=PANEL_HI)
+            e.grid(row=i, column=1, sticky="w", padx=8, pady=3)
             self.hk_entries[key] = e
-        hrow = ctk.CTkFrame(right, fg_color="transparent")
-        hrow.pack(fill="x", padx=20, pady=(4, 6))
-        AnimButton(hrow, text="Tasten speichern", width=140, fg_color=AQUA, text_color=ON_AQUA, hover_color=CREAM,
-                      command=self._pf_save_hotkeys).pack(side="left", padx=(0, 8))
-        AnimButton(hrow, text="Aus dem Spiel uebernehmen", width=190, fg_color=PANEL_HI, hover_color=HOVER,
-                      command=self._pf_read_hotkeys).pack(side="left", padx=(0, 8))
-        AnimButton(hrow, text="Standard", width=90, fg_color=PANEL_HI, hover_color=HOVER,
-                      command=self._pf_default_hotkeys).pack(side="left")
-        row2 = ctk.CTkFrame(right, fg_color="transparent")
-        row2.pack(fill="x", padx=20, pady=(4, 4))
-        AnimButton(row2, text="Ordner oeffnen", width=140, fg_color=PANEL_HI, hover_color=HOVER,
-                      command=self._open_folder).pack(side="left", padx=(0, 8))
-        AnimButton(row2, text="Profil loeschen", width=140, fg_color=PANEL_HI, hover_color=CORAL,
-                      command=self._pf_delete).pack(side="left")
-        row3 = ctk.CTkFrame(right, fg_color="transparent")
-        row3.pack(fill="x", padx=20, pady=(4, 4))
-        AnimButton(row3, text="Profil-Code kopieren (teilen)", width=210, fg_color=PANEL_HI, hover_color=HOVER,
-                      command=self._pf_export).pack(side="left", padx=(0, 8))
-        self.pf_code = ctk.CTkEntry(row3, width=170, placeholder_text="Code einfuegen (LI1:...)", fg_color=BG,
+        hrow = ctk.CTkFrame(hotkey_card, fg_color="transparent")
+        hrow.pack(fill="x", pady=(2, 2))
+        AnimButton(hrow, text="Tasten speichern", width=145, fg_color=AQUA, text_color=ON_AQUA,
+                   hover_color=HOVER, command=self._pf_save_hotkeys).pack(side="left", padx=(0, 8))
+        AnimButton(hrow, text="Aus dem Spiel übernehmen", width=200, fg_color=PANEL_HI,
+                   hover_color=HOVER, command=self._pf_read_hotkeys).pack(side="left", padx=(0, 8))
+        AnimButton(hrow, text="Standard", width=95, fg_color=PANEL_HI, hover_color=HOVER,
+                   command=self._pf_default_hotkeys).pack(side="left")
+
+        tools_card = self._section(self.pf_tools_page, "Profil verwalten",
+                                   "Öffne den Profilordner, teile deinen Profil-Code oder entferne das Profil.")
+        actions = ctk.CTkFrame(tools_card, fg_color="transparent")
+        actions.pack(fill="x", pady=(2, 8))
+        AnimButton(actions, text="Ordner öffnen", width=140, fg_color=PANEL_HI, hover_color=HOVER,
+                   command=self._open_folder).pack(side="left", padx=(0, 8))
+        AnimButton(actions, text="Profil löschen", width=140, fg_color=PANEL_HI, hover_color=CORAL,
+                   command=self._pf_delete).pack(side="left")
+        share = self._section(self.pf_tools_page, "Profil-Code",
+                              "Exportiere dein Profil oder importiere den Code eines Freundes.")
+        row = ctk.CTkFrame(share, fg_color="transparent")
+        row.pack(fill="x", pady=(2, 4))
+        AnimButton(row, text="Code kopieren", width=145, fg_color=PANEL_HI, hover_color=HOVER,
+                   command=self._pf_export).pack(side="left", padx=(0, 8))
+        self.pf_code = ctk.CTkEntry(row, width=210, placeholder_text="LI1:...", fg_color=BG,
                                     border_color=PANEL_HI)
         self.pf_code.pack(side="left", padx=(0, 6))
-        AnimButton(row3, text="Importieren", width=100, fg_color=AQUA, text_color=ON_AQUA, hover_color=CREAM,
-                      command=self._pf_import).pack(side="left")
-        self.pf_msg = ctk.CTkLabel(right, text="", text_color=MUTED, wraplength=460, justify="left", anchor="w")
-        self.pf_msg.pack(fill="x", padx=20, pady=(8, 14))
+        AnimButton(row, text="Importieren", width=110, fg_color=AQUA, text_color=ON_AQUA,
+                   hover_color=HOVER, command=self._pf_import).pack(side="left")
         self._refresh_profile_widgets()
+
+    def _pf_editor_tab(self, value):
+        for frame in (self.pf_general, self.pf_hud_page, self.pf_tools_page):
+            frame.pack_forget()
+        frame = {"Start & Leistung": self.pf_general, "HUD & Hotkeys": self.pf_hud_page,
+                 "Profil teilen": self.pf_tools_page}.get(value, self.pf_general)
+        frame.pack(fill="both", expand=True)
+        self.pf_editor_tabs.set(value)
 
     def _update_chips(self):
         pr = self.cfg.profile
