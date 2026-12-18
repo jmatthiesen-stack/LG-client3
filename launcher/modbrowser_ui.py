@@ -170,9 +170,12 @@ class ModBrowser(ctk.CTkFrame):
         """Beim Anzeigen laden; wurde die Quelle in einem anderen Reiter gewechselt, uebernehmen."""
         wanted = self.cfg.browse_source if self.cfg.browse_source in dict(mb.SOURCES).values() else "modrinth"
         self.ver.configure(values=self._version_values())
+        profile_changed = False
         if self.ver.get().startswith("Profil"):
-            self.ver.set(self._version_values()[0])
-        if not self._started or wanted != self.source:
+            new = self._version_values()[0]
+            profile_changed = new != self.ver.get()
+            self.ver.set(new)
+        if not self._started or wanted != self.source or profile_changed:
             self._started = True
             self.source = wanted
             self._style_sources()

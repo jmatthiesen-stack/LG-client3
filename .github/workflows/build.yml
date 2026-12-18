@@ -37,7 +37,7 @@ jobs:
           python -c "open('launcher/cf_key.py','w').write('KEY = ' + repr('${{ secrets.CF_API_KEY }}') + '\n')"
           python tools/build_bedrock.py launcher/bundled/LegendenInsel-Bedrock.mcaddon
           python launcher/appicon.py
-          pyinstaller --noconfirm --onefile --windowed --name LegendenInsel --icon icon.ico --collect-all customtkinter --collect-all minecraft_launcher_lib --add-data "launcher/bundled;bundled" --add-data "launcher/capes_builtin;capes_builtin" --paths launcher launcher/main.py
+          pyinstaller --noconfirm --onefile --windowed --name LegendenInsel --icon icon.ico --collect-all customtkinter --collect-all minecraft_launcher_lib --add-data "launcher/bundled;bundled" --add-data "launcher/capes_builtin;capes_builtin" --add-data "launcher/server_banners;server_banners" --paths launcher launcher/main.py
           mkdir paket
           copy dist\LegendenInsel.exe paket\
         shell: cmd

@@ -1639,9 +1639,18 @@ def set_banner(ip: str, source: Path) -> Path:
     return target
 
 
+def _bundled_banner(ip: str) -> Path | None:
+    """Mitgeliefertes Banner (z. B. fuer den offiziellen Server), falls vorhanden."""
+    for base in (Path(getattr(sys, "_MEIPASS", "")) / "server_banners", Path(__file__).parent / "server_banners"):
+        p = base / f"{server_slug(ip)}.png"
+        if p.exists():
+            return p
+    return None
+
+
 def banner_path(ip: str) -> Path | None:
     p = banners_dir() / f"{server_slug(ip)}.png"
-    return p if p.exists() else None
+    return p if p.exists() else _bundled_banner(ip)
 
 
 def remove_banner(ip: str) -> None:
