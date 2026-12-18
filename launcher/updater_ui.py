@@ -137,7 +137,7 @@ class UpdateSplash(ctk.CTk):
             try:
                 info = be.check_update()
             except Exception as e:  # noqa: BLE001
-                self.ui(lambda: self._fail(e))
+                self.ui(lambda error=e: self._fail(error))
                 return
             if info is None:
                 self.ui(self._up_to_date)
@@ -146,6 +146,7 @@ class UpdateSplash(ctk.CTk):
         threading.Thread(target=work, daemon=True).start()
 
     def _up_to_date(self):
+        be.append_log("Update-Pruefung abgeschlossen: kein neuer Build.")
         self.bar.stop()
         self.bar.configure(mode="determinate")
         self.bar.set(1)
@@ -176,7 +177,7 @@ class UpdateSplash(ctk.CTk):
             try:
                 restart = be.apply_update(info, on_progress, on_stage)
             except Exception as e:  # noqa: BLE001
-                self.ui(lambda: self._fail(e))
+                self.ui(lambda error=e: self._fail(error))
                 return
             self.ui(lambda: self._done(restart))
         threading.Thread(target=work, daemon=True).start()
@@ -186,6 +187,7 @@ class UpdateSplash(ctk.CTk):
         self._say(f"Lade Update ... {int(v * 100)} %", GOLD)
 
     def _done(self, restart):
+        be.append_log(f"Update abgeschlossen; Neustart erforderlich={restart}")
         self.bar.set(1)
         if restart:
             self.restart = True
@@ -214,6 +216,7 @@ class UpdateSplash(ctk.CTk):
 
 def run_startup_update() -> bool:
     """Zeigt den Update-Bildschirm. True = Launcher wird ersetzt und muss sofort beenden."""
+    be.append_log(f"Update-Fenster gestartet (Build {be.current_build()}, Kanal {getattr(buildinfo, 'CHANNEL', 'official')}).")
     try:
         splash = UpdateSplash()
     except Exception as e:  # noqa: BLE001 - kein Bildschirm o. ae.: einfach normal starten
@@ -224,4 +227,5 @@ def run_startup_update() -> bool:
     except Exception as e:  # noqa: BLE001
         be.append_log(f"Update-Bildschirm Fehler: {e}")
         return False
+    be.append_log(f"Update-Fenster beendet; Neustart erforderlich={splash.restart}")
     return splash.restart
