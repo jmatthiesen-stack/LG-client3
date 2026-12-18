@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1a2e">
+  <meta name="description" content="Legenden Insel Client herunterladen und die neueste Version finden.">
+  <title>Legenden Insel — Client herunterladen</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #071323;
+      --panel: #10233b;
+      --panel-hi: #17314f;
+      --line: rgba(215, 233, 255, .12);
+      --cream: #f4f1e8;
+      --muted: #9cacc1;
+      --aqua: #2de2e6;
+      --gold: #f2b84b;
+      --green: #64d7a2;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      overflow-x: hidden;
+      color: var(--cream);
+      background:
+        radial-gradient(ellipse at 79% 16%, rgba(45, 226, 230, .11), transparent 28rem),
+        radial-gradient(ellipse at 4% 92%, rgba(242, 184, 75, .08), transparent 26rem),
+        var(--bg);
+    }
+    a { color: inherit; }
+    .wrap { width: min(1120px, calc(100% - 40px)); margin: 0 auto; }
+    .topbar { display:flex; align-items:center; justify-content:space-between; padding:24px 0; border-bottom:1px solid var(--line); }
+    .brand { display:flex; align-items:center; gap:12px; text-decoration:none; }
+    .mark { display:grid; grid-template-columns:repeat(2,10px); gap:3px; padding:9px; border:1px solid #2de2e644; border-radius:12px; background:linear-gradient(145deg,#173b50,#12243a); box-shadow:0 6px 24px #0005; }
+    .mark i { width:10px; height:10px; display:block; border-radius:2px; background:var(--aqua); }
+    .mark i:nth-child(2) { opacity:.58; } .mark i:nth-child(3) { opacity:.76; } .mark i:nth-child(4) { opacity:.36; }
+    .brand-name { display:block; font-size:12px; font-weight:850; letter-spacing:.13em; }
+    .brand-sub { display:block; margin-top:4px; color:var(--muted); font-size:9px; letter-spacing:.16em; }
+    .top-link { color:#b9c9dc; text-decoration:none; font-size:12px; }
+    .top-link:hover,.text-link:hover { color:var(--aqua); }
+    main { padding: clamp(42px,8vw,92px) 0 64px; }
+    .hero { display:grid; grid-template-columns:minmax(0,1.08fr) minmax(310px,.82fr); gap:clamp(34px,7vw,88px); align-items:center; }
+    .eyebrow { display:flex; align-items:center; gap:9px; color:var(--aqua); font-size:10px; font-weight:850; letter-spacing:.17em; text-transform:uppercase; }
+    .eyebrow::before { content:""; width:21px; height:2px; background:var(--gold); border-radius:2px; }
+    h1 { max-width:620px; margin:17px 0 16px; font-size:clamp(38px,6.1vw,68px); line-height:1.04; letter-spacing:-.055em; }
+    h1 span { color:var(--gold); }
+    .intro { max-width:510px; margin:0; color:#b5c3d3; font-size:15px; line-height:1.75; }
+    .actions { display:flex; flex-wrap:wrap; gap:12px; margin-top:30px; }
+    .button { min-height:47px; display:inline-flex; align-items:center; justify-content:center; gap:10px; padding:0 18px; border:1px solid transparent; border-radius:11px; text-decoration:none; font-size:12px; font-weight:800; transition:transform .18s ease, background .18s ease, border-color .18s ease; }
+    .button:hover { transform:translateY(-2px); }
+    .primary { color:#09202a; background:var(--aqua); box-shadow:0 8px 26px #2de2e628; }
+    .primary:hover { background:#79f1ee; }
+    .secondary { color:#d5dfeb; border-color:var(--line); background:#10233b88; }
+    .secondary:hover { border-color:#2de2e655; background:var(--panel); }
+    .button-icon { font-size:16px; }
+    .tiny-note { margin:13px 0 0; color:#8498b0; font-size:10px; }
+    .release-card { position:relative; padding:24px; overflow:hidden; border:1px solid var(--line); border-radius:20px; background:linear-gradient(155deg,#17314f 0%,#102139 62%,#0d1b2c 100%); box-shadow:0 24px 70px #0004; }
+    .release-card::before { content:""; position:absolute; width:240px; height:240px; top:-146px; right:-92px; border:1px solid #2de2e622; border-radius:50%; box-shadow:0 0 0 21px #2de2e608,0 0 0 42px #2de2e606; pointer-events:none; }
+    .card-head { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+    .card-kicker { color:#c8d6e5; font-size:10px; font-weight:800; letter-spacing:.13em; text-transform:uppercase; }
+    .live-pill { display:inline-flex; align-items:center; gap:7px; padding:6px 9px; border:1px solid #64d7a233; border-radius:99px; color:#aeeacb; background:#64d7a20c; font-size:9px; font-weight:750; white-space:nowrap; }
+    .live-dot { width:6px; height:6px; border-radius:50%; background:var(--green); box-shadow:0 0 10px #64d7a280; }
+    .version { margin:32px 0 5px; font-size:36px; font-weight:850; letter-spacing:-.05em; }
+    .release-date { color:var(--muted); font-size:11px; }
+    .divider { height:1px; margin:22px 0 17px; background:var(--line); }
+    .status { min-height:22px; color:#bac9d8; font-size:11px; line-height:1.55; }
+    .notes-label { margin:17px 0 7px; color:var(--gold); font-size:9px; font-weight:850; letter-spacing:.14em; text-transform:uppercase; }
+    .notes { min-height:32px; margin:0; color:#aab8ca; font-size:10px; line-height:1.6; white-space:pre-line; }
+    .card-links { display:flex; gap:16px; margin-top:18px; }
+    .text-link { color:#93a9c1; text-decoration:none; font-size:10px; }
+    .scene { position:absolute; z-index:-1; right:-5%; bottom:-14%; width:52%; height:33%; opacity:.38; background:
+      linear-gradient(90deg,transparent 11%,#205540 11% 22%,transparent 22% 30%,#1b493d 30% 42%,transparent 42% 52%,#225344 52% 64%,transparent 64%),
+      linear-gradient(0deg,#0b1823 0 42%,transparent 42%); clip-path:polygon(0 100%,0 40%,13% 40%,13% 26%,26% 26%,26% 48%,39% 48%,39% 15%,52% 15%,52% 38%,68% 38%,68% 0,79% 0,79% 35%,100% 35%,100% 100%); pointer-events:none; }
+    footer { display:flex; justify-content:space-between; gap:20px; padding:20px 0 26px; border-top:1px solid var(--line); color:#788ba2; font-size:9px; }
+    @media (max-width:760px) {
+      .hero { grid-template-columns:1fr; gap:34px; }
+      .release-card { max-width:520px; }
+      main { padding-top:50px; }
+    }
+    @media (max-width:480px) {
+      .wrap { width:calc(100% - 28px); }
+      .topbar { padding:18px 0; }
+      .top-link { font-size:10px; }
+      .release-card { padding:19px; }
+      footer { flex-direction:column; }
+      .button { flex:1 1 100%; }
+    }
+    @media (prefers-reduced-motion: reduce) { *,*::before,*::after { scroll-behavior:auto !important; transition:none !important; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="Legenden Insel Startseite">
+        <span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        <span><span class="brand-name">LEGENDEN INSEL</span><span class="brand-sub">MINECRAFT CLIENT</span></span>
+      </a>
+      <a class="top-link" href="https://github.com/jmatthiesen-stack/LG-client3/releases/latest">Alle Releases&nbsp; ↗</a>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div>
+          <div class="eyebrow">Dein nächstes Abenteuer</div>
+          <h1>Die Insel wartet.<br><span>Du auch?</span></h1>
+          <p class="intro">Hol dir den Legenden Insel Client und starte direkt in deine Welt. Die Seite prüft beim Öffnen, welche Version gerade bereitsteht.</p>
+          <div class="actions">
+            <a class="button primary" id="download" href="https://github.com/jmatthiesen-stack/LG-client3/releases/latest/download/LegendenInsel.exe">
+              <span class="button-icon" aria-hidden="true">↓</span> Client herunterladen
+            </a>
+            <a class="button secondary" href="https://github.com/jmatthiesen-stack/LG-client3/releases/latest">Release-Details</a>
+          </div>
+          <p class="tiny-note">Windows-Client · Die EXE wird direkt aus dem neuesten GitHub-Release geladen.</p>
+        </div>
+
+        <aside class="release-card" aria-label="Aktuelle Client-Version">
+          <div class="card-head">
+            <span class="card-kicker">Aktuelle Version</span>
+            <span class="live-pill"><span class="live-dot"></span><span id="live-label">Prüfung läuft</span></span>
+          </div>
+          <div class="version" id="version">Suche ...</div>
+          <div class="release-date" id="release-date">Verbindung zum Update-Server wird hergestellt</div>
+          <div class="divider"></div>
+          <div class="status" id="status" role="status" aria-live="polite">Der neueste Client-Build wird abgerufen.</div>
+          <div class="notes-label">Aus den Release-Notizen</div>
+          <p class="notes" id="notes">Die Seite behält den Download-Link auch dann bereit, wenn die Versionsabfrage gerade nicht klappt.</p>
+          <div class="card-links">
+            <a class="text-link" id="release-link" href="https://github.com/jmatthiesen-stack/LG-client3/releases/latest">Release auf GitHub öffnen ↗</a>
+          </div>
+        </aside>
+      </section>
+      <div class="scene" aria-hidden="true"></div>
+    </main>
+
+    <footer>
+      <span>© Legenden Insel Client</span>
+      <span>Community-Projekt · Minecraft ist Eigentum von Mojang Studios.</span>
+    </footer>
+  </div>
+  <script>
+    (function () {
+      const api = "https://api.github.com/repos/jmatthiesen-stack/LG-client3/releases/latest";
+      const fallbackExe = "https://github.com/jmatthiesen-stack/LG-client3/releases/latest/download/LegendenInsel.exe";
+      const status = document.getElementById("status");
+      const version = document.getElementById("version");
+      const releaseDate = document.getElementById("release-date");
+      const notes = document.getElementById("notes");
+      const liveLabel = document.getElementById("live-label");
+      const download = document.getElementById("download");
+      const releaseLink = document.getElementById("release-link");
+
+      async function refreshRelease() {
+        download.href = fallbackExe;
+        try {
+          const response = await fetch(api, {
+            headers: { "Accept": "application/vnd.github+json" },
+            cache: "no-store"
+          });
+          if (!response.ok) throw new Error("Release konnte nicht gelesen werden");
+          const release = await response.json();
+          const exe = (release.assets || []).find(function (asset) { return asset.name === "LegendenInsel.exe"; });
+          if (!exe) throw new Error("EXE fehlt im neuesten Release");
+
+          const tag = release.tag_name || "Neuester Build";
+          version.textContent = tag.replace(/^build-/i, "Build ");
+          liveLabel.textContent = "Aktuell";
+          status.textContent = "Der neueste Client-Build ist bereit zum Herunterladen.";
+          if (release.published_at) {
+            releaseDate.textContent = "Veröffentlicht am " + new Intl.DateTimeFormat("de-DE", { dateStyle: "medium" }).format(new Date(release.published_at));
+          } else {
+            releaseDate.textContent = "Neuester veröffentlichter Client-Build";
+          }
+          download.href = exe.browser_download_url || fallbackExe;
+          releaseLink.href = release.html_url || "https://github.com/jmatthiesen-stack/LG-client3/releases/latest";
+          notes.textContent = (release.body || "Keine Release-Notizen vorhanden.").trim().slice(0, 420);
+        } catch (_error) {
+          version.textContent = "Download bereit";
+          releaseDate.textContent = "Versionsprüfung gerade nicht verfügbar";
+          liveLabel.textContent = "Offline";
+          status.textContent = "Die Versionsabfrage hat nicht geklappt. Der Download-Link zur neuesten EXE bleibt verfügbar.";
+        }
+      }
+
+      refreshRelease();
+    })();
+  </script>
+</body>
+</html>
