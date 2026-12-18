@@ -417,9 +417,9 @@ class App(ctk.CTk):
         ctk.CTkLabel(self.qj, text="INSEL-ÜBERSICHT", font=("Segoe UI", 10, "bold"),
                      text_color=AQUA).pack(anchor="w", padx=14, pady=(10, 4))
         self.qj_tabs = ctk.CTkSegmentedButton(
-            self.qj, values=["Server", "Neuigkeiten"], selected_color=AQUA,
-            selected_hover_color=AQUA, unselected_color=BG, unselected_hover_color=PANEL_HI,
-            text_color=ON_AQUA, command=self._home_panel)
+            self.qj, values=["Server", "Neuigkeiten"], selected_color=PANEL_HI,
+            selected_hover_color=HOVER, unselected_color=BG, unselected_hover_color=PANEL_HI,
+            text_color=CREAM, command=self._home_panel)
         self.qj_tabs.pack(fill="x", padx=10, pady=(0, 6))
         self.qj_tabs.set("Server")
         self.qj_content = ctk.CTkFrame(self.qj, fg_color="transparent")
@@ -472,13 +472,13 @@ class App(ctk.CTk):
                                    fg_color=GOLD, hover_color="#FFD27A", text_color="#1A1204",
                                    font=("Georgia", 18, "bold"), command=self.on_play)
         self.play_btn.pack()
+        self.srv_label = ctk.CTkLabel(launch, text="Server: wird geprueft ...", text_color=MUTED,
+                                      font=("Segoe UI", 10))
+        self.srv_label.pack(pady=(5, 0))
         self.join_btn = AnimButton(low, text="Direkt auf legendeninsel.net", width=240, height=30,
                                    corner_radius=10, fg_color=PANEL_HI, hover_color=HOVER, text_color=CREAM,
                                    command=lambda: self.on_play(join=True))
         self.join_btn.grid(row=2, column=1, padx=22, pady=(2, 0))
-        self.srv_label = ctk.CTkLabel(low, text="Server: wird geprueft ...", text_color=MUTED,
-                                      font=("Segoe UI", 11))
-        self.srv_label.grid(row=3, column=1, padx=22, pady=(2, 8))
         self.after(900, self._srv_check)
         self.chips = ctk.CTkLabel(low, text="", text_color=AQUA, anchor="w", font=("Segoe UI", 12))
         self.chips.grid(row=3, column=0, columnspan=2, sticky="ew", padx=20, pady=(0, 8))
