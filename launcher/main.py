@@ -127,7 +127,8 @@ class Hero(tk.Canvas):
                       rnd.random() * 6.28) for _ in range(70)]
         self.bind("<ButtonPress-1>", self._turn_start)
         self.bind("<B1-Motion>", self._turn_move)
-        self.bind("<ButtonRelease-1>", lambda e: setattr(self, "_drag_x", None))
+        self.bind("<ButtonRelease-1>", self._turn_end)
+        self.configure(cursor="hand2")
         if animated:
             self.after(60, self._tick)
         else:  # Sparmodus: Szene nur bei Groessenaenderung einmal zeichnen
@@ -136,6 +137,7 @@ class Hero(tk.Canvas):
 
     def _turn_start(self, e):
         self._drag_x = e.x
+        self.configure(cursor="fleur")
 
     def _turn_move(self, e):
         if self._drag_x is None:
@@ -145,6 +147,10 @@ class Hero(tk.Canvas):
         self.turned_at = time.time()
         if not self.animated:
             self._draw()
+
+    def _turn_end(self, _e):
+        self._drag_x = None
+        self.configure(cursor="hand2")
 
     def set_look(self, equipped):
         """Getragene Kosmetik der Figur (Liste von IDs) setzen; None = Vorfuehr-Show."""
@@ -240,14 +246,23 @@ class Hero(tk.Canvas):
         for it in self._texts:
             self.delete(it)
         self._texts = []
-        size = max(26, int(w / 20))
-        sub = (f"Willkommen zurueck, {self.player_name}" if self.player_name
-               else "Dein Weg zur Legende beginnt auf der Insel")
-        for dx, col in ((2, "#05101E"), (0, "#FFFFFF")):
-            self._texts.append(self.create_text(w / 2 + dx, h * 0.09 + dx, text="LEGENDEN INSEL", fill=col,
-                                                font=("Georgia", size, "bold")))
-            self._texts.append(self.create_text(w / 2 + dx / 2, h * 0.09 + size * 1.3 + dx / 2, text=sub, fill=col,
-                                                font=("Georgia", 12, "italic")))
+
+        title = self.player_name or "LEGENDEN INSEL"
+        subtitle = ("WILLKOMMEN ZURUECK AUF DER INSEL" if self.player_name
+                    else "Dein Weg zur Legende beginnt auf der Insel")
+        size = min(36, max(24, int(w / 25)))
+        cx = w * 0.36
+        y = h * 0.085
+        self._texts.append(self.create_text(cx + 2, y + 2, text=title, fill="#050914",
+                                            font=("Segoe UI", size, "bold")))
+        self._texts.append(self.create_text(cx, y, text=title, fill=CREAM,
+                                            font=("Segoe UI", size, "bold")))
+        self._texts.append(self.create_text(cx, y + size * 1.15, text=subtitle, fill=CREAM,
+                                            font=("Segoe UI", 11, "bold")))
+        self._texts.append(self.create_text(
+            cx, y + size * 1.15 + 21, text="↔  MAUS ZIEHEN, UM DEINEN SKIN ZU DREHEN",
+            fill=AQUA, font=("Segoe UI", 9, "bold")))
+
 
 
 class App(ctk.CTk):
@@ -447,10 +462,10 @@ class App(ctk.CTk):
         self._home_panel("Server")
 
         low = ctk.CTkFrame(p, fg_color=PANEL, corner_radius=18, border_width=1, border_color=PANEL_HI)
-        low.grid(row=1, column=0, sticky="ew", padx=16, pady=(8, 16))
+        low.grid(row=1, column=0, sticky="ew", padx=16, pady=(8, 12))
         low.grid_columnconfigure(0, weight=1)
         head = ctk.CTkFrame(low, fg_color="transparent")
-        head.grid(row=0, column=0, sticky="ew", padx=20, pady=(12, 4))
+        head.grid(row=0, column=0, sticky="ew", padx=20, pady=(10, 4))
         head.grid_columnconfigure(0, weight=1)
         self.status = ctk.CTkLabel(head, text="Bereit.", text_color=MUTED, anchor="w")
         self.status.grid(row=0, column=0, sticky="ew")
@@ -467,24 +482,29 @@ class App(ctk.CTk):
         self.log.grid(row=2, column=0, sticky="ew", padx=20, pady=(8, 6))
         self.log.configure(state="disabled")
         self.log.grid_remove()
+        self.chips = ctk.CTkLabel(low, text="", text_color=AQUA, anchor="w", font=("Segoe UI", 12))
+        self.chips.grid(row=3, column=0, sticky="ew", padx=20, pady=(4, 8))
 
-        launch = ctk.CTkFrame(low, fg_color="transparent")
-        launch.grid(row=0, column=1, rowspan=2, padx=22, pady=(8, 4))
+        # Schwebender Startbereich direkt unter dem drehbaren 3D-Charakter.
+        launch = ctk.CTkFrame(p, fg_color="transparent")
+        launch.place(relx=0.36, rely=0.74, anchor="center")
         self.play_meta = ctk.CTkLabel(
             launch, text=f"{self.cfg.profile['name']}  ·  Minecraft {be.mc_of(self.cfg.profile)}",
-            font=("Segoe UI", 10), text_color=MUTED, wraplength=230)
-        self.play_meta.pack(pady=(0, 4))
-        self.play_btn = AnimButton(launch, text="INSEL BETRETEN", width=240, height=54, corner_radius=16,
-                                   fg_color=GOLD, hover_color="#FFD27A", text_color="#1A1204",
-                                   font=("Georgia", 18, "bold"), command=self.on_play)
+            font=("Segoe UI", 10, "bold"), text_color=CREAM, wraplength=290)
+        self.play_meta.pack(pady=(0, 5))
+        self.play_btn = AnimButton(launch, text="SPIELEN", width=290, height=56, corner_radius=15,
+                                   fg_color=AQUA, hover_color=HOVER, text_color=ON_AQUA,
+                                   font=("Segoe UI", 18, "bold"), command=self.on_play)
         self.play_btn.pack()
+        self.join_btn = AnimButton(launch, text="DIREKT AUF LEGENDENINSEL", width=290, height=31,
+                                   corner_radius=10, fg_color=PANEL, hover_color=PANEL_HI, text_color=CREAM,
+                                   font=("Segoe UI", 10, "bold"),
+                                   command=lambda: self.on_play(join=True))
+        self.join_btn.pack(pady=(6, 0))
         self.srv_label = ctk.CTkLabel(launch, text="Server: wird geprueft ...", text_color=MUTED,
                                       font=("Segoe UI", 10))
-        self.srv_label.pack(pady=(5, 0))
-        self.join_btn = AnimButton(low, text="Direkt auf legendeninsel.net", width=240, height=30,
-                                   corner_radius=10, fg_color=PANEL_HI, hover_color=HOVER, text_color=CREAM,
-                                   command=lambda: self.on_play(join=True))
-        self.join_btn.grid(row=2, column=1, padx=22, pady=(2, 0))
+        self.srv_label.pack(pady=(4, 0))
+        launch.lift()
         self.after(900, self._srv_check)
         self.chips = ctk.CTkLabel(low, text="", text_color=AQUA, anchor="w", font=("Segoe UI", 12))
         self.chips.grid(row=3, column=0, columnspan=2, sticky="ew", padx=20, pady=(0, 8))
