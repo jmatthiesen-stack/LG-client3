@@ -90,6 +90,29 @@ class Smoke(test_backend.Base):
         app._sk_draw()
         self.assertEqual(app.sk_photo[1], (320, 430))
 
+    def test_updater_splash_displays_found_build(self):
+        import updater_ui
+
+        class LabelProbe(Any):
+            def __init__(self, *a, **k):
+                super().__init__(*a, **k)
+                self._text = k.get("text", "")
+
+            def configure(self, **k):
+                self._text = k.get("text", self._text)
+
+        splash = object.__new__(updater_ui.UpdateSplash)
+        splash.status = LabelProbe()
+        splash.detail = LabelProbe()
+        splash.bar = mock.Mock()
+        splash.ui = lambda fn: fn()
+        with mock.patch.object(updater_ui.threading, "Thread",
+                               return_value=types.SimpleNamespace(start=lambda: None)):
+            splash._download({"build": "test-build"})
+
+        self.assertEqual(splash.status._text, "Update gefunden (Build test-build)")
+        self.assertEqual(splash.detail._text, "Wird heruntergeladen ...")
+
     def test_profile_flow(self):
         app = self.make()
         app.pf_new._text = "PvP"
