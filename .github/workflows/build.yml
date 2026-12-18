@@ -25,27 +25,50 @@ jobs:
   paket:
     needs: mod26
     runs-on: windows-latest
+    outputs:
+      exe_base: ${{ steps.meta.outputs.exe_base }}
+      exe_name: ${{ steps.meta.outputs.exe_name }}
+      artifact_name: ${{ steps.meta.outputs.artifact_name }}
+      channel: ${{ steps.meta.outputs.channel }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - uses: actions/download-artifact@v4
         with: { name: modjar26, path: launcher/bundled }
+      - id: meta
+        run: |
+          if "%GITHUB_REF%"=="refs/heads/main" (
+            echo exe_base=LegendenInsel>>%GITHUB_OUTPUT%
+            echo exe_name=LegendenInsel.exe>>%GITHUB_OUTPUT%
+            echo artifact_name=LegendenInsel-Windows>>%GITHUB_OUTPUT%
+            echo channel=official>>%GITHUB_OUTPUT%
+          ) else (
+            echo exe_base=LegendenInsel-ChatGPT>>%GITHUB_OUTPUT%
+            echo exe_name=LegendenInsel-ChatGPT.exe>>%GITHUB_OUTPUT%
+            echo artifact_name=LegendenInsel-ChatGPT-Windows>>%GITHUB_OUTPUT%
+            echo channel=chatgpt>>%GITHUB_OUTPUT%
+          )
+        shell: cmd
       - run: |
           pip install -r requirements.txt pyinstaller
-          python -c "open('launcher/buildinfo.py','w').write('BUILD = ${{ github.run_number }}\n')"
-          python -c "open('launcher/cf_key.py','w').write('KEY = ' + repr('${{ secrets.CF_API_KEY }}') + '\n')"
+          echo BUILD = ${{ github.run_number }} > launcher\buildinfo.py
+          echo CHANNEL = '${{ steps.meta.outputs.channel }}' >> launcher\buildinfo.py
+          echo EXE_NAME = '${{ steps.meta.outputs.exe_name }}' >> launcher\buildinfo.py
+          python -c "open('launcher/cf_key.py','w').write('KEY = ' + repr('${{ secrets.CF_API_KEY }}') + '\\n')"
           python tools/build_bedrock.py launcher/bundled/LegendenInsel-Bedrock.mcaddon
           python launcher/appicon.py
-          pyinstaller --noconfirm --onefile --windowed --name LegendenInsel-ChatGPT --icon icon.ico --collect-all customtkinter --collect-all minecraft_launcher_lib --add-data "launcher/bundled;bundled" --add-data "launcher/capes_builtin;capes_builtin" --add-data "launcher/server_banners;server_banners" --paths launcher launcher/main.py
+          pyinstaller --noconfirm --onefile --windowed --name ${{ steps.meta.outputs.exe_base }} --icon icon.ico --collect-all customtkinter --collect-all minecraft_launcher_lib --add-data "launcher/bundled;bundled" --add-data "launcher/capes_builtin;capes_builtin" --add-data "launcher/server_banners;server_banners" --paths launcher launcher/main.py
           mkdir paket
-          copy dist\LegendenInsel-ChatGPT.exe paket\
+          copy dist\${{ steps.meta.outputs.exe_base }}.exe paket\
         shell: cmd
       - uses: actions/upload-artifact@v4
-        with: { name: LegendenInsel-ChatGPT-Windows, path: paket }
+        with:
+          name: ${{ steps.meta.outputs.artifact_name }}
+          path: paket
   release:
     needs: [mod26, plugin, paket]
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/codex/legendeninsel-chatgpt-exe'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -58,12 +81,18 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           MSG: ${{ github.event.head_commit.message }}
         run: |
-          find dl -type f
           mkdir out
-          cp dl/LegendenInsel-Windows/LegendenInsel.exe out/
-          cp dl/modjar26/legendeninsel-*.jar out/
-          cp dl/LegendenInsel-Server-Plugin/*.jar out/
-          python3 tools/build_bedrock.py out/LegendenInsel-Bedrock.mcaddon
-          cp assets/server-icon.png out/
-          gh release create "build-${{ github.run_number }}" out/* --repo "${{ github.repository }}" \
-            --title "Build ${{ github.run_number }}" --notes "$MSG" --latest
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            cp dl/LegendenInsel-Windows/LegendenInsel.exe out/
+            cp dl/modjar26/legendeninsel-*.jar out/
+            cp dl/LegendenInsel-Server-Plugin/*.jar out/
+            python3 tools/build_bedrock.py out/LegendenInsel-Bedrock.mcaddon
+            cp assets/server-icon.png out/
+            gh release create "build-$GITHUB_RUN_NUMBER" out/* --repo "${{ github.repository }}" \
+              --title "Build $GITHUB_RUN_NUMBER" --notes "$MSG" --latest
+          else
+            cp dl/LegendenInsel-ChatGPT-Windows/LegendenInsel-ChatGPT.exe out/
+            gh release create "chatgpt-build-$GITHUB_RUN_NUMBER" out/LegendenInsel-ChatGPT.exe \
+              --repo "${{ github.repository }}" --title "Legenden Insel ChatGPT Build $GITHUB_RUN_NUMBER" \
+              --notes "$MSG" --prerelease
+          fi
