@@ -47,7 +47,7 @@ public class EmoteWheelScreen extends Screen {
 
     private boolean keyStillDown() {
         try {
-            return com.mojang.blaze3d.platform.InputConstants.isKeyDown(this.minecraft.getWindow(), holdKey);
+            return com.mojang.blaze3d.platform.InputConstants.isKeyDown(holdKey);
         } catch (Throwable t) {
             return true;   // nicht pruefbar: Rad bleibt offen (Klick-Modus)
         }

@@ -319,7 +319,7 @@ public class CosmeticsModule extends LogicModule {
     private static int holdKey(KeyMapping km) {
         try {
             InputConstants.Key k = KeyMappingHelper.getBoundKeyOf(km);
-            return k.getType() == InputConstants.Type.KEYSYM ? k.getValue() : -1;
+            return k.getType() == InputConstants.Type.KEYBOARD ? k.getValue() : -1;
         } catch (Throwable t) {
             return -1;
         }
