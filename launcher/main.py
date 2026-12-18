@@ -118,10 +118,17 @@ class Hero(tk.Canvas):
         self._bg_size = None
         self._fig_photo = None
         self._fig_size = None
+        self._treasure_photo = None
+        self._treasure_size = None
         self._bg_item = None
+        self._treasure_item = None
+        self._fig_item = None
+        self._treasure_opened = False
+        self._treasure_started_at = None
+        self._treasure_timer = None
         self._rend = None
         self._rend_fig = None
-        self._t0 = time.time()
+        self._t0 = time.monotonic()
         rnd = random.Random(7)
         self.t = 0.0
         self.stars = [(rnd.random(), rnd.random() * 0.55, rnd.random() * 6.28, rnd.choice((1, 1, 2)))
@@ -135,7 +142,7 @@ class Hero(tk.Canvas):
         self.bind("<ButtonRelease-1>", self._turn_end)
         self.configure(cursor="hand2")
         if animated:
-            self.after(60, self._tick)
+            self.after(20, self._tick)
         else:  # Sparmodus: Szene nur bei Groessenaenderung einmal zeichnen
             self.bind("<Configure>", lambda e: self._draw())
             self.bind("<Map>", lambda e: self._draw())
@@ -153,7 +160,7 @@ class Hero(tk.Canvas):
             self._drag_moved = True
         self.yaw = (self.yaw + (e.x - self._drag_x) * 0.9) % 360
         self._drag_x = e.x
-        self.turned_at = time.time()
+        self.turned_at = time.monotonic()
         if not self.animated:
             self._draw()
 
@@ -162,8 +169,13 @@ class Hero(tk.Canvas):
             w, h = self.winfo_width(), self.winfo_height()
             k = 0.62 if w > 640 else 1.0
             x0, y0, x1, y1 = scene.treasure_hitbox(w, h, k)
-            if x0 <= e.x <= x1 and y0 <= e.y <= y1 and self.on_treasure:
-                self.on_treasure()
+            if x0 <= e.x <= x1 and y0 <= e.y <= y1:
+                self._treasure_opened = True
+                self._treasure_started_at = time.monotonic()
+                if not self.animated and self._treasure_timer is None:
+                    self._animate_treasure()
+                if self.on_treasure:
+                    self.on_treasure()
         self._press_xy = None
         self._drag_x = None
         self._drag_moved = False
@@ -179,6 +191,7 @@ class Hero(tk.Canvas):
         self.buddy_visible = bool(visible)
         self.buddy_skin = skin
         self.buddy_slim = bool(slim)
+        self._treasure_opened = bool(unlocked)
         if not self.animated:
             self._draw()
 
@@ -192,11 +205,10 @@ class Hero(tk.Canvas):
         try:
             self._draw()
         finally:  # ein Zeichenfehler darf die Animation nicht dauerhaft stoppen
-            self.after(30, self._tick)
+            self.after(20, self._tick)
 
     def _draw(self):
-        """Zwei Ebenen: der Hintergrund (Meer, Schiff ...) aendert sich nur wenige Mal pro Sekunde, die Figur
-        wird fluessig (ca. 30 Bilder/s) als kleines durchsichtiges Bild darueber gelegt."""
+        """Hintergrund mit niedriger Rate, Skin-Figur mit bis zu 40 Bildern/s als transparente Ebene."""
         if not self.winfo_ismapped():  # Seite nicht sichtbar: keine CPU verschwenden
             return
         w, h = self.winfo_width(), self.winfo_height()
@@ -213,15 +225,18 @@ class Hero(tk.Canvas):
         if not self.animated:       # Sparmodus: Szene einmal komplett zeichnen
             self._show_bg(scene.render_scene(W, H, 0.0, skin, slim, look, self.yaw, name,
                                              buddy_skin=buddy_skin, buddy_slim=buddy_slim), W, H)
+            self._update_treasure(W, H)
             return
         if self._rend is None:
             self._rend = Renderer(10.0)       # Hintergrund
             self._rend_fig = Renderer(40.0)   # Figur
             self._bg_item = self.create_image(0, 0, anchor="nw")
+            self._treasure_item = self.create_image(0, 0, anchor="nw")
             self._fig_item = self.create_image(0, 0, anchor="nw")
-        t = time.time() - self._t0
+        now = time.monotonic()
+        t = now - self._t0
         # Nach dem Drehen bleibt die Figur 4 Sekunden stehen, dann schwenkt sie sanft weiter
-        yaw = self.yaw if time.time() - self.turned_at < 4 else self.yaw + 10 * math.sin(t * 0.5)
+        yaw = self.yaw if now - self.turned_at < 4 else self.yaw + 10 * math.sin(t * 0.5)
 
         def bg_job():
             k = 0.62 if W > 640 else 1.0   # kleiner rechnen, dann hochskalieren: viel schneller
@@ -247,6 +262,41 @@ class Hero(tk.Canvas):
         res = self._rend_fig.take()
         if res is not None and (res[3], res[4]) == (W, H):
             self._show_fig(*res[:3])
+        self._update_treasure(W, H)
+
+    def _update_treasure(self, W, H):
+        elapsed = 0.0
+        if self._treasure_started_at is not None:
+            elapsed = max(0.0, time.monotonic() - self._treasure_started_at)
+            amount = scene.treasure_spring(elapsed)
+            if elapsed >= 1.15:
+                amount, elapsed, self._treasure_started_at = 1.0, 0.0, None
+        else:
+            amount = 1.0 if self._treasure_opened else 0.0
+        image, x, y = scene.render_treasure(W, H, amount, elapsed)
+        self._show_treasure(image, x, y)
+
+    def _animate_treasure(self):
+        if not self.winfo_exists():
+            self._treasure_timer = None
+            return
+        w, h = self.winfo_width(), self.winfo_height()
+        if w >= 80 and h >= 80:
+            self._update_treasure(int(w), int(h))
+        self._treasure_timer = None
+        if self._treasure_started_at is not None:
+            self._treasure_timer = self.after(16, self._animate_treasure)
+
+    def _show_treasure(self, img, x, y):
+        if self._treasure_item is None:
+            self._treasure_item = self.create_image(0, 0, anchor="nw")
+        if self._treasure_photo is not None and self._treasure_size == img.size and hasattr(self._treasure_photo, "paste"):
+            self._treasure_photo.paste(img)
+        else:
+            self._treasure_photo = ImageTk.PhotoImage(img)
+            self._treasure_size = img.size
+            self.itemconfigure(self._treasure_item, image=self._treasure_photo)
+        self.coords(self._treasure_item, x, y)
 
     def _show_bg(self, img, W, H):
         if self._bg_photo is not None and self._bg_size == (W, H) and hasattr(self._bg_photo, "paste"):

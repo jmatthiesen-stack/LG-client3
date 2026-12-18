@@ -21,6 +21,102 @@ def treasure_hitbox(w: int, h: int, scale: float = 1.0) -> tuple[float, float, f
     return x0, y0, x0 + TREASURE_W / scale, y0 + TREASURE_H / scale
 
 
+def treasure_spring(elapsed: float) -> float:
+    """Federnder Oeffnungswinkel der Truhe, nach gut einer Sekunde ruhig geoeffnet."""
+    elapsed = max(0.0, min(1.2, float(elapsed)))
+    return max(0.0, min(1.08, 1.0 - math.exp(-5.2 * elapsed) * math.cos(13.5 * elapsed)))
+
+
+def render_treasure(w: int, h: int, open_amount: float = 0.0, burst_age: float = 0.0):
+    """Kleine, separat animierbare Truhe. Gibt (RGBA-Bild, x, y) fuer das Menue zurueck."""
+    scale = 0.62 if w > 640 else 1.0
+    chest_w = max(36, int(round(TREASURE_W / scale)))
+    chest_h = max(24, int(round(TREASURE_H / scale)))
+    amount = max(0.0, min(1.08, float(open_amount)))
+    burst_age = max(0.0, float(burst_age))
+    margin_x = int(chest_w * 0.42)
+    glow_top = int(chest_h * 1.05)
+    body_h = int(chest_h * 0.66)
+    lid_h = chest_h - body_h
+    body_y = glow_top + lid_h
+    body_bottom = body_y + body_h
+    bottom_pad = max(6, int(chest_h * 0.10))
+    image = Image.new("RGBA", (chest_w + margin_x * 2, body_bottom + bottom_pad), (0, 0, 0, 0))
+    x0 = margin_x
+    x1 = x0 + chest_w
+    center_x = (x0 + x1) / 2
+    burst = max(0.0, 1.0 - burst_age / 0.8) if burst_age else 0.0
+    glow_strength = 0.24 + 0.76 * burst
+
+    # Warmes Licht hinter der Truhe, auf ein kleines Bild begrenzt.
+    glow = Image.new("RGBA", image.size, (0, 0, 0, 0))
+    gd = ImageDraw.Draw(glow)
+    for i in range(7, 0, -1):
+        radius_x = chest_w * (0.42 + i * 0.075)
+        radius_y = chest_h * (0.20 + i * 0.08)
+        alpha = int((4 + (7 - i) * 3) * glow_strength)
+        gd.ellipse((center_x - radius_x, body_y - radius_y,
+                    center_x + radius_x, body_y + radius_y), fill=(255, 190, 62, alpha))
+    glow = glow.filter(ImageFilter.GaussianBlur(max(2, int(chest_w * 0.08))))
+    image = Image.alpha_composite(image, glow)
+    d = ImageDraw.Draw(image)
+
+    # Boden-Schatten und Lichtstrahlen beim Aufspringen.
+    d.ellipse((x0 - chest_w * 0.16, body_bottom - chest_h * 0.05,
+               x1 + chest_w * 0.16, body_bottom + chest_h * 0.10), fill=(54, 35, 26, 88))
+    if burst > 0.02:
+        ray_alpha = int(210 * burst)
+        for i in range(9):
+            angle = math.radians(-160 + i * 40 + burst_age * 28)
+            inner = chest_h * 0.13
+            outer = chest_h * (0.52 + 0.24 * burst)
+            px = center_x + math.cos(angle) * outer
+            py = body_y - chest_h * 0.12 + math.sin(angle) * outer * 0.58
+            qx = center_x + math.cos(angle) * inner
+            qy = body_y - chest_h * 0.12 + math.sin(angle) * inner * 0.58
+            d.line((qx, qy, px, py), fill=(255, 226, 118, ray_alpha), width=max(1, int(chest_w * 0.018)))
+            if i % 2 == 0:
+                r = max(2, chest_w * 0.025)
+                d.polygon(((px, py - r), (px + r, py), (px, py + r), (px - r, py)),
+                          fill=(255, 246, 190, ray_alpha))
+
+    # Innenseite und beweglicher Deckel, dessen Rueckkante am Scharnier bleibt.
+    angle = math.radians(78.0 * min(amount, 1.08))
+    hinge_y = body_y - lid_h
+    front_y = hinge_y + lid_h * math.cos(angle) - lid_h * math.sin(angle) * 1.45
+    d.polygon(((x0 + 2, hinge_y + 2), (x1 - 2, hinge_y + 2),
+               (x1 - 4, body_y - 1), (x0 + 4, body_y - 1)),
+              fill=(43, 26, 20, 255), outline=(79, 48, 25, 255))
+    d.polygon(((x0 + 2, hinge_y), (x1 - 2, hinge_y),
+               (x1 - 2, front_y), (x0 + 2, front_y)),
+              fill=(119, 68, 34, 255), outline=(54, 34, 22, 255))
+    d.line((x0 + chest_w * 0.16, (hinge_y + front_y) / 2,
+            x1 - chest_w * 0.16, (hinge_y + front_y) / 2),
+           fill=(211, 157, 56, 255), width=max(2, int(chest_h * 0.055)))
+
+    # Koerper: Holzplanken, goldene Beschlaege und ein kleiner, heller Verschluss.
+    d.rectangle((x0, body_y - 1, x1, body_bottom), fill=(112, 65, 34, 255),
+                outline=(54, 34, 22, 255), width=max(2, int(chest_w * 0.025)))
+    d.rectangle((x0 + 2, body_y + body_h * 0.16, x1 - 2, body_y + body_h * 0.29),
+                fill=(213, 163, 62, 255))
+    d.rectangle((x0 + 2, body_y + body_h * 0.70, x1 - 2, body_y + body_h * 0.82),
+                fill=(198, 139, 43, 255))
+    for j in (0.34, 0.66):
+        px = x0 + chest_w * j
+        d.line((px, body_y + body_h * 0.31, px, body_bottom - body_h * 0.17),
+               fill=(82, 45, 25, 220), width=max(1, int(chest_w * 0.018)))
+    lock_w = max(8, int(chest_w * 0.15))
+    lock_h = max(10, int(chest_h * 0.25))
+    lock_x = int(center_x - lock_w / 2)
+    lock_y = int(body_y + body_h * 0.36)
+    d.rounded_rectangle((lock_x, lock_y, lock_x + lock_w, lock_y + lock_h),
+                        radius=max(2, lock_w // 5), fill=(247, 208, 91, 255),
+                        outline=(104, 71, 27, 255), width=max(1, int(chest_w * 0.015)))
+    d.ellipse((center_x - lock_w * 0.12, lock_y + lock_h * 0.34,
+               center_x + lock_w * 0.12, lock_y + lock_h * 0.58), fill=(106, 73, 28, 255))
+    return image, int(round(w * TREASURE_X - margin_x)), int(round(h * TREASURE_Y - glow_top))
+
+
 OUTFITS = [["crown", "cape_royal"], ["hat_wizard", "cape_galaxy"], ["wings_angel", "band_gold"],
            ["antlers", "backpack", "glasses"], ["hat_santa", "pet_slime"]]
 
@@ -199,18 +295,6 @@ def background(w: int, h: int) -> Image.Image:
                    (sx0 + math.cos(ang) * 17, sy0 + math.sin(ang) * 17),
                    (sx0 + math.cos(ang + 0.35) * 8, sy0 + math.sin(ang + 0.35) * 8)], fill=(238, 120, 80))
     d.rounded_rectangle((w * 0.80, h * 0.93, w * 0.80 + 84, h * 0.93 + 9), 4, fill=(150, 118, 84))
-    # Kiste mit Goldschimmer
-    cx, cy = w * TREASURE_X, h * TREASURE_Y
-    gl = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    gdr = ImageDraw.Draw(gl)
-    for i in range(10, 0, -1):
-        gdr.ellipse((cx + TREASURE_W / 2 - i * 8, cy + 10 - i * 5,
-                     cx + TREASURE_W / 2 + i * 8, cy + 10 + i * 5), fill=(255, 214, 90, 9))
-    img.paste(gl, (0, 0), gl)
-    d = ImageDraw.Draw(img)
-    d.rectangle((cx, cy, cx + TREASURE_W, cy + TREASURE_H), fill=(120, 76, 40), outline=(60, 38, 20), width=3)
-    d.rectangle((cx, cy + 10, cx + TREASURE_W, cy + 16), fill=(222, 178, 60))
-    d.rectangle((cx + 23, cy + 8, cx + 31, cy + 20), fill=(250, 214, 90), outline=(120, 90, 30))
     # Dunst am Berg
     haze = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     hd = ImageDraw.Draw(haze)

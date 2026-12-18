@@ -124,6 +124,29 @@ def _rot3(p, pivot, ang):
     return x + pivot[0], y + pivot[1], z + pivot[2]
 
 
+def _rotator(pivot, ang):
+    """Erzeugt eine feste Rotationsfunktion; Sinus und Cosinus nur einmal statt pro Texel berechnen."""
+    if not ang:
+        return None
+    rx, ry, rz = (math.radians(a) for a in ang)
+    sx, cx = math.sin(rx), math.cos(rx)
+    sy, cy = math.sin(ry), math.cos(ry)
+    sz, cz = math.sin(rz), math.cos(rz)
+    px, py, pz = pivot
+
+    def rotate(p):
+        x, y, z = p[0] - px, p[1] - py, p[2] - pz
+        if rx:
+            y, z = y * cx - z * sx, y * sx + z * cx
+        if ry:
+            x, z = x * cy + z * sy, -x * sy + z * cy
+        if rz:
+            x, y = x * cz - y * sz, x * sz + y * cz
+        return x + px, y + py, z + pz
+
+    return rotate
+
+
 _BOX_FACES = (  # (Normale, 4 Ecken als Index in (x0|x1, y0|y1, z0|z1))
     ((0, 0, 1), ((0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1))),
     ((0, 0, -1), ((1, 0, 0), (0, 0, 0), (0, 1, 0), (1, 1, 0))),
@@ -191,12 +214,13 @@ def render(skin: Image.Image, yaw: float = 25.0, pitch: float = 10.0, slim: bool
     quads = []
     for name, dims, uv0, uv1, center, grow in _parts(slim):
         ang = pose.get(name)
-        pv = _pivot(name, slim)
+        rotate = _rotator(_pivot(name, slim), ang) if ang else None
+        rotate_normal = _rotator((0, 0, 0), ang) if ang else None
         for layer, uv, g in ((0, uv0, 0.0), (1, uv1, grow)):
             if layer and not overlay:
                 continue
             for normal, cells in _faces(dims, uv, center, g):
-                n = _rot3(normal, (0, 0, 0), ang) if ang else normal
+                n = rotate_normal(normal) if rotate_normal else normal
                 nx, ny, nz = glob_n(n)
                 if nz <= 0.0:            # Rueckseite -> unsichtbar (Betrachter bei +z)
                     continue
@@ -205,8 +229,8 @@ def render(skin: Image.Image, yaw: float = 25.0, pitch: float = 10.0, slim: bool
                     r, gg, b, a = px[tu, tv]
                     if a < 128:
                         continue
-                    if ang:
-                        pts = [_rot3(p, pv, ang) for p in pts]
+                    if rotate:
+                        pts = [rotate(p) for p in pts]
                     rp = [glob(p) for p in pts]
                     depth = sum(q[2] for q in rp) / 4 + layer * 0.01
                     quads.append((depth, rp, (int(r * shade), int(gg * shade), int(b * shade), 255)))
@@ -217,23 +241,25 @@ def render(skin: Image.Image, yaw: float = 25.0, pitch: float = 10.0, slim: bool
         ppv = _pivot(parent, slim) if parent else (0, 0, 0)
         own = ex.get("rot")
         opv = ex.get("pivot", (0, 0, 0))
+        own_rotate = _rotator(opv, own) if own else None
+        own_normal_rotate = _rotator((0, 0, 0), own) if own else None
+        parent_rotate = _rotator(ppv, pang) if pang else None
+        parent_normal_rotate = _rotator((0, 0, 0), pang) if pang else None
         r0, g0, b0 = ex.get("color", (200, 200, 200))
         for box in ex["boxes"]:
             for normal, cell in _box_quads(box):
-                n = normal
-                if own:
-                    n = _rot3(n, (0, 0, 0), own)
-                if pang:
-                    n = _rot3(n, (0, 0, 0), pang)
+                n = own_normal_rotate(normal) if own_normal_rotate else normal
+                if parent_normal_rotate:
+                    n = parent_normal_rotate(n)
                 nx, ny, nz = glob_n(n)
                 if nz <= -0.05:
                     continue
                 shade = _SHADE.get(normal, 0.85) * (0.75 + 0.25 * max(nz, 0))
                 pts = cell
-                if own:
-                    pts = [_rot3(p, opv, own) for p in pts]
-                if pang:
-                    pts = [_rot3(p, ppv, pang) for p in pts]
+                if own_rotate:
+                    pts = [own_rotate(p) for p in pts]
+                if parent_rotate:
+                    pts = [parent_rotate(p) for p in pts]
                 rp = [glob(p) for p in pts]
                 depth = sum(q[2] for q in rp) / 4 + 0.02
                 quads.append((depth, rp, (int(r0 * shade), int(g0 * shade), int(b0 * shade), 255)))
