@@ -132,7 +132,7 @@ class NavItem(ctk.CTkFrame):
         self._label = ctk.CTkLabel(self, text=label.upper(), font=("Segoe UI", 9, "bold"), text_color=muted,
                                    height=14)
         self._label.pack()
-        for w in (self, self._icon, self._label):
+        for w in (self, self._icon, self._label, self._rail):
             try:
                 w.bind("<Button-1>", lambda _e: command(), add="+")
                 w.bind("<Enter>", lambda _e: self._hover(True), add="+")
