@@ -956,3 +956,19 @@ class WornSkinTests(unittest.TestCase):
             img, slim = skins.load_worn()
         self.assertEqual(img.size, (64, 64))
         self.assertTrue(slim)
+
+
+class DiagnoseOfflineTests(unittest.TestCase):
+    def test_offline_401_and_foreign_mod_paths_are_harmless(self):
+        import diagnose
+        log = "\n".join([
+            "[12:00:00] [Render thread/ERROR]: Failed to fetch user properties",
+            "com.mojang.authlib.exceptions.InvalidCredentialsException: Status: 401",
+            "\tat knot//com.mojang.authlib.exceptions.MinecraftClientHttpException.toAuthenticationException(X.java:70)",
+            "Caused by: MinecraftClientHttpException[type=HTTP_ERROR, status=401, response=ErrorResponse[path=/player/attributes]",
+            "[Worker-Main-4/ERROR]: Invalid path in mod resource-pack optimalaim: optimalaim:shaders/plainThreeDV.vert, ignoring",
+            "[Render thread/ERROR]: Something really broken",
+        ])
+        r = diagnose.scan_log(log)
+        self.assertEqual(list(r["problems"]), ["[Render thread/ERROR]: Something really broken"])
+        self.assertTrue(r["harmless"])

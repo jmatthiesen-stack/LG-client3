@@ -13,6 +13,10 @@ import kits
 # Meldungen im Protokoll, die bekannt und harmlos sind (kein Fehler des Clients)
 HARMLESS = [
     ("Failed to fetch user properties", "Mojang-Konto-Abfrage fehlgeschlagen (normal im Offline-Test-Account)"),
+    ("InvalidCredentialsException", "Mojang-Anmeldung abgelehnt (401) - normal im Offline-Test-Account"),
+    ("authlib", "Mojang-Konto-Abfrage fehlgeschlagen (normal im Offline-Test-Account)"),
+    ("/player/attributes", "Mojang-Konto-Abfrage fehlgeschlagen (normal im Offline-Test-Account)"),
+    ("Invalid path in mod resource-pack", "Eine Mod hat Dateien mit ungueltigem Namen (Grossbuchstaben) - Minecraft ignoriert sie, harmlos"),
     ("Realms", "Realms nicht erreichbar (normal ohne echte Anmeldung)"),
     ("SignedJWT", "Realms-Anmeldung (normal ohne echte Anmeldung)"),
     ("cloth-config", "Eine Mod empfiehlt Cloth Config - nur eine Empfehlung"),
@@ -37,8 +41,8 @@ def scan_log(text: str) -> dict:
         low = line.lower()
         if not ("/error]" in low or "exception" in low or "/fatal]" in low or "failed to" in low):
             continue
-        if line.startswith(("\tat ", "\t... ", "Caused by")) and "exception" not in low:
-            continue
+        if line.lstrip().startswith(("at ", "... ")):
+            continue  # Zeilen eines Stack-Traces gehoeren zur Meldung darueber
         key = re.sub(r"^\[[\d:]+\]\s*", "", line.strip())[:140]
         note = next((n for needle, n in HARMLESS if needle.lower() in low), None)
         if note:
