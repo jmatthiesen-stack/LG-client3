@@ -334,14 +334,14 @@ class App(ctk.CTk):
         except Exception:  # noqa: BLE001
             ctk.CTkLabel(bar, text="LI", font=("Segoe UI", 20, "bold"), text_color=GOLD).pack(pady=(18, 10))
         groups = (
-            ("SPIELEN", (("play", "Spielen", "\\u25b6"), ("servers", "Server", "\\u25a3"),
-                         ("profiles", "Profile", "\\u25c6"), ("mods", "Mods", "\\u25a6"),
-                         ("shots", "Screenshots", "\\u25a4"))),
-            ("AUSSTATTUNG", (("friends", "Freunde", "\\u2665"), ("skins", "Skins", "\\u263a"),
-                             ("capes", "Capes", "\\u25ac"), ("cosmetics", "Kosmetik", "\\u2605"),
-                             ("shop", "Shop", "\\u2756"), ("tex", "Texturen", "\\u25a9"),
-                             ("bedrock", "Bedrock", "\\u25c8"))),
-            ("CLIENT", (("settings", "Optionen", "\\u2699"), ("legal", "Impressum", "\\u00a7"))),
+            ("SPIELEN", (("play", "Spielen", "\u25b6"), ("servers", "Server", "\u25a3"),
+                         ("profiles", "Profile", "\u25c6"), ("mods", "Mods", "\u25a6"),
+                         ("shots", "Screenshots", "\u25a4"))),
+            ("AUSSTATTUNG", (("friends", "Freunde", "\u2665"), ("skins", "Skins", "\u263a"),
+                             ("capes", "Capes", "\u25ac"), ("cosmetics", "Kosmetik", "\u2605"),
+                             ("shop", "Shop", "\u2756"), ("tex", "Texturen", "\u25a9"),
+                             ("bedrock", "Bedrock", "\u25c8"))),
+            ("CLIENT", (("settings", "Optionen", "\u2699"), ("legal", "Impressum", "\u00a7"))),
         )
         self.nav_titles = {k: lbl for _, group in groups for k, lbl, _ in group}
         navf = ctk.CTkScrollableFrame(bar, fg_color="transparent", corner_radius=0, width=102)
