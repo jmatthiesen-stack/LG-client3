@@ -110,8 +110,8 @@ class Smoke(test_backend.Base):
         splash.download_url = None
         exe_url = "https://example.test/LegendenInsel.exe"
         with mock.patch.object(updater_ui.threading, "Thread",
-                               return_value=types.SimpleNamespace(start=lambda: None)), \\
-                mock.patch.object(updater_ui, "AnimButton") as button, \\
+                               return_value=types.SimpleNamespace(start=lambda: None)), \
+                mock.patch.object(updater_ui, "AnimButton") as button, \
                 mock.patch.object(updater_ui.webbrowser, "open") as open_url:
             splash._download({"build": "test-build", "assets": {"LegendenInsel.exe": exe_url}})
             splash._open_exe_download()
