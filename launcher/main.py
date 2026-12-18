@@ -774,8 +774,8 @@ class App(ctk.CTk):
 
         self.pf_editor_tabs = ctk.CTkSegmentedButton(
             right, values=["Start & Leistung", "HUD & Hotkeys", "Profil teilen"],
-            selected_color=AQUA, selected_hover_color=AQUA, unselected_color=PANEL,
-            unselected_hover_color=PANEL_HI, text_color=ON_AQUA, command=self._pf_editor_tab)
+            selected_color=PANEL_HI, selected_hover_color=HOVER, unselected_color=BG,
+            unselected_hover_color=PANEL_HI, text_color=CREAM, command=self._pf_editor_tab)
         self.pf_editor_tabs.pack(fill="x", padx=10, pady=(0, 6))
         self.pf_editor = ctk.CTkFrame(right, fg_color="transparent")
         self.pf_editor.pack(fill="both", expand=True)
@@ -1500,8 +1500,9 @@ class App(ctk.CTk):
         right.grid(row=0, column=1, sticky="nsew")
         right.grid_rowconfigure(1, weight=1)
         right.grid_columnconfigure(0, weight=1)
-        self.cos_tab = ctk.CTkSegmentedButton(right, values=["Emotes", "Kosmetik"], selected_color=AQUA,
-                                              selected_hover_color=AQUA, unselected_color=PANEL, text_color=ON_AQUA,
+        self.cos_tab = ctk.CTkSegmentedButton(right, values=["Emotes", "Kosmetik"], selected_color=PANEL_HI,
+                                              selected_hover_color=HOVER, unselected_color=BG,
+                                              unselected_hover_color=PANEL_HI, text_color=CREAM,
                                               command=self._cos_tab)
         self.cos_tab.grid(row=0, column=0, sticky="w", pady=(0, 8))
         self.cos_pages = {}
@@ -1570,8 +1571,8 @@ class App(ctk.CTk):
         right.grid_rowconfigure(1, weight=1)
         right.grid_columnconfigure(0, weight=1)
         self.sh_tab = ctk.CTkSegmentedButton(right, values=["Bundles", "Creator-Bundles", "Alle Items"],
-                                             selected_color=AQUA, selected_hover_color=AQUA, unselected_color=PANEL,
-                                             text_color=ON_AQUA, command=lambda v: self._render_shop())
+                                             selected_color=PANEL_HI, selected_hover_color=HOVER, unselected_color=BG,
+                                             unselected_hover_color=PANEL_HI, text_color=CREAM, command=lambda v: self._render_shop())
         self.sh_tab.grid(row=0, column=0, sticky="w", pady=(0, 8))
         self.sh_box = ctk.CTkScrollableFrame(right, fg_color="transparent")
         self.sh_box.grid(row=1, column=0, sticky="nsew")
@@ -1970,8 +1971,9 @@ class App(ctk.CTk):
         self._title(top, "Capes", inline=True)
         AnimButton(top, text="+ Cape erstellen", width=150, fg_color=GOLD, text_color="#1A1204", hover_color="#FFD27A",
                    command=lambda: self._ce_open(None)).pack(side="right")
-        self.cp_tab = ctk.CTkSegmentedButton(p, values=["Legenden-Capes", "Eigene Capes", "Offizielle Capes"], selected_color=AQUA,
-                                             selected_hover_color=AQUA, unselected_color=PANEL, text_color=ON_AQUA,
+        self.cp_tab = ctk.CTkSegmentedButton(p, values=["Legenden-Capes", "Eigene Capes", "Offizielle Capes"], selected_color=PANEL_HI,
+                                             selected_hover_color=HOVER, unselected_color=BG,
+                                             unselected_hover_color=PANEL_HI, text_color=CREAM,
                                              command=self._cp_tab)
         self.cp_tab.grid(row=1, column=0, sticky="w", padx=28, pady=(0, 8))
         holder = ctk.CTkFrame(p, fg_color="transparent")
@@ -2137,8 +2139,8 @@ class App(ctk.CTk):
         right.grid(row=0, column=2, sticky="nsew")
         ctk.CTkLabel(right, text="Werkzeug", text_color=CREAM, font=("Segoe UI", 13, "bold")).pack(anchor="w", padx=8)
         self.ce_tools = ctk.CTkSegmentedButton(right, values=["Stift", "Radierer", "Weich radieren", "Fuellen", "Pipette"],
-                                               selected_color=AQUA, selected_hover_color=AQUA, unselected_color=PANEL_HI,
-                                               text_color=ON_AQUA, command=lambda v: setattr(self, "ce_tool", v))
+                                               selected_color=PANEL_HI, selected_hover_color=HOVER, unselected_color=BG,
+                                               unselected_hover_color=PANEL_HI, text_color=CREAM, command=lambda v: setattr(self, "ce_tool", v))
         self.ce_tools.pack(fill="x", padx=8, pady=(4, 8))
         self.ce_tools.set("Stift")
         self.ce_size_lbl = ctk.CTkLabel(right, text="Groesse: 1", text_color=MUTED)
@@ -3112,8 +3114,8 @@ class App(ctk.CTk):
         self._title(outer, "Einstellungen")
         self.settings_tabs = ctk.CTkSegmentedButton(
             outer, values=["Design", "Leistung", "Discord", "Erweitert", "Dateien"],
-            selected_color=AQUA, selected_hover_color=AQUA, unselected_color=PANEL,
-            unselected_hover_color=PANEL_HI, text_color=ON_AQUA, command=self._settings_tab)
+            selected_color=PANEL_HI, selected_hover_color=HOVER, unselected_color=BG,
+            unselected_hover_color=PANEL_HI, text_color=CREAM, command=self._settings_tab)
         self.settings_tabs.pack(fill="x", padx=24, pady=(0, 8))
         self.settings_content = ctk.CTkFrame(outer, fg_color="transparent")
         self.settings_content.pack(fill="both", expand=True)
@@ -3255,6 +3257,7 @@ class App(ctk.CTk):
                    hover_color=HOVER,
                    command=lambda: self._report_error("Fehler gemeldet (Spiel/Launcher)",
                                                       "Vom Nutzer manuell gemeldet")).pack(side="left")
+        self.settings_tabs.set("Design")
         self._settings_tab("Design")
 
     # ------------------------------------------------------------- Analyse & Feedback
@@ -3362,7 +3365,6 @@ class App(ctk.CTk):
             frame.pack_forget()
         page = self.settings_pages.get(value, self.settings_pages["Design"])
         page.pack(fill="both", expand=True)
-        self.settings_tabs.set(value)
 
     def _pick_color(self, entry):
         try:
