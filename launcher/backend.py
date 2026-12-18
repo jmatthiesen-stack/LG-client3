@@ -1271,21 +1271,57 @@ def current_build() -> int:
         return 0
 
 
-def check_update(timeout: float = 6.0) -> dict | None:
-    """Sucht die neueste Version (GitHub Release 'build-<Nummer>'). None = aktuell oder nicht erreichbar."""
+def _update_identity() -> tuple[str, str]:
+    """Build-Kanal und passender EXE-Assetname; die ChatGPT-Variante bleibt vom Hauptkanal getrennt."""
     try:
-        r = requests.get(f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest", headers=HEADERS,
-                         timeout=timeout)
-        r.raise_for_status()
-        rel = r.json()
-        tag = str(rel.get("tag_name", ""))
-        num = int(tag.rsplit("-", 1)[-1])
-    except (requests.RequestException, ValueError, KeyError):
+        import buildinfo
+        channel = str(getattr(buildinfo, "CHANNEL", "official"))
+        exe_name = str(getattr(buildinfo, "EXE_NAME", "LegendenInsel.exe"))
+    except Exception:  # noqa: BLE001
+        channel, exe_name = "official", "LegendenInsel.exe"
+    if channel != "chatgpt":
+        return "official", "LegendenInsel.exe"
+    return "chatgpt", "LegendenInsel-ChatGPT.exe"
+
+
+def check_update(timeout: float = 6.0) -> dict | None:
+    """Findet nur Releases des eigenen Kanals, damit getrennte Builds einander nicht ersetzen."""
+    channel, exe_name = _update_identity()
+    try:
+        if channel == "chatgpt":
+            r = requests.get(f"https://api.github.com/repos/{UPDATE_REPO}/releases?per_page=100",
+                             headers=HEADERS, timeout=timeout)
+            r.raise_for_status()
+            releases = r.json()
+            matches = []
+            for item in releases if isinstance(releases, list) else []:
+                tag = str(item.get("tag_name", ""))
+                match = re.fullmatch(r"chatgpt-build-(\\d+)", tag)
+                if match:
+                    matches.append((int(match.group(1)), item))
+            if not matches:
+                return None
+            num, rel = max(matches, key=lambda pair: pair[0])
+        else:
+            r = requests.get(f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest", headers=HEADERS,
+                             timeout=timeout)
+            r.raise_for_status()
+            rel = r.json()
+            tag = str(rel.get("tag_name", ""))
+            match = re.fullmatch(r"build-(\\d+)", tag)
+            if not match:
+                return None
+            num = int(match.group(1))
+    except (requests.RequestException, ValueError, TypeError, KeyError):
         return None
     if num <= current_build():
         return None
-    assets = {a["name"]: a["browser_download_url"] for a in rel.get("assets", []) if "browser_download_url" in a}
-    return {"build": num, "tag": tag, "notes": str(rel.get("body") or "")[:400], "assets": assets}
+    assets = {a["name"]: a["browser_download_url"] for a in rel.get("assets", [])
+              if "name" in a and "browser_download_url" in a}
+    if exe_name not in assets:
+        return None
+    return {"build": num, "tag": str(rel.get("tag_name", "")),
+            "notes": str(rel.get("body") or "")[:400], "assets": assets, "exe_name": exe_name}
 
 
 def _download_update(url: str, dest: Path, on_progress: Callable[[float], None] | None = None) -> None:
@@ -1351,11 +1387,12 @@ def apply_update(info: dict, on_progress: Callable[[float], None] | None = None,
             for old in d.glob("legendeninsel-*.jar"):
                 old.unlink(missing_ok=True)
             _download_update(url, d / name)
-    exe_url = info["assets"].get("LegendenInsel.exe")
+    exe_name = info.get("exe_name", "LegendenInsel.exe")
+    exe_url = info["assets"].get(exe_name)
     if exe_url and getattr(sys, "frozen", False) and os.name == "nt":
         if on_stage:
             on_stage("Lade Launcher ...")
-        new = d / "LegendenInsel.new.exe"
+        new = d / (Path(exe_name).stem + ".new.exe")
         _download_update(exe_url, new, on_progress)
         if not _looks_like_exe(new):
             new.unlink(missing_ok=True)
