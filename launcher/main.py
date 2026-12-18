@@ -889,6 +889,8 @@ class App(ctk.CTk):
         self.pf_code.pack(side="left", padx=(0, 6))
         AnimButton(row, text="Importieren", width=110, fg_color=AQUA, text_color=ON_AQUA,
                    hover_color=HOVER, command=self._pf_import).pack(side="left")
+        self.pf_editor_tabs.set("Start & Leistung")
+        self._pf_editor_tab("Start & Leistung")
         self._refresh_profile_widgets()
 
     def _pf_editor_tab(self, value):
@@ -897,7 +899,6 @@ class App(ctk.CTk):
         frame = {"Start & Leistung": self.pf_general, "HUD & Hotkeys": self.pf_hud_page,
                  "Profil teilen": self.pf_tools_page}.get(value, self.pf_general)
         frame.pack(fill="both", expand=True)
-        self.pf_editor_tabs.set(value)
 
     def _update_chips(self):
         pr = self.cfg.profile
