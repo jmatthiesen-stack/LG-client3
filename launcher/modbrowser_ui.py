@@ -4,7 +4,7 @@ from __future__ import annotations
 import threading
 
 import customtkinter as ctk
-from ui_anim import AnimButton
+from ui_anim import AnimButton, lerp_color
 from PIL import Image
 
 import backend as be
@@ -324,29 +324,36 @@ class ModBrowser(ctk.CTkFrame):
 
     # ------------------------------------------------------------------ Karten
     def _card(self, h: dict):
-        row = ctk.CTkFrame(self.list, fg_color=PANEL, corner_radius=14, border_width=1, border_color=PANEL_HI)
-        row.pack(fill="x", padx=4, pady=4)
+        source_color = SOURCE_COLORS.get(self.source, AQUA)
+        edge_color = lerp_color(PANEL_HI, source_color, 0.24)
+        row = ctk.CTkFrame(self.list, fg_color=PANEL, corner_radius=15, border_width=1, border_color=edge_color)
+        row.pack(fill="x", padx=4, pady=5)
+        ctk.CTkFrame(row, width=3, corner_radius=2,
+                     fg_color=lerp_color(PANEL_HI, source_color, 0.52)).pack(
+            side="left", fill="y", padx=(1, 0), pady=12)
         ph = _placeholder(h["title"][:1])
         self.images.append(ph)
         img = ctk.CTkLabel(row, text="", image=ph, width=56, height=56)
-        img.pack(side="left", padx=(12, 10), pady=10)
+        img.pack(side="left", padx=(10, 9), pady=10)
         right = ctk.CTkFrame(row, fg_color="transparent")
-        right.pack(side="right", padx=12)
-        ctk.CTkLabel(right, text=f"↓ {fmt_count(h['downloads'])}", text_color=MUTED,
-                     font=("Segoe UI", 11, "bold")).pack(anchor="e", pady=(10, 4))
-        btn = AnimButton(right, width=130, height=32, command=lambda x=h: self._click(x))
-        btn.pack(anchor="e", pady=(0, 10))
+        right.pack(side="right", padx=(8, 12))
+        ctk.CTkLabel(right, text=f"{fmt_count(h['downloads'])}", text_color=CREAM,
+                     font=("Segoe UI", 11, "bold")).pack(anchor="e", pady=(8, 0))
+        ctk.CTkLabel(right, text="DOWNLOADS", text_color=MUTED,
+                     font=("Segoe UI", 8, "bold")).pack(anchor="e", pady=(0, 5))
+        btn = AnimButton(right, width=130, height=32, corner_radius=9, command=lambda x=h: self._click(x))
+        btn.pack(anchor="e", pady=(0, 8))
         self.buttons[h["slug"]] = btn
         self.hits[h["slug"]] = h
         mid = ctk.CTkFrame(row, fg_color="transparent")
-        mid.pack(side="left", fill="x", expand=True, pady=8)
-        top = ctk.CTkFrame(mid, fg_color="transparent")
-        top.pack(fill="x")
-        ctk.CTkLabel(top, text=h["title"], font=("Segoe UI", 15, "bold"), text_color=CREAM, anchor="w").pack(
-            side="left")
-        ctk.CTkLabel(top, text=f"  von {h['author']}", text_color=MUTED, font=("Segoe UI", 11)).pack(side="left")
-        ctk.CTkLabel(mid, text=h["desc"][:120], text_color=MUTED, anchor="w", justify="left",
-                     wraplength=380).pack(fill="x", pady=(1, 3))
+        mid.pack(side="left", fill="x", expand=True, pady=9)
+        wrap = max(190, min(360, self.winfo_width() - 300))
+        ctk.CTkLabel(mid, text=h["title"], font=("Segoe UI", 14, "bold"), text_color=CREAM, anchor="w",
+                     justify="left", wraplength=min(320, wrap)).pack(fill="x")
+        ctk.CTkLabel(mid, text=f"von {str(h.get('author') or 'Unbekannt')[:28]}", text_color=source_color,
+                     font=("Segoe UI", 9, "bold"), anchor="w").pack(fill="x", pady=(1, 2))
+        ctk.CTkLabel(mid, text=h["desc"][:110], text_color=MUTED, anchor="w", justify="left",
+                     wraplength=wrap, font=("Segoe UI", 10)).pack(fill="x", pady=(0, 4))
         chips = ctk.CTkFrame(mid, fg_color="transparent")
         chips.pack(fill="x")
         for t in (h.get("tags") or [])[:3]:

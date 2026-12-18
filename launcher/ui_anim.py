@@ -90,8 +90,19 @@ def render_banner(width: int, height: int, accent: str, panel: str, bg: str):
     for i in range(6):                                                         # feine Diagonalen
         x = int(width * 0.52) + i * 46
         d.line((x, height, x + 36, 0), fill=(255, 255, 255, 14), width=10)
+    # Pixelkristalle geben dem rechten Teil des Kopfes eine dezente Insel-Signatur.
+    for i, (x, y, r) in enumerate(((width - 82, 19, 7), (width - 116, 44, 5),
+                                   (width - 54, 57, 4), (width - 148, 14, 3))):
+        d.polygon(((x, y - r), (x + r, y), (x, y + r), (x - r, y)),
+                  fill=ra + ((34 if i % 2 == 0 else 22),))
+    # Weicher Ring statt weiterer harter Linien.
+    for cx, cy, radius in ((width - 112, height * 0.52, 48), (width - 112, height * 0.52, 64)):
+        d.arc((cx - radius, cy - radius, cx + radius, cy + radius), 208, 328,
+              fill=ra + (26,), width=2)
     glow = glow.filter(ImageFilter.GaussianBlur(2))
     img = Image.alpha_composite(img.convert("RGBA"), glow)
+    edge = ImageDraw.Draw(img)
+    edge.line((18, height - 2, width - 18, height - 2), fill=ra + (66,), width=2)
     mask = Image.new("L", (width * 2, height * 2), 0)
     ImageDraw.Draw(mask).rounded_rectangle((0, 0, width * 2 - 1, height * 2 - 1), radius=36, fill=255)
     mask = mask.resize((width, height), Image.LANCZOS)
@@ -127,12 +138,16 @@ class NavItem(ctk.CTkFrame):
         self.pack_propagate(False)
         self._rail = ctk.CTkFrame(self, width=3, corner_radius=2, fg_color="transparent")
         self._rail.place(x=4, rely=0.2, relheight=0.6)
-        self._icon = ctk.CTkLabel(self, text=icon, font=("Segoe UI Symbol", 22), text_color=muted, height=32)
-        self._icon.pack(pady=(7, 0))
+        self._badge = ctk.CTkFrame(self, width=36, height=30, corner_radius=10, fg_color="transparent")
+        self._badge.pack_propagate(False)
+        self._badge.pack(pady=(5, 0))
+        self._icon = ctk.CTkLabel(self._badge, text=icon, font=("Segoe UI Symbol", 20), text_color=muted,
+                                  width=36, height=30)
+        self._icon.pack(fill="both", expand=True)
         self._label = ctk.CTkLabel(self, text=label.upper(), font=("Segoe UI", 9, "bold"), text_color=muted,
                                    height=14)
         self._label.pack()
-        for w in (self, self._icon, self._label, self._rail):
+        for w in (self, self._badge, self._icon, self._label, self._rail):
             try:
                 w.bind("<Button-1>", lambda _e: command(), add="+")
                 w.bind("<Enter>", lambda _e: self._hover(True), add="+")
@@ -142,14 +157,19 @@ class NavItem(ctk.CTkFrame):
 
     def _hover(self, on: bool):
         if not self._sel:
-            self.configure(fg_color=self._c["hi"] if on else "transparent")
-            self._icon.configure(text_color=self._c["text"] if on else self._c["muted"])
+            self.configure(fg_color=self._c["hi"] if on else "transparent",
+                           border_color=self._c["hi"] if on else self._c["fg"])
+            badge = lerp_color(self._c["hi"], self._c["glow"], 0.18) if on else "transparent"
+            self._badge.configure(fg_color=badge)
+            self._icon.configure(text_color=self._c["glow"] if on else self._c["muted"])
             self._label.configure(text_color=self._c["text"] if on else self._c["muted"])
 
     def set_selected(self, sel: bool):
         self._sel = sel
         c = self._c
         self.configure(fg_color=c["hi"] if sel else "transparent", border_color=c["glow"] if sel else c["fg"])
+        badge = lerp_color(c["hi"], c["glow"], 0.22) if sel else "transparent"
+        self._badge.configure(fg_color=badge)
         self._icon.configure(text_color=c["gold"] if sel else c["muted"])
         self._label.configure(text_color=c["text"] if sel else c["muted"])
         self._rail.configure(fg_color=c["glow"] if sel else "transparent")

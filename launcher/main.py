@@ -403,6 +403,8 @@ class App(ctk.CTk):
             ctk.CTkLabel(bar, text="", image=self._side_logo, width=52, height=52).pack(pady=(14, 8))
         except Exception:  # noqa: BLE001
             ctk.CTkLabel(bar, text="LI", font=("Segoe UI", 20, "bold"), text_color=GOLD).pack(pady=(18, 10))
+        ctk.CTkLabel(bar, text="LEGENDEN INSEL", font=("Segoe UI", 8, "bold"),
+                     text_color=CREAM).pack(pady=(0, 12))
         groups = (
             ("SPIELEN", (("play", "Spielen", "\u25b6"), ("servers", "Server", "\u25a3"),
                          ("profiles", "Profile", "\u25c6"), ("mods", "Mods", "\u25a6"),
@@ -416,6 +418,11 @@ class App(ctk.CTk):
         self.nav_titles = {k: lbl for _, group in groups for k, lbl, _ in group}
         navf = ctk.CTkScrollableFrame(bar, fg_color="transparent", corner_radius=0, width=102)
         navf.pack(side="top", fill="both", expand=True, padx=(4, 2), pady=(0, 6))
+        footer = ctk.CTkFrame(bar, fg_color="transparent")
+        footer.pack(side="bottom", fill="x", padx=14, pady=(0, 10))
+        ctk.CTkFrame(footer, height=1, fg_color=PANEL_HI).pack(fill="x")
+        ctk.CTkLabel(footer, text="LEGENDEN INSEL", font=("Segoe UI", 7, "bold"),
+                     text_color=MUTED).pack(pady=(7, 0))
         for gi, (group_title, items) in enumerate(groups):
             if gi:
                 ctk.CTkFrame(navf, height=1, fg_color=PANEL_HI).pack(fill="x", padx=12, pady=(7, 4))
@@ -456,6 +463,7 @@ class App(ctk.CTk):
                                            command=self._pick_profile_name)
         self.prof_menu.pack(side="right", padx=6)
         ctk.CTkLabel(top, text="PROFIL", text_color=MUTED, font=("Segoe UI", 10, "bold")).pack(side="right")
+        ctk.CTkFrame(top, height=1, fg_color=PANEL_HI).place(relx=0, rely=1.0, relwidth=1.0, anchor="sw")
 
     def _page(self, key: str) -> ctk.CTkFrame:
         f = ctk.CTkFrame(self, fg_color=BG, corner_radius=0)
@@ -597,6 +605,9 @@ class App(ctk.CTk):
                       command=self._render_shots).pack(side="right", padx=8)
         self.shots_list = ctk.CTkScrollableFrame(p, fg_color="transparent")
         self.shots_list.grid(row=1, column=0, sticky="nsew", padx=18, pady=(0, 14))
+        self._shots_width = 0
+        self._shots_resize_job = None
+        self.shots_list.bind("<Configure>", self._shots_grid_resize, add="+")
         self.shot_imgs = []
         self._render_shots()
 
@@ -608,7 +619,19 @@ class App(ctk.CTk):
         except Exception:  # noqa: BLE001
             webbrowser.open(d.as_uri())
 
+    def _shots_grid_resize(self, e):
+        width = getattr(e, "width", 0)
+        if width < 220 or abs(width - self._shots_width) < 70:
+            return
+        if self._shots_resize_job is not None:
+            try:
+                self.after_cancel(self._shots_resize_job)
+            except Exception:  # noqa: BLE001
+                pass
+        self._shots_resize_job = self.after(140, self._render_shots)
+
     def _render_shots(self):
+        self._shots_resize_job = None
         for w in self.shots_list.winfo_children():
             w.destroy()
         self.shot_imgs.clear()
@@ -617,9 +640,15 @@ class App(ctk.CTk):
             ctk.CTkLabel(self.shots_list, text="Noch keine Screenshots. Im Spiel mit F2 aufnehmen - sie erscheinen hier.",
                          text_color=MUTED).pack(pady=40)
             return
-        cols = 3
-        for c in range(cols):
-            self.shots_list.grid_columnconfigure(c, weight=1)
+        width = self.shots_list.winfo_width()
+        if width < 220:
+            width = 860
+        cols = max(1, min(4, width // 270))
+        thumb_w = max(160, min(320, (width - cols * 12) // cols - 16))
+        thumb_h = int(thumb_w * 9 / 16)
+        self._shots_width = width
+        for c in range(4):
+            self.shots_list.grid_columnconfigure(c, weight=1 if c < cols else 0, uniform="shots")
         months = ("Januar", "Februar", "Maerz", "April", "Mai", "Juni", "Juli", "August", "September",
                   "Oktober", "November", "Dezember")
         groups: dict[str, list] = {}
@@ -638,7 +667,7 @@ class App(ctk.CTk):
                 card.grid(row=row + i // cols, column=i % cols, padx=6, pady=6, sticky="nsew")
                 try:
                     im = Image.open(f)
-                    im.thumbnail((320, 180))
+                    im.thumbnail((thumb_w, thumb_h))
                     ci = ctk.CTkImage(light_image=im, dark_image=im, size=im.size)
                     self.shot_imgs.append(ci)
                     lbl = ctk.CTkLabel(card, text="", image=ci, cursor="hand2")
@@ -1540,7 +1569,7 @@ class App(ctk.CTk):
         # ---- links: Vorschau-Figur
         left = ctk.CTkFrame(body, fg_color=PANEL, corner_radius=16, border_width=1, border_color=PANEL_HI)
         left.grid(row=0, column=0, sticky="ns", padx=(0, 16))
-        self.sk_canvas = tk.Canvas(left, width=320, height=430, bg=PANEL, highlightthickness=0, bd=0)
+        self.sk_canvas = tk.Canvas(left, width=280, height=340, bg=PANEL, highlightthickness=0, bd=0)
         self.sk_canvas.pack(padx=14, pady=(14, 2))
         self.sk_canvas.bind("<ButtonPress-1>", self._sk_press)
         self.sk_canvas.bind("<B1-Motion>", self._sk_drag)
@@ -1602,6 +1631,9 @@ class App(ctk.CTk):
                      "du Emotes mit V.", text_color=MUTED, anchor="w").pack(fill="x", pady=(0, 6))
         self.emote_box = ctk.CTkScrollableFrame(self.cos_pages["Emotes"], fg_color="transparent")
         self.emote_box.pack(fill="both", expand=True)
+        self._cos_grid_width = 0
+        self._cos_resize_job = None
+        self.emote_box.bind("<Configure>", self._cos_grid_resize, add="+")
         # Kosmetik
         top = ctk.CTkFrame(self.cos_pages["Kosmetik"], fg_color="transparent")
         top.pack(fill="x", pady=(0, 6))
@@ -1615,6 +1647,7 @@ class App(ctk.CTk):
         self.cos_info.pack(side="left", padx=14)
         self.cos_box = ctk.CTkScrollableFrame(self.cos_pages["Kosmetik"], fg_color="transparent")
         self.cos_box.pack(fill="both", expand=True)
+        self.cos_box.bind("<Configure>", self._cos_grid_resize, add="+")
         self.sk_yaw, self.sk_pitch, self.sk_dragging, self.sk_last = 20.0, 6.0, False, (0, 0)
         self.sk_photo = None
         self.sk_sel = None
@@ -1751,12 +1784,35 @@ class App(ctk.CTk):
                 f.tkraise()
         self.cos_pages[which].lift()
 
+    def _cos_grid_resize(self, e):
+        width = getattr(e, "width", 0)
+        if width < 220 or abs(width - self._cos_grid_width) < 70:
+            return
+        if self._cos_resize_job is not None:
+            try:
+                self.after_cancel(self._cos_resize_job)
+            except Exception:  # noqa: BLE001
+                pass
+        def refresh():
+            self._cos_resize_job = None
+            active = self.cos_tab.get() if hasattr(self, "cos_tab") else "Emotes"
+            if active == "Emotes":
+                self._render_emotes()
+            else:
+                self._render_cos()
+        self._cos_resize_job = self.after(140, refresh)
+
     def _render_emotes(self):
+        self._cos_resize_job = None
         for w in self.emote_box.winfo_children():
             w.destroy()
-        cols = 3
-        for c in range(cols):
-            self.emote_box.grid_columnconfigure(c, weight=1, uniform="em")
+        width = self.emote_box.winfo_width()
+        if width < 220:
+            width = 560
+        cols = max(2, min(3, width // 180))
+        self._cos_grid_width = width
+        for c in range(3):
+            self.emote_box.grid_columnconfigure(c, weight=1 if c < cols else 0, uniform="em")
         for i, it in enumerate(avatar.EMOTES):
             on = self.av_emote == it["id"]
             hexcol = "#%02x%02x%02x" % tuple(it["color"])
@@ -1796,11 +1852,16 @@ class App(ctk.CTk):
         return out
 
     def _render_cos(self):
+        self._cos_resize_job = None
         for w in self.cos_box.winfo_children():
             w.destroy()
-        cols = 3
-        for c in range(cols):
-            self.cos_box.grid_columnconfigure(c, weight=1, uniform="co")
+        width = self.cos_box.winfo_width()
+        if width < 220:
+            width = 560
+        cols = max(2, min(3, width // 180))
+        self._cos_grid_width = width
+        for c in range(3):
+            self.cos_box.grid_columnconfigure(c, weight=1 if c < cols else 0, uniform="co")
         for i, it in enumerate(self._cos_items()):
             on = it["id"] in self.av_equipped
             hexcol = "#%02x%02x%02x" % tuple(it["color"])
@@ -2054,11 +2115,14 @@ class App(ctk.CTk):
         self.sk_search.pack(side="right", padx=8)
         self.sk_search.bind("<KeyRelease>", lambda e: self._sk_render_list())
         self.sk_grid = ctk.CTkScrollableFrame(p, fg_color="transparent")
+        self._sk_grid_width = 0
+        self._sk_resize_job = None
+        self.sk_grid.bind("<Configure>", self._sk_grid_resize, add="+")
         self.sk_grid.grid(row=1, column=0, sticky="nsew", padx=(22, 8), pady=(0, 14))
         side = ctk.CTkFrame(p, fg_color=PANEL, corner_radius=16, border_width=1, border_color=PANEL_HI, width=330)
         side.grid(row=1, column=1, sticky="ns", padx=(8, 28), pady=(0, 14))
         side.pack_propagate(False)
-        self.sk2_canvas = tk.Canvas(side, width=300, height=400, bg=PANEL, highlightthickness=0, bd=0)
+        self.sk2_canvas = tk.Canvas(side, width=270, height=320, bg=PANEL, highlightthickness=0, bd=0)
         self.sk2_canvas.pack(padx=14, pady=(14, 4))
         self.sk2_canvas.bind("<ButtonPress-1>", self._sk_press)
         self.sk2_canvas.bind("<B1-Motion>", self._sk_drag)
@@ -2087,6 +2151,17 @@ class App(ctk.CTk):
             self.sk_thumbs[key] = avatar.render_avatar(img, 25, 6, slim=slim, size=(150, 200), bg=(0, 0, 0, 0))
         return self.sk_thumbs[key]
 
+    def _sk_grid_resize(self, e):
+        width = getattr(e, "width", 0)
+        if width < 180 or abs(width - self._sk_grid_width) < 40:
+            return
+        if self._sk_resize_job is not None:
+            try:
+                self.after_cancel(self._sk_resize_job)
+            except Exception:  # noqa: BLE001
+                pass
+        self._sk_resize_job = self.after(120, self._sk_render_list)
+
     def _sk_delete_selected(self):
         if self.sk_sel is not None:
             self._sk_remove(self.sk_sel["file"])
@@ -2097,12 +2172,17 @@ class App(ctk.CTk):
         self._sk_render_list()
 
     def _sk_render_list(self):
+        self._sk_resize_job = None
         for w in self.sk_grid.winfo_children():
             w.destroy()
         self.sk_refs = []
-        cols = 4
-        for c in range(cols):
-            self.sk_grid.grid_columnconfigure(c, weight=1, uniform="sk")
+        width = self.sk_grid.winfo_width()
+        if width < 180:
+            width = 520
+        cols = max(2, min(4, (width - 16) // 148))
+        self._sk_grid_width = width
+        for c in range(4):
+            self.sk_grid.grid_columnconfigure(c, weight=1 if c < cols else 0, uniform="sk")
         q = self.sk_search.get().strip().lower() if hasattr(self, "sk_search") else ""
         entries = [s for s in self.cfg.skins if q in s["name"].lower()]
         add = ctk.CTkFrame(self.sk_grid, fg_color=PANEL, corner_radius=14, border_width=1, border_color=PANEL_HI)
@@ -2129,10 +2209,21 @@ class App(ctk.CTk):
             except (OSError, ValueError):
                 lbl = ctk.CTkLabel(card, text="(nicht lesbar)", text_color=MUTED)
             lbl.pack(padx=8, pady=(10, 2))
-            lbl.bind("<Button-1>", lambda e, en=s: self._sk_show(en))
-            ctk.CTkLabel(card, text=s["name"], font=("Segoe UI", 13, "bold"), text_color=CREAM).pack()
-            ctk.CTkLabel(card, text="Schlank" if s.get("slim") else "Klassisch", font=("Segoe UI", 10),
-                         text_color=MUTED).pack(pady=(0, 10))
+            name_label = ctk.CTkLabel(card, text=s["name"], font=("Segoe UI", 12, "bold"), text_color=CREAM,
+                                      wraplength=150)
+            name_label.pack(fill="x", padx=6)
+            style_label = ctk.CTkLabel(card, text="SCHLANK" if s.get("slim") else "KLASSISCH",
+                                       fg_color=BG, corner_radius=7, font=("Segoe UI", 8, "bold"),
+                                       text_color=AQUA if s.get("slim") else MUTED, height=20)
+            style_label.pack(pady=(5, 10))
+            def hover(on, box=card, selected=sel):
+                if not selected:
+                    box.configure(border_color=ui_anim.lerp_color(PANEL_HI, AQUA, 0.48) if on else PANEL_HI)
+            choose = lambda _e, entry=s: self._sk_show(entry)
+            for widget in (card, lbl, name_label, style_label):
+                widget.bind("<Button-1>", choose, add="+")
+                widget.bind("<Enter>", lambda _e, f=hover: f(True), add="+")
+                widget.bind("<Leave>", lambda _e, f=hover: f(False), add="+")
         if hasattr(self, "sk2_name"):
             self.sk2_name.configure(text=(self.sk_sel["name"] if self.sk_sel else "Insel-Held (Standard)"))
 
@@ -2168,6 +2259,10 @@ class App(ctk.CTk):
         self.cp_official.grid(row=0, column=0, sticky="nsew")
         self.cp_custom = ctk.CTkScrollableFrame(holder, fg_color="transparent")
         self.cp_custom.grid(row=0, column=0, sticky="nsew")
+        self._cp_grid_width = 0
+        self._cp_resize_job = None
+        self.cp_grid.bind("<Configure>", self._cp_grid_resize, add="+")
+        self.cp_custom.bind("<Configure>", self._cp_grid_resize, add="+")
         side = ctk.CTkFrame(p, fg_color=PANEL, corner_radius=16, border_width=1, border_color=PANEL_HI, width=330)
         side.grid(row=1, column=1, rowspan=2, sticky="ns", padx=(8, 28), pady=(0, 14))
         side.pack_propagate(False)
@@ -2189,6 +2284,26 @@ class App(ctk.CTk):
         self.cp_tab.set("Legenden-Capes")
         self._cp_tab("Legenden-Capes")
 
+    def _cp_grid_resize(self, e):
+        width = getattr(e, "width", 0)
+        if width < 180 or abs(width - self._cp_grid_width) < 40:
+            return
+        if self._cp_resize_job is not None:
+            try:
+                self.after_cancel(self._cp_resize_job)
+            except Exception:  # noqa: BLE001
+                pass
+        def refresh():
+            self._cp_resize_job = None
+            if not hasattr(self, "cp_tab"):
+                return
+            active = self.cp_tab.get()
+            if active == "Legenden-Capes":
+                self._render_capes()
+            elif active == "Eigene Capes":
+                self._render_custom_capes()
+        self._cp_resize_job = self.after(140, refresh)
+
     def _cp_tab(self, which):
         {"Legenden-Capes": self.cp_grid, "Eigene Capes": self.cp_custom}.get(which, self.cp_official).tkraise()
         if which == "Offizielle Capes":
@@ -2206,9 +2321,13 @@ class App(ctk.CTk):
                      anchor="w").pack(side="left", padx=14, pady=12)
         AnimButton(bar, text="+ PNG hinzufuegen", width=150, fg_color=AQUA, text_color=ON_AQUA, hover_color=HOVER,
                    command=self._cp_import).pack(side="right", padx=12)
-        cols = 4
-        for c in range(cols):
-            self.cp_custom.grid_columnconfigure(c, weight=1, uniform="cc")
+        width = self.cp_custom.winfo_width()
+        if width < 180:
+            width = 520
+        cols = max(2, min(4, (width - 16) // 148))
+        self._cp_grid_width = width
+        for c in range(4):
+            self.cp_custom.grid_columnconfigure(c, weight=1 if c < cols else 0, uniform="cc")
         grid = ctk.CTkFrame(self.cp_custom, fg_color="transparent")
         grid.pack(fill="both", expand=True)
         for c in range(cols):
@@ -2697,9 +2816,13 @@ class App(ctk.CTk):
         for w in self.cp_grid.winfo_children():
             w.destroy()
         self.cp_refs = []
-        cols = 4
-        for c in range(cols):
-            self.cp_grid.grid_columnconfigure(c, weight=1, uniform="cp")
+        width = self.cp_grid.winfo_width()
+        if width < 180:
+            width = 520
+        cols = max(2, min(4, (width - 16) // 148))
+        self._cp_grid_width = width
+        for c in range(4):
+            self.cp_grid.grid_columnconfigure(c, weight=1 if c < cols else 0, uniform="cp")
         cur = self._cp_current()
         items = [None] + [c for c in cosmetics3d.CATALOG if c["slot"] == "cape"]
         skin = Image.open(io.BytesIO(self.sk_data)).convert("RGBA") if getattr(self, "sk_data", None) else \
@@ -3056,6 +3179,14 @@ class App(ctk.CTk):
             cv.create_text(44, 42, text=glyph, fill="#FFFFFF", font=("Segoe UI", 20, "bold"))
             cv.create_text(88, 33, text=text, anchor="w", fill="#FFFFFF", font=("Segoe UI", 24, "bold"))
             cv.create_text(90, 62, text=sub, anchor="w", fill="#DDE6F5", font=("Segoe UI", 11))
+            chip_x = max(18, w - 204)
+            cv.create_rectangle(chip_x, 17, w - 18, 67, fill=panel, outline=accent, width=1)
+            cv.create_polygon((chip_x + 16, 29, chip_x + 23, 42, chip_x + 16, 55, chip_x + 9, 42),
+                              fill=accent, outline="")
+            cv.create_text(chip_x + 34, 34, text="LEGENDEN INSEL", anchor="w", fill="#FFFFFF",
+                           font=("Segoe UI", 9, "bold"))
+            cv.create_text(chip_x + 34, 52, text="MINECRAFT CLIENT", anchor="w", fill="#C5D1E4",
+                           font=("Segoe UI", 8, "bold"))
 
         def on_size(e):
             w = e.width if isinstance(e.width, int) else 0
@@ -3074,17 +3205,19 @@ class App(ctk.CTk):
 
     def _section(self, parent, title, hint=""):
         """Karte mit Titel fuer eine Gruppe von Einstellungen."""
-        card = ctk.CTkFrame(parent, fg_color=PANEL, corner_radius=14, border_width=1, border_color=PANEL_HI)
-        card.pack(fill="x", padx=24, pady=8)
+        border = ui_anim.lerp_color(PANEL_HI, AQUA, 0.12)
+        card = ctk.CTkFrame(parent, fg_color=PANEL, corner_radius=16, border_width=1, border_color=border)
+        card.pack(fill="x", padx=24, pady=9)
         head = ctk.CTkFrame(card, fg_color="transparent")
-        head.pack(anchor="w", padx=20, pady=(14, 2))
-        ctk.CTkFrame(head, width=4, height=18, corner_radius=2, fg_color=AQUA).pack(side="left", padx=(0, 8))
-        ctk.CTkLabel(head, text=title, text_color=CREAM, font=("Segoe UI", 16, "bold")).pack(side="left")
+        head.pack(anchor="w", padx=20, pady=(15, 2))
+        ctk.CTkFrame(head, width=4, height=20, corner_radius=2, fg_color=AQUA).pack(side="left", padx=(0, 9))
+        ctk.CTkLabel(head, text=title, text_color=CREAM, font=("Segoe UI", 15, "bold")).pack(side="left")
         if hint:
-            ctk.CTkLabel(card, text=hint, text_color=MUTED, wraplength=640, justify="left", anchor="w").pack(
+            ctk.CTkLabel(card, text=hint, text_color=MUTED, wraplength=680, justify="left", anchor="w").pack(
                 anchor="w", padx=20, pady=(0, 4))
+        ctk.CTkFrame(card, height=1, fg_color=PANEL_HI).pack(fill="x", padx=20, pady=(8, 0))
         inner = ctk.CTkFrame(card, fg_color="transparent")
-        inner.pack(fill="x", padx=20, pady=(6, 14))
+        inner.pack(fill="x", padx=20, pady=(10, 15))
         return inner
 
     def _label(self, parent, text):
