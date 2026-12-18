@@ -126,3 +126,13 @@ def lerp(c1: str, c2: str, t: float) -> str:
     t = max(0.0, min(1.0, t))
     a, b = _rgb(c1), _rgb(c2)
     return "#%02x%02x%02x" % tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(3))
+
+
+def on_color(bg: str) -> str:
+    """Gut lesbare Schriftfarbe (dunkel/weiss) fuer Text auf der Farbe bg."""
+    r, g, b = _rgb(bg)
+    lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255
+    return "#10121A" if lum > 0.55 else "#FFFFFF"
+
+
+ON_AQUA = on_color(AQUA)

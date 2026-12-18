@@ -2,6 +2,7 @@ package de.legendeninsel.gui;
 
 import de.legendeninsel.LegendenInselClient;
 import de.legendeninsel.core.ModConfig;
+import de.legendeninsel.modules.Bundles;
 import de.legendeninsel.modules.CosmeticsModule;
 import de.legendeninsel.modules.CosmeticsModule.Item;
 import de.legendeninsel.modules.CosmeticsModule.Type;
@@ -23,6 +24,7 @@ public class ShopScreen extends Screen {
 
     private final Screen parent;
     private Type tab;
+    private boolean bundles;
     private double scroll;
     private String message = "";
     private int messageColor = Theme.MUTED;
@@ -65,7 +67,7 @@ public class ShopScreen extends Screen {
     }
 
     private double maxScroll() {
-        int rows = (CosmeticsModule.of(tab).size() + cols() - 1) / cols();
+        int rows = ((bundles ? Bundles.ALL.size() : CosmeticsModule.of(tab).size()) + cols() - 1) / cols();
         return Math.max(0, rows * (CARD_H + 6) - (gy1 - gy0));
     }
 
@@ -108,18 +110,28 @@ public class ShopScreen extends Screen {
         tabButton(ctx, "Effekte", Type.EFFECT, px + 14, mx, my);
         tabButton(ctx, "Emotes", Type.EMOTE, px + 84, mx, my);
         tabButton(ctx, "3D", Type.MODEL, px + 154, mx, my);
+        bundleTabButton(ctx, px + 224, mx, my);
 
         if (s == null) {
             ctx.centeredText(this.font, "Kosmetik-Modul nicht geladen.", this.width / 2, py + 90, Theme.CORAL);
         } else {
             ctx.enableScissor(gx0, gy0, gx1, gy1);
-            List<Item> items = CosmeticsModule.of(tab);
             int cw = cardW();
-            for (int i = 0; i < items.size(); i++) {
-                int x = gx0 + (i % cols()) * (cw + 8);
-                int y = gy0 + (i / cols()) * (CARD_H + 6) - (int) scroll;
-                if (y + CARD_H < gy0 || y > gy1) continue;
-                card(ctx, s, items.get(i), x, y, cw, mx, my, i);
+            if (bundles) {
+                for (int i = 0; i < Bundles.ALL.size(); i++) {
+                    int x = gx0 + (i % cols()) * (cw + 8);
+                    int y = gy0 + (i / cols()) * (CARD_H + 6) - (int) scroll;
+                    if (y + CARD_H < gy0 || y > gy1) continue;
+                    bundleCard(ctx, s, Bundles.ALL.get(i), x, y, cw, mx, my, i);
+                }
+            } else {
+                List<Item> items = CosmeticsModule.of(tab);
+                for (int i = 0; i < items.size(); i++) {
+                    int x = gx0 + (i % cols()) * (cw + 8);
+                    int y = gy0 + (i / cols()) * (CARD_H + 6) - (int) scroll;
+                    if (y + CARD_H < gy0 || y > gy1) continue;
+                    card(ctx, s, items.get(i), x, y, cw, mx, my, i);
+                }
             }
             ctx.disableScissor();
         }
@@ -144,11 +156,54 @@ public class ShopScreen extends Screen {
     }
 
     private void tabButton(GuiGraphicsExtractor ctx, String label, Type t, int x, int mx, int my) {
-        boolean sel = tab == t;
+        boolean sel = tab == t && !bundles;
         boolean hov = in(mx, my, x, py + 30, 64, 16);
         ctx.fill(x, py + 30, x + 64, py + 46, sel ? Theme.withAlpha(Theme.GOLD, 0.35f) : hov ? 0x80305A86 : 0x60305A86);
         if (sel) ctx.fill(x, py + 45, x + 64, py + 47, Theme.GOLD);
         ctx.centeredText(this.font, label, x + 32, py + 34, sel ? Theme.GOLD : Theme.CREAM);
+    }
+
+    private void bundleTabButton(GuiGraphicsExtractor ctx, int x, int mx, int my) {
+        boolean hov = in(mx, my, x, py + 30, 64, 16);
+        ctx.fill(x, py + 30, x + 64, py + 46, bundles ? Theme.withAlpha(Theme.GOLD, 0.35f) : hov ? 0x80305A86 : 0x60305A86);
+        if (bundles) ctx.fill(x, py + 45, x + 64, py + 47, Theme.GOLD);
+        ctx.centeredText(this.font, "Bundles", x + 32, py + 34, bundles ? Theme.GOLD : Theme.CREAM);
+    }
+
+    private static boolean wearsAll(CosmeticsModule s, Bundles.Bundle b) {
+        for (String id : b.items) if (CosmeticsModule.find(id) != null && !s.isEquipped(id)) return false;
+        return true;
+    }
+
+    private static String itemNames(Bundles.Bundle b) {
+        StringBuilder sb = new StringBuilder();
+        for (String id : b.items) {
+            Item it = CosmeticsModule.find(id);
+            if (it == null) continue;
+            if (sb.length() > 0) sb.append(", ");
+            sb.append(it.name.replace(" [Plus]", "").replace(" (animiert)", "").replace(" (3D)", ""));
+        }
+        return sb.toString();
+    }
+
+    private void bundleCard(GuiGraphicsExtractor ctx, CosmeticsModule s, Bundles.Bundle b, int x, int y, int w,
+                            int mx, int my, int index) {
+        boolean on = wearsAll(s, b);
+        boolean hov = in(mx, my, x, y, w, CARD_H) && my >= gy0 && my < gy1;
+        ctx.fill(x, y, x + w, y + CARD_H, hov ? 0xB01C3A5C : 0x80102640);
+        if (on) Theme.outline(ctx, x, y, w, CARD_H, Theme.GOLD);
+        ctx.fillGradient(x + 5, y + 5, x + 45, y + 45, Theme.withAlpha(b.color, 0.7f), 0xFF0B1A2E);
+        Theme.outline(ctx, x + 5, y + 5, 40, 40, Theme.withAlpha(b.color, 0.95f));
+        ctx.centeredText(this.font, String.valueOf(b.items.length), x + 25, y + 21, Theme.CREAM);
+        txt(ctx, trim(b.name + (b.creator.isEmpty() ? "" : "  von " + b.creator), w - 62), x + 52, y + 7, Theme.CREAM);
+        txt(ctx, trim(itemNames(b), w - 62), x + 52, y + 18, Theme.MUTED);
+        String label = on ? "Ablegen" : "Alle anlegen";
+        int bw = Math.max(70, this.font.width(label) + 14);
+        int bx = x + w - bw - 6, by = y + CARD_H - 19;
+        boolean bh = in(mx, my, bx, by, bw, 14);
+        int bg = on ? 0xFF5A7A2E : 0xFF2E6A8A;
+        ctx.fill(bx, by, bx + bw, by + 14, bh ? Theme.lerp(bg, 0xFFFFFFFF, 0.2f) : bg);
+        ctx.centeredText(this.font, label, bx + bw / 2, by + 3, Theme.CREAM);
     }
 
     private void card(GuiGraphicsExtractor ctx, CosmeticsModule s, Item it, int x, int y, int w, int mx, int my,
@@ -189,11 +244,30 @@ public class ShopScreen extends Screen {
             this.onClose();
             return true;
         }
-        if (in(mx, my, px + 14, py + 30, 64, 16)) { tab = Type.EFFECT; scroll = 0; return true; }
-        if (in(mx, my, px + 84, py + 30, 64, 16)) { tab = Type.EMOTE; scroll = 0; return true; }
-        if (in(mx, my, px + 154, py + 30, 64, 16)) { tab = Type.MODEL; scroll = 0; return true; }
+        if (in(mx, my, px + 14, py + 30, 64, 16)) { tab = Type.EFFECT; bundles = false; scroll = 0; return true; }
+        if (in(mx, my, px + 84, py + 30, 64, 16)) { tab = Type.EMOTE; bundles = false; scroll = 0; return true; }
+        if (in(mx, my, px + 154, py + 30, 64, 16)) { tab = Type.MODEL; bundles = false; scroll = 0; return true; }
+        if (in(mx, my, px + 224, py + 30, 64, 16)) { bundles = true; scroll = 0; return true; }
         CosmeticsModule s = shop();
         if (s == null || my < gy0 || my >= gy1) return super.mouseClicked(ev, dbl);
+        if (bundles) {
+            int bcw = cardW();
+            for (int i = 0; i < Bundles.ALL.size(); i++) {
+                int x = gx0 + (i % cols()) * (bcw + 8);
+                int y = gy0 + (i / cols()) * (CARD_H + 6) - (int) scroll;
+                if (!in(mx, my, x, y, bcw, CARD_H)) continue;
+                Bundles.Bundle b = Bundles.ALL.get(i);
+                boolean off = wearsAll(s, b);
+                int changed = 0;
+                for (String id : b.items) {
+                    if (CosmeticsModule.find(id) == null) continue;
+                    if (off == s.isEquipped(id)) { s.equip(id); changed++; }   // ablegen: nur Getragenes, anlegen: nur Fehlendes
+                }
+                say(off ? b.name + " abgelegt." : b.name + " angelegt (" + changed + " Teile).", Theme.CREAM);
+                return true;
+            }
+            return super.mouseClicked(ev, dbl);
+        }
         List<Item> items = CosmeticsModule.of(tab);
         int cw = cardW();
         for (int i = 0; i < items.size(); i++) {

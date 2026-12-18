@@ -12,7 +12,7 @@ import curseforge
 import modbrowser as mb
 import modpacks
 import packfiles
-from theme import AQUA, BG, CORAL, CREAM, GOLD, HOVER, MUTED, PANEL, PANEL_HI
+from theme import AQUA, BG, ON_AQUA, CORAL, CREAM, GOLD, HOVER, MUTED, PANEL, PANEL_HI
 
 SOURCE_COLORS = {"modrinth": "#1BD96A", "curseforge": "#F16436"}
 
@@ -105,7 +105,7 @@ class ModBrowser(ctk.CTkFrame):
         self.key_entry = ctk.CTkEntry(row, width=360, show="*", placeholder_text="CurseForge-Schluessel",
                                       fg_color=BG, border_color=PANEL_HI)
         self.key_entry.pack(side="left", padx=(0, 8))
-        AnimButton(row, text="Speichern", width=110, fg_color=AQUA, text_color=BG, hover_color=CREAM,
+        AnimButton(row, text="Speichern", width=110, fg_color=AQUA, text_color=ON_AQUA, hover_color=CREAM,
                    command=self._save_key).pack(side="left")
         self.list = ctk.CTkScrollableFrame(main, fg_color=BG)
         self.list.pack(fill="both", expand=True, padx=0, pady=(2, 0))
@@ -137,7 +137,7 @@ class ModBrowser(ctk.CTkFrame):
             sec.pack(fill="x", pady=(0, 8))
             ctk.CTkCheckBox(sec.body, text="Auch nicht installierbare\nPacks zeigen", variable=self.all_versions,
                             text_color=MUTED, fg_color=AQUA, command=self.search).pack(anchor="w")
-        AnimButton(side, text="Suchen", height=36, fg_color=AQUA, text_color=BG, hover_color=CREAM,
+        AnimButton(side, text="Suchen", height=36, fg_color=AQUA, text_color=ON_AQUA, hover_color=CREAM,
                    command=self.search).pack(fill="x", pady=(4, 0))
         self._started = False
 
@@ -149,7 +149,7 @@ class ModBrowser(ctk.CTkFrame):
         for value, b in self.src_btns.items():
             on = value == self.source
             b.configure(fg_color=SOURCE_COLORS[value] if on else PANEL_HI,
-                        text_color=BG if on else CREAM, hover_color=SOURCE_COLORS[value])
+                        text_color="#10121A" if on else CREAM, hover_color=SOURCE_COLORS[value])
 
     def _profile_mc(self) -> str:
         return be.mc_of(self.cfg.profile)
@@ -396,7 +396,7 @@ class ModBrowser(ctk.CTkFrame):
             btn.configure(text="Andere Version", fg_color=PANEL_HI, hover_color=PANEL_HI, text_color=MUTED)
         else:
             btn.configure(text="↓ INSTALLIEREN" if self.kind != "mod" else "↓ HINZUFUEGEN", fg_color=AQUA,
-                          hover_color=CREAM, text_color=BG)
+                          hover_color=CREAM, text_color=ON_AQUA)
 
     def _click(self, h):
         if self.kind == "mod":
