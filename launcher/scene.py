@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import random
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
 import avatar
 
@@ -216,7 +216,7 @@ def background(w: int, h: int) -> Image.Image:
     return img
 
 
-FIG_H, FIG_W = 0.92, 0.62      # Figurhoehe (Anteil der Szenenhoehe) und Seitenverhaeltnis
+FIG_H, FIG_W = 0.84, 0.62      # Figurhoehe inkl. sichtbarem Namensschild und Luft zum Szenenrand
 FIG_CX = 0.36                  # Mitte der Figur (Anteil der Szenenbreite)
 
 
@@ -259,8 +259,18 @@ def render_decor(w: int, h: int, t: float) -> Image.Image:
     for x in range(0, int(w * 0.5), 18):
         yy = h * 0.74 - x * 0.05 + math.sin(t * 1.4 + x * 0.05) * 3
         d.ellipse((x, yy, x + 14, yy + 4), fill=(236, 248, 252))
-    fx, _fy, fw, _fh = figure_box(w, h)       # Schatten unter der Figur
-    d.ellipse((fx + fw * 0.15, h * 0.93, fx + fw * 0.85, h * 0.975), fill=(190, 172, 130))
+    fx, _fy, fw, _fh = figure_box(w, h)       # Weicher Kontaktschatten verankert die Figur im Strand
+    shadow = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    sd = ImageDraw.Draw(shadow)
+    cx, cy = fx + fw * 0.5, h * 0.958
+    for i in range(10, 0, -1):
+        spread = i / 10
+        rx = fw * (0.32 + 0.10 * spread)
+        ry = max(2, h * (0.008 + 0.005 * spread))
+        alpha = int(4 + (10 - i) * 2.2)
+        sd.ellipse((cx - rx, cy - ry, cx + rx, cy + ry), fill=(18, 30, 50, alpha))
+    shadow = shadow.filter(ImageFilter.GaussianBlur(max(1, int(h * 0.008))))
+    img = Image.alpha_composite(img.convert("RGBA"), shadow).convert("RGB")
     return img
 
 
