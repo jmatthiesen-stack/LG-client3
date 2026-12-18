@@ -3180,7 +3180,7 @@ class App(ctk.CTk):
             cv.create_text(88, 33, text=text, anchor="w", fill="#FFFFFF", font=("Segoe UI", 24, "bold"))
             cv.create_text(90, 62, text=sub, anchor="w", fill="#DDE6F5", font=("Segoe UI", 11))
             chip_x = max(18, w - 204)
-            cv.create_rectangle(chip_x, 17, w - 18, 67, fill=panel, outline=accent, width=1)
+            cv.create_rectangle(chip_x, 17, w - 18, 67, fill=PANEL, outline=accent, width=1)
             cv.create_polygon((chip_x + 16, 29, chip_x + 23, 42, chip_x + 16, 55, chip_x + 9, 42),
                               fill=accent, outline="")
             cv.create_text(chip_x + 34, 34, text="LEGENDEN INSEL", anchor="w", fill="#FFFFFF",
