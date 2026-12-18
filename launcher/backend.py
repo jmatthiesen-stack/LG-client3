@@ -1317,7 +1317,8 @@ def check_update(timeout: float = 6.0) -> dict | None:
             if not match:
                 return None
             num = int(match.group(1))
-    except (requests.RequestException, ValueError, TypeError, KeyError):
+    except (requests.RequestException, ValueError, TypeError, KeyError) as e:
+        append_log(f"[Updater] Update-Pruefung fehlgeschlagen: {type(e).__name__}: {e}")
         return None
     if num <= current_build():
         return None
@@ -1352,23 +1353,36 @@ def _clean_env() -> dict:
     return env
 
 
-def update_script(new: Path, cur: Path) -> str:
-    """Windows-Skript: wartet, bis der alte Launcher beendet ist, ersetzt die exe und startet sie neu."""
+def update_script(new: Path, cur: Path, log: Path | None = None) -> str:
+    """Windows-Skript: protokolliert Ersetzen und Neustart des Launchers."""
+    log_file = log or cur.parent / "legendeninsel-update.log"
     return (
         "@echo off\r\n"
+        "setlocal\r\n"
         "set PYINSTALLER_RESET_ENVIRONMENT=1\r\n"
         "set _MEIPASS2=\r\n"
+        f'set "LI_UPDATE_LOG={log_file}"\r\n'
+        'echo [%date% %time%] Updateprozess gestartet.>>"%LI_UPDATE_LOG%"\r\n'
         "set /a n=0\r\n"
         ":wait\r\n"
         "ping 127.0.0.1 -n 2 >nul\r\n"
-        f'move /y "{new}" "{cur}" >nul 2>&1\r\n'
-        "if not errorlevel 1 goto done\r\n"
+        f'move /y "{new}" "{cur}" >>"%LI_UPDATE_LOG%" 2>&1\r\n'
+        "if not errorlevel 1 goto moved\r\n"
         "set /a n+=1\r\n"
+        'echo [%date% %time%] EXE-Ersetzen fehlgeschlagen (Versuch %n%/60).>>"%LI_UPDATE_LOG%"\r\n'
         "if %n% lss 60 goto wait\r\n"
+        'echo [%date% %time%] Update abgebrochen; alte EXE bleibt erhalten.>>"%LI_UPDATE_LOG%"\r\n'
         "exit /b 1\r\n"
-        ":done\r\n"
-        f'start "" "{cur}"\r\n'
-        'del "%~f0"\r\n')
+        ":moved\r\n"
+        f'echo [%date% %time%] Neue EXE installiert: "{cur}".>>"%LI_UPDATE_LOG%"\r\n'
+        f'start "" /D "{cur.parent}" "{cur}"\r\n'
+        "if errorlevel 1 goto start_failed\r\n"
+        'echo [%date% %time%] Neustart angefordert.>>"%LI_UPDATE_LOG%"\r\n'
+        'del "%~f0"\r\n'
+        "exit /b 0\r\n"
+        ":start_failed\r\n"
+        'echo [%date% %time%] Neustart konnte nicht angefordert werden (Fehler %errorlevel%).>>"%LI_UPDATE_LOG%"\r\n'
+        "exit /b 1\r\n")
 
 
 def _looks_like_exe(path: Path) -> bool:
@@ -1395,6 +1409,7 @@ def apply_update(info: dict, on_progress: Callable[[float], None] | None = None,
     exe_name = info.get("exe_name", "LegendenInsel.exe")
     exe_url = info["assets"].get(exe_name)
     if exe_url and getattr(sys, "frozen", False) and os.name == "nt":
+        append_log(f"[Updater] Build {info.get('build')} gefunden; lade {exe_name}.")
         if on_stage:
             on_stage("Lade Launcher ...")
         new = d / (Path(exe_name).stem + ".new.exe")
@@ -1402,13 +1417,15 @@ def apply_update(info: dict, on_progress: Callable[[float], None] | None = None,
         if not _looks_like_exe(new):
             new.unlink(missing_ok=True)
             raise RuntimeError("Die heruntergeladene Datei ist unvollstaendig - bitte spaeter erneut versuchen.")
+        append_log(f"[Updater] Neue EXE geladen ({new.stat().st_size} Bytes).")
         if on_stage:
             on_stage("Installiere ...")
         cur = Path(sys.executable)
         bat = d / "update.bat"
-        bat.write_text(update_script(new, cur), encoding="utf-8")
+        bat.write_text(update_script(new, cur, log_path()), encoding="utf-8")
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "DETACHED_PROCESS", 0)
-        subprocess.Popen(["cmd", "/c", str(bat)], creationflags=flags, close_fds=True, env=_clean_env())
+        worker = subprocess.Popen(["cmd", "/c", str(bat)], creationflags=flags, close_fds=True, env=_clean_env())
+        append_log(f"[Updater] Neustartskript gestartet (Prozess {worker.pid}); EXE-Pfad: {cur}.")
         return True
     return False
 
