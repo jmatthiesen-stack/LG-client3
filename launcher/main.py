@@ -322,7 +322,7 @@ class App(ctk.CTk):
 
     # ------------------------------------------------------------- Aufbau
     def _build_sidebar(self):
-        bar = ctk.CTkFrame(self, width=118, corner_radius=0, fg_color=BG, border_width=0)
+        bar = ctk.CTkFrame(self, width=130, corner_radius=0, fg_color=BG, border_width=0)
         bar.grid(row=0, column=0, rowspan=2, sticky="ns")
         bar.grid_propagate(False)
         ctk.CTkFrame(bar, width=1, fg_color=PANEL_HI, corner_radius=0).place(relx=1.0, x=-1, rely=0, relheight=1)
@@ -333,18 +333,24 @@ class App(ctk.CTk):
             ctk.CTkLabel(bar, text="", image=self._side_logo, width=52, height=52).pack(pady=(14, 8))
         except Exception:  # noqa: BLE001
             ctk.CTkLabel(bar, text="LI", font=("Segoe UI", 20, "bold"), text_color=GOLD).pack(pady=(18, 10))
-        groups = ((("play", "Spielen", "\u25b6"), ("servers", "Server", "\u25a3"), ("profiles", "Profile", "\u25c6"),
-                   ("mods", "Mods", "\u25a6"), ("shots", "Screenshots", "\u25a4")),
-                  (("friends", "Freunde", "\u2665"), ("skins", "Skins", "\u263a"), ("capes", "Capes", "\u25ac"),
-                   ("cosmetics", "Kosmetik", "\u2605"), ("shop", "Shop", "\u2756"), ("tex", "Texturen", "\u25a9"),
-                   ("bedrock", "Bedrock", "\u25c8")),
-                  (("settings", "Optionen", "\u2699"), ("legal", "Impressum", "\u00a7")))
-        self.nav_titles = {k: lbl for g in groups for k, lbl, _ in g}
-        navf = ctk.CTkScrollableFrame(bar, fg_color="transparent", corner_radius=0, width=90)
+        groups = (
+            ("SPIELEN", (("play", "Spielen", "\\u25b6"), ("servers", "Server", "\\u25a3"),
+                         ("profiles", "Profile", "\\u25c6"), ("mods", "Mods", "\\u25a6"),
+                         ("shots", "Screenshots", "\\u25a4"))),
+            ("AUSSTATTUNG", (("friends", "Freunde", "\\u2665"), ("skins", "Skins", "\\u263a"),
+                             ("capes", "Capes", "\\u25ac"), ("cosmetics", "Kosmetik", "\\u2605"),
+                             ("shop", "Shop", "\\u2756"), ("tex", "Texturen", "\\u25a9"),
+                             ("bedrock", "Bedrock", "\\u25c8"))),
+            ("CLIENT", (("settings", "Optionen", "\\u2699"), ("legal", "Impressum", "\\u00a7"))),
+        )
+        self.nav_titles = {k: lbl for _, group in groups for k, lbl, _ in group}
+        navf = ctk.CTkScrollableFrame(bar, fg_color="transparent", corner_radius=0, width=102)
         navf.pack(side="top", fill="both", expand=True, padx=(4, 2), pady=(0, 6))
-        for gi, items in enumerate(groups):
+        for gi, (group_title, items) in enumerate(groups):
             if gi:
-                ctk.CTkFrame(navf, height=1, fg_color=PANEL_HI).pack(fill="x", padx=14, pady=6)
+                ctk.CTkFrame(navf, height=1, fg_color=PANEL_HI).pack(fill="x", padx=12, pady=(7, 4))
+            ctk.CTkLabel(navf, text=group_title, font=("Segoe UI", 8, "bold"), text_color=MUTED,
+                         anchor="w").pack(fill="x", padx=12, pady=(5, 2))
             for key, label, icon in items:
                 it = NavItem(navf, icon, label, lambda k=key: self.show(k), fg=BG, hi=PANEL_HI, glow=AQUA,
                              text=CREAM, muted=MUTED, gold=GOLD)
