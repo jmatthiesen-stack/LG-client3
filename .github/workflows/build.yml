@@ -37,12 +37,12 @@ jobs:
           python -c "open('launcher/cf_key.py','w').write('KEY = ' + repr('${{ secrets.CF_API_KEY }}') + '\n')"
           python tools/build_bedrock.py launcher/bundled/LegendenInsel-Bedrock.mcaddon
           python launcher/appicon.py
-          pyinstaller --noconfirm --onefile --windowed --name LegendenInsel --icon icon.ico --collect-all customtkinter --collect-all minecraft_launcher_lib --add-data "launcher/bundled;bundled" --add-data "launcher/capes_builtin;capes_builtin" --add-data "launcher/server_banners;server_banners" --paths launcher launcher/main.py
+          pyinstaller --noconfirm --onefile --windowed --name LegendenInsel-ChatGPT --icon icon.ico --collect-all customtkinter --collect-all minecraft_launcher_lib --add-data "launcher/bundled;bundled" --add-data "launcher/capes_builtin;capes_builtin" --add-data "launcher/server_banners;server_banners" --paths launcher launcher/main.py
           mkdir paket
-          copy dist\LegendenInsel.exe paket\
+          copy dist\LegendenInsel-ChatGPT.exe paket\
         shell: cmd
       - uses: actions/upload-artifact@v4
-        with: { name: LegendenInsel-Windows, path: paket }
+        with: { name: LegendenInsel-ChatGPT-Windows, path: paket }
   release:
     needs: [mod26, plugin, paket]
     if: github.ref == 'refs/heads/main'
