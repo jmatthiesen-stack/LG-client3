@@ -859,3 +859,85 @@ class ThemeTests(unittest.TestCase):
             for c, v in t.items():
                 if c != "name":
                     self.assertTrue(re.fullmatch(r"#[0-9a-fA-F]{6}", v), (k, c, v))
+
+
+class ProfileShareTests(unittest.TestCase):
+    def test_cf_extras_and_version_survive_share(self):
+        cfg = mock.MagicMock()
+        cfg.profiles = [be.new_profile("default", "Standard")]
+        cfg.active_profile = "default"
+        pr = {"id": "x", "name": "A", "ram_gb": 4, "mods": {}, "preset": "normal", "mc_version": "1.21.11",
+              "extra_mods": [{"slug": "cf:123", "title": "T"}, {"slug": "sodium", "title": "S"}]}
+        code = be.export_profile_code(pr)
+        with mock.patch.object(be, "game_dir", return_value=Path(tempfile.mkdtemp())):
+            new = be.import_profile_code(cfg, code)
+        self.assertEqual(new["mc_version"], "1.21.11")
+        self.assertEqual([m["slug"] for m in new["extra_mods"]], ["cf:123", "sodium"])
+
+
+class PackInstallFlowTests(unittest.TestCase):
+    """Modpack-Installation mit nachgebautem Netzwerk: Profil, Mods, Overrides, Fabric-API-Filter."""
+
+    def test_mrpack_install(self):
+        import io
+        import json
+        import zipfile
+        import modpacks
+        index = {"name": "Test Pack", "dependencies": {"minecraft": "1.21.11", "fabric-loader": "0.18"},
+                 "files": [{"path": "mods/a.jar", "downloads": ["https://x/a.jar"], "hashes": {"sha1": "s"}},
+                           {"path": "mods/fabric-api-1.jar", "downloads": ["https://x/f.jar"]}]}
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.writestr("modrinth.index.json", json.dumps(index))
+            z.writestr("overrides/config/c.toml", "x")
+        tmp = Path(tempfile.mkdtemp())
+        cfg = mock.MagicMock()
+        cfg.profiles = [be.new_profile("default", "Standard")]
+        cfg.active_profile = "default"
+        cfg.eff_cf_key = ""
+        fetched = []
+
+        def fake_download(url, target, sha1):
+            fetched.append(url)
+            if url.endswith("pack.mrpack"):
+                target.write_bytes(buf.getvalue())
+            else:
+                target.write_bytes(b"jar")
+
+        with mock.patch.object(be, "data_dir", return_value=tmp), \
+                mock.patch.object(be, "game_dir", return_value=tmp), \
+                mock.patch.object(be, "_download", side_effect=fake_download), \
+                mock.patch.object(be, "_sha1", return_value="s"), \
+                mock.patch.object(modpacks, "_modrinth_pack_file",
+                                  return_value=("https://x/pack.mrpack", "pack.mrpack", None)):
+            pr = modpacks.install(cfg, {"slug": "p", "title": "Test Pack", "source": "modrinth"},
+                                  lambda f, t: None)
+        self.assertEqual(pr["mc_version"], "1.21.11")
+        self.assertTrue(all(v is False for v in pr["mods"].values()))
+        root = tmp / "instances" / pr["id"]
+        self.assertTrue((root / "mods" / "a.jar").exists())
+        self.assertFalse((root / "mods" / "fabric-api-1.jar").exists())
+        self.assertTrue((root / "config" / "c.toml").exists())
+        self.assertNotIn("https://x/f.jar", fetched)
+
+
+class PackFilesFlowTests(unittest.TestCase):
+    def test_resource_pack_install_list_remove(self):
+        import packfiles
+        tmp = Path(tempfile.mkdtemp())
+        cfg = mock.MagicMock()
+        cfg.profiles = [be.new_profile("default", "Standard")]
+        cfg.active_profile = "default"
+        cfg.profile = cfg.profiles[0]
+        hit = {"slug": "faithful", "title": "Faithful", "source": "modrinth", "icon_url": ""}
+        with mock.patch.object(be, "game_dir", return_value=tmp), \
+                mock.patch.object(be, "_download", side_effect=lambda u, t, s: t.write_bytes(b"zip")), \
+                mock.patch.object(packfiles, "_modrinth_file",
+                                  return_value=("https://x/f.zip", "Faithful 1.zip", None, True)):
+            rec = packfiles.install(cfg, hit, "resource", lambda f, t: None)
+            self.assertTrue((tmp / "resourcepacks" / "Faithful 1.zip").exists())
+            self.assertIsNotNone(packfiles.installed(cfg, hit, "resource"))
+            self.assertEqual(len(packfiles.records(cfg, "resource")), 1)
+            packfiles.remove(cfg, rec)
+            self.assertFalse((tmp / "resourcepacks" / "Faithful 1.zip").exists())
+            self.assertEqual(packfiles.records(cfg), [])

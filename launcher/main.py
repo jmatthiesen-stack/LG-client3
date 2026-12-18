@@ -284,7 +284,7 @@ class App(ctk.CTk):
 
     # ------------------------------------------------------------- Aufbau
     def _build_sidebar(self):
-        bar = ctk.CTkFrame(self, width=108, corner_radius=0, fg_color=BG, border_width=0)
+        bar = ctk.CTkFrame(self, width=118, corner_radius=0, fg_color=BG, border_width=0)
         bar.grid(row=0, column=0, rowspan=2, sticky="ns")
         bar.grid_propagate(False)
         ctk.CTkFrame(bar, width=1, fg_color=PANEL_HI, corner_radius=0).place(relx=1.0, x=-1, rely=0, relheight=1)

@@ -1498,7 +1498,7 @@ def export_profile_code(profile: dict) -> str:
     """Teilbarer Text-Code eines Profils (ohne Welten und persoenliche Daten)."""
     import base64
     keep = {k: profile.get(k) for k in ("name", "ram_gb", "mods", "preset", "kit", "icon", "color", "extra_mods",
-                                        "hud", "hotkeys") if profile.get(k) is not None}
+                                        "hud", "hotkeys", "mc_version") if profile.get(k) is not None}
     raw = json.dumps(keep, separators=(",", ":")).encode()
     return "LI1:" + base64.urlsafe_b64encode(raw).decode()
 
@@ -1527,10 +1527,12 @@ def import_profile_code(cfg: "Config", code: str) -> dict:
         if isinstance(data.get(k), str):
             pr[k] = data[k][:24]
     pr["preset_applied"] = ""
+    if isinstance(data.get("mc_version"), str) and is_supported_version(data["mc_version"]):
+        pr["mc_version"] = data["mc_version"]
     if isinstance(data.get("extra_mods"), list):
         pr["extra_mods"] = [{"slug": str(m.get("slug", ""))[:64], "title": str(m.get("title", ""))[:64],
                              "desc": "", "icon_url": ""} for m in data["extra_mods"]
-                            if isinstance(m, dict) and re.fullmatch(r"[A-Za-z0-9_\-]{1,64}", str(m.get("slug", "")))]
+                            if isinstance(m, dict) and re.fullmatch(r"[A-Za-z0-9_\-]{1,64}|cf:\d{1,10}", str(m.get("slug", "")))]
     if isinstance(data.get("hud"), dict):
         pr["hud"] = {str(k): bool(v) for k, v in data["hud"].items()}
         pr["hud_applied"] = ""
