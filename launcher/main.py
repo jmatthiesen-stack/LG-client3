@@ -3876,7 +3876,8 @@ class App(ctk.CTk):
                 self.ui(self.iconify)
             if self.cfg.discord_presence and self.cfg.eff_discord_app_id.isdigit():
                 rpc = DiscordPresence(self.cfg.eff_discord_app_id)
-                if rpc.set_activity(f"Spielt Minecraft {be.mc_of(self.cfg.profile)}", "Legenden Insel"):
+                if rpc.set_activity(f"Spielt Minecraft {be.mc_of(self.cfg.profile)}", "Legenden Insel",
+                                    image=be.DISCORD_IMAGE, image_text="legendeninsel.net"):
                     logf("Discord-Status gesetzt.")
                 else:
                     logf("Discord-Status nicht gesetzt (Discord nicht gefunden?).")
