@@ -68,7 +68,7 @@ jobs:
           path: paket
   release:
     needs: [mod26, plugin, paket]
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/codex/legendeninsel-chatgpt-exe' || github.ref == 'refs/heads/codex/legendeninsel-chatgpt-design' || github.ref == 'refs/heads/codex/legendeninsel-chatgpt-redesign'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/codex/legendeninsel-chatgpt-exe' || github.ref == 'refs/heads/codex/legendeninsel-chatgpt-design' || github.ref == 'refs/heads/codex/legendeninsel-chatgpt-redesign' || github.ref == 'refs/heads/codex/legendeninsel-chatgpt-hero-v2'
     runs-on: ubuntu-latest
     permissions:
       contents: write
