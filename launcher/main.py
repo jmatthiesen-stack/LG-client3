@@ -393,60 +393,112 @@ class App(ctk.CTk):
         p.grid_columnconfigure(0, weight=1)
         self.hero = Hero(p, self.cfg.animations)
         self.hero.grid(row=0, column=0, sticky="nsew")
+
+        # Profil- und Versionsinfo ist im Startbild sofort sichtbar.
+        self.home_profile_card = ctk.CTkFrame(p, fg_color=PANEL, corner_radius=14, border_width=1,
+                                              border_color=PANEL_HI, width=232, height=72)
+        self.home_profile_card.place(x=14, y=14)
+        self.home_profile_card.pack_propagate(False)
+        ctk.CTkLabel(self.home_profile_card, text="AKTIVES PROFIL", font=("Segoe UI", 9, "bold"),
+                     text_color=AQUA, anchor="w").pack(fill="x", padx=13, pady=(8, 0))
+        self.home_profile_name = ctk.CTkLabel(self.home_profile_card, text=self.cfg.profile["name"],
+                                              font=("Segoe UI", 14, "bold"), text_color=CREAM, anchor="w")
+        self.home_profile_name.pack(fill="x", padx=13)
+        self.home_profile_meta = ctk.CTkLabel(
+            self.home_profile_card,
+            text=f"Minecraft {be.mc_of(self.cfg.profile)}  ·  {self.cfg.profile['ram_gb']} GB RAM",
+            font=("Segoe UI", 10), text_color=MUTED, anchor="w")
+        self.home_profile_meta.pack(fill="x", padx=13, pady=(0, 7))
+
+        # Serverliste und Neuigkeiten teilen sich ein kompaktes Panel mit zwei klaren Ansichten.
         self.qj = ctk.CTkFrame(p, fg_color=PANEL, corner_radius=16, border_width=1, border_color=PANEL_HI,
                                width=250)
         self.qj.place(relx=1.0, x=-14, y=14, anchor="ne")
-        ctk.CTkLabel(self.qj, text="QUICK JOIN", font=("Segoe UI", 10, "bold"), text_color=AQUA).pack(
-            anchor="w", padx=14, pady=(10, 2))
-        self.qj_rows = ctk.CTkFrame(self.qj, fg_color="transparent")
-        self.qj_rows.pack(fill="x", padx=6, pady=(0, 8))
+        ctk.CTkLabel(self.qj, text="INSEL-ÜBERSICHT", font=("Segoe UI", 10, "bold"),
+                     text_color=AQUA).pack(anchor="w", padx=14, pady=(10, 4))
+        self.qj_tabs = ctk.CTkSegmentedButton(
+            self.qj, values=["Server", "Neuigkeiten"], selected_color=AQUA,
+            selected_hover_color=AQUA, unselected_color=BG, unselected_hover_color=PANEL_HI,
+            text_color=ON_AQUA, command=self._home_panel)
+        self.qj_tabs.pack(fill="x", padx=10, pady=(0, 6))
+        self.qj_tabs.set("Server")
+        self.qj_content = ctk.CTkFrame(self.qj, fg_color="transparent")
+        self.qj_content.pack(fill="x", padx=6, pady=(0, 8))
+        self.qj_rows = ctk.CTkFrame(self.qj_content, fg_color="transparent")
         self.qj_imgs = []
-        ctk.CTkLabel(self.qj, text="NEU IM CLIENT", font=("Segoe UI", 10, "bold"), text_color=GOLD).pack(
-            anchor="w", padx=14, pady=(2, 2))
+        self.qj_news = ctk.CTkFrame(self.qj_content, fg_color="transparent")
         for n in news.NEWS[:3]:
-            card = ctk.CTkFrame(self.qj, fg_color=PANEL_HI, corner_radius=10)
-            card.pack(fill="x", padx=10, pady=3)
-            ctk.CTkFrame(card, width=4, height=1, fg_color=n["color"], corner_radius=2).pack(side="left", fill="y",
-                                                                                   padx=(6, 6), pady=6)
+            card = ctk.CTkFrame(self.qj_news, fg_color=PANEL_HI, corner_radius=10)
+            card.pack(fill="x", padx=4, pady=3)
+            ctk.CTkFrame(card, width=4, height=1, fg_color=n["color"], corner_radius=2).pack(
+                side="left", fill="y", padx=(6, 6), pady=6)
             col = ctk.CTkFrame(card, fg_color="transparent")
             col.pack(side="left", fill="x", expand=True, pady=6)
             ctk.CTkLabel(col, text=n["title"], font=("Segoe UI", 12, "bold"), text_color=CREAM,
                          anchor="w").pack(fill="x")
             ctk.CTkLabel(col, text=n["text"], font=("Segoe UI", 10), text_color=MUTED, anchor="w",
                          justify="left", wraplength=190).pack(fill="x")
-        ctk.CTkFrame(self.qj, height=6, fg_color="transparent").pack()
-        bar = ctk.CTkFrame(p, fg_color=PANEL, corner_radius=14, border_width=1, border_color=PANEL_HI)
-        bar.place(x=14, y=14)
-        for txt, key in (("Screenshots", "shots"), ("Freunde", "friends"), ("Server", "servers"),
-                         ("Einstellungen", "settings")):
-            AnimButton(bar, text=txt, width=96, height=30, corner_radius=10, fg_color="transparent",
-                          hover_color=HOVER, text_color=CREAM, font=("Segoe UI", 12),
-                          command=lambda k=key: self.show(k)).pack(side="left", padx=3, pady=4)
+        self._home_panel("Server")
+
         low = ctk.CTkFrame(p, fg_color=PANEL, corner_radius=18, border_width=1, border_color=PANEL_HI)
         low.grid(row=1, column=0, sticky="ew", padx=16, pady=(8, 16))
         low.grid_columnconfigure(0, weight=1)
-        self.status = ctk.CTkLabel(low, text="Bereit.", text_color=MUTED, anchor="w")
-        self.status.grid(row=0, column=0, sticky="ew", padx=20, pady=(14, 4))
+        head = ctk.CTkFrame(low, fg_color="transparent")
+        head.grid(row=0, column=0, sticky="ew", padx=20, pady=(12, 4))
+        head.grid_columnconfigure(0, weight=1)
+        self.status = ctk.CTkLabel(head, text="Bereit.", text_color=MUTED, anchor="w")
+        self.status.grid(row=0, column=0, sticky="ew")
+        self._log_visible = False
+        self.log_toggle = AnimButton(head, text="Protokoll anzeigen", width=132, height=25,
+                                     corner_radius=8, fg_color="transparent", hover_color=PANEL_HI,
+                                     text_color=MUTED, font=("Segoe UI", 10),
+                                     command=self._toggle_log)
+        self.log_toggle.grid(row=0, column=1, padx=(8, 0))
         self.bar = ctk.CTkProgressBar(low, progress_color=AQUA, fg_color=BG, height=8)
         self.bar.set(0)
         self.bar.grid(row=1, column=0, sticky="ew", padx=20)
-        self.log = ctk.CTkTextbox(low, height=96, fg_color=BG, text_color=MUTED, font=("Consolas", 11))
-        self.log.grid(row=2, column=0, sticky="ew", padx=20, pady=12)
+        self.log = ctk.CTkTextbox(low, height=70, fg_color=BG, text_color=MUTED, font=("Consolas", 10))
+        self.log.grid(row=2, column=0, sticky="ew", padx=20, pady=(8, 6))
         self.log.configure(state="disabled")
-        self.play_btn = AnimButton(low, text="INSEL BETRETEN", width=240, height=58, corner_radius=16,
-                                      fg_color=GOLD, hover_color="#FFD27A", text_color="#1A1204",
-                                      font=("Georgia", 18, "bold"), command=self.on_play)
-        self.play_btn.grid(row=0, column=1, rowspan=2, padx=22)
+        self.log.grid_remove()
+
+        launch = ctk.CTkFrame(low, fg_color="transparent")
+        launch.grid(row=0, column=1, rowspan=2, padx=22, pady=(8, 4))
+        self.play_meta = ctk.CTkLabel(
+            launch, text=f"{self.cfg.profile['name']}  ·  Minecraft {be.mc_of(self.cfg.profile)}",
+            font=("Segoe UI", 10), text_color=MUTED)
+        self.play_meta.pack(pady=(0, 4))
+        self.play_btn = AnimButton(launch, text="INSEL BETRETEN", width=240, height=54, corner_radius=16,
+                                   fg_color=GOLD, hover_color="#FFD27A", text_color="#1A1204",
+                                   font=("Georgia", 18, "bold"), command=self.on_play)
+        self.play_btn.pack()
         self.join_btn = AnimButton(low, text="Direkt auf legendeninsel.net", width=240, height=30,
-                                      corner_radius=10, fg_color=PANEL_HI, hover_color=HOVER, text_color=CREAM,
-                                      command=lambda: self.on_play(join=True))
-        self.join_btn.grid(row=2, column=1, padx=22)
+                                   corner_radius=10, fg_color=PANEL_HI, hover_color=HOVER, text_color=CREAM,
+                                   command=lambda: self.on_play(join=True))
+        self.join_btn.grid(row=2, column=1, padx=22, pady=(2, 0))
         self.srv_label = ctk.CTkLabel(low, text="Server: wird geprueft ...", text_color=MUTED,
                                       font=("Segoe UI", 11))
-        self.srv_label.grid(row=3, column=1, padx=22, pady=(0, 10))
+        self.srv_label.grid(row=3, column=1, padx=22, pady=(2, 8))
         self.after(900, self._srv_check)
         self.chips = ctk.CTkLabel(low, text="", text_color=AQUA, anchor="w", font=("Segoe UI", 12))
-        self.chips.grid(row=3, column=0, columnspan=2, sticky="ew", padx=20, pady=(0, 10))
+        self.chips.grid(row=3, column=0, columnspan=2, sticky="ew", padx=20, pady=(0, 8))
+
+    def _home_panel(self, value):
+        self.qj_rows.pack_forget()
+        self.qj_news.pack_forget()
+        if value == "Neuigkeiten":
+            self.qj_news.pack(fill="x")
+        else:
+            self.qj_rows.pack(fill="x")
+
+    def _toggle_log(self):
+        self._log_visible = not self._log_visible
+        if self._log_visible:
+            self.log.grid()
+            self.log_toggle.configure(text="Protokoll ausblenden")
+        else:
+            self.log.grid_remove()
+            self.log_toggle.configure(text="Protokoll anzeigen")
 
     # ------------------------------------------------------------- Screenshots
     def _build_shots(self):
@@ -851,6 +903,12 @@ class App(ctk.CTk):
         names = [x["name"] for x in self.cfg.profiles]
         self.prof_menu.configure(values=names)
         self.prof_menu.set(pr["name"])
+        if hasattr(self, "home_profile_name"):
+            self.home_profile_name.configure(text=pr["name"])
+            self.home_profile_meta.configure(
+                text=f"Minecraft {be.mc_of(pr)}  ·  {pr['ram_gb']} GB RAM")
+        if hasattr(self, "play_meta"):
+            self.play_meta.configure(text=f"{pr['name']}  ·  Minecraft {be.mc_of(pr)}")
         self.pf_title.configure(text=pr["name"])
         self._mc_note()
         self.pf_name.delete(0, "end")
