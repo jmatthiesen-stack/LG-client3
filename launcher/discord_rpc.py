@@ -98,12 +98,15 @@ class DiscordPresence:
             self.close()
         return False
 
-    def set_activity(self, details: str, state: str = "", start: float | None = None) -> bool:
+    def set_activity(self, details: str, state: str = "", start: float | None = None, image: str = "",
+                     image_text: str = "") -> bool:
         if not self.connect():
             return False
         activity: dict = {"details": details[:120], "timestamps": {"start": int(start or time.time())}}
         if state:
             activity["state"] = state[:120]
+        if image:  # Schluessel eines hochgeladenen Bildes ODER eine https-Adresse
+            activity["assets"] = {"large_image": image[:300], "large_text": image_text[:120] or "Legenden Insel"}
         return self._command({"pid": os.getpid(), "activity": activity})
 
     def clear(self) -> bool:
