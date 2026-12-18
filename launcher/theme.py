@@ -33,6 +33,49 @@ THEMES = {
 }
 
 
+def _mix(c1: str, c2: str, t: float) -> str:
+    a = [int(c1.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4)]
+    b = [int(c2.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4)]
+    return "#%02x%02x%02x" % tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(3))
+
+
+def _theme(name: str, bg: str, accent: str, gold: str, cream: str = "#F4F1E8", coral: str = "#FF5A6A",
+           light: bool = False, scene: str | None = None) -> dict:
+    """Baut ein vollstaendiges Farbschema aus wenigen Grundfarben (Flaechen werden vom Hintergrund abgeleitet)."""
+    up = "#000000" if light else "#FFFFFF"
+    sc = scene or accent
+    return {"name": name, "BG": bg, "PANEL": _mix(bg, "#FFFFFF" if light else accent, 0.9 if light else 0.07),
+            "PANEL_HI": _mix(bg, up if light else accent, 0.07 if light else 0.16),
+            "HOVER": _mix(bg, up if light else accent, 0.14 if light else 0.28),
+            "AQUA": accent, "GOLD": gold, "CREAM": cream, "CORAL": coral,
+            "MUTED": _mix(cream, bg, 0.45), "SKY_TOP": _mix(bg, "#000000", 0.45), "SKY_BOTTOM": _mix(bg, sc, 0.38),
+            "SEA_TOP": _mix(bg, sc, 0.5), "SEA_BOTTOM": _mix(bg, "#000000", 0.35), "ROCK": _mix(bg, cream, 0.22),
+            "GRASS": _mix(sc, bg, 0.35), "TREE": _mix(sc, bg, 0.6)}
+
+
+for _key, _args in {
+    "sakura": ("Sakura (rosa)", "#1E1018", "#FF8FB8", "#FFD6A5", "#FFF0F5"),
+    "ozean": ("Ozean (tiefblau)", "#06121F", "#3DA5FF", "#7FFFD4", "#EAF4FF"),
+    "wueste": ("Wueste (Sand)", "#1C1710", "#E8B04A", "#FF9F5A", "#FBF3E2"),
+    "neon": ("Neon (Cyber)", "#0A0A14", "#00F5D4", "#FF2E97", "#EDEDFF"),
+    "smaragd": ("Smaragd", "#06180F", "#2FE08A", "#E8D26A", "#EFFFF6"),
+    "rubin": ("Rubin (rot)", "#1B0A10", "#FF4D6D", "#FFC15E", "#FFEFF2"),
+    "amethyst": ("Amethyst (lila)", "#140D22", "#B28BFF", "#FFD36B", "#F6F0FF"),
+    "royal": ("Royal (Gold)", "#10100C", "#E9C46A", "#F4A261", "#FAF6E8"),
+    "kaffee": ("Kaffee (braun)", "#1A120D", "#D9A066", "#F2D49B", "#FBF1E6"),
+    "minze": ("Minze (frisch)", "#08171A", "#5EEAD4", "#FDE68A", "#ECFEFF"),
+    "sonnenuntergang": ("Sonnenuntergang", "#1B0F14", "#FF7E5F", "#FEB47B", "#FFF3EC"),
+    "grau": ("Grau (schlicht)", "#101114", "#9CA3AF", "#E5C07B", "#ECEEF2"),
+    "blutmond": ("Blutmond", "#0E0507", "#C1121F", "#F4A259", "#F8E9E9"),
+    "galaxie": ("Galaxie", "#0A0720", "#7C5CFF", "#4DD0E1", "#EFEAFF"),
+}.items():
+    THEMES[_key] = _theme(*_args)
+THEMES["hell"] = _theme("Hell (Tagmodus)", "#F2F4F9", "#5B4FD6", "#C2710C", "#1B1E2B", "#D9304F", light=True,
+                        scene="#8FA8FF")
+THEMES["hell"].update(SKY_TOP="#5B8CFF", SKY_BOTTOM="#BFE0FF", SEA_TOP="#4DB3E6", SEA_BOTTOM="#1F6FA8",
+                      ROCK="#8A93A8", GRASS="#3FAF5A", TREE="#1F7A3A")
+
+
 def _valid_hex(v) -> bool:
     import re
     return isinstance(v, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", v) is not None

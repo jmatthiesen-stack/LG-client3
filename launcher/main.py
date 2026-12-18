@@ -2952,11 +2952,22 @@ class App(ctk.CTk):
         s = self._section(p, "Aussehen", "Farbschema und eigene Farben. Aenderungen gelten nach einem Neustart "
                                          "des Launchers (Knopf unten).")
         self._label(s, "Farbschema")
-        names = {v["name"]: k for k, v in THEMES.items()}
-        self.theme_menu = ctk.CTkOptionMenu(s, values=list(names), width=260, fg_color=PANEL_HI,
-                                            button_color=HOVER, command=lambda n: self._set_theme(names[n]))
-        self.theme_menu.set(THEMES.get(self.cfg.theme, THEMES["insel"])["name"])
-        self.theme_menu.pack(anchor="w", pady=(4, 6))
+        self.theme_tiles: dict[str, ctk.CTkFrame] = {}
+        grid = ctk.CTkFrame(s, fg_color="transparent")
+        grid.pack(anchor="w", pady=(4, 8))
+        for i, (key, t) in enumerate(THEMES.items()):
+            tile = ctk.CTkFrame(grid, width=196, height=64, corner_radius=12, fg_color=t["PANEL"], border_width=2,
+                                border_color=AQUA if key == self.cfg.theme else t["PANEL_HI"])
+            tile.grid(row=i // 3, column=i % 3, padx=5, pady=5)
+            tile.grid_propagate(False)
+            ctk.CTkLabel(tile, text=t["name"], text_color=t["CREAM"], font=("Segoe UI", 12, "bold"),
+                         anchor="w").place(x=12, y=8)
+            for j, col in enumerate((t["BG"], t["AQUA"], t["GOLD"], t["PANEL_HI"])):
+                ctk.CTkFrame(tile, width=22, height=14, corner_radius=5, fg_color=col, border_width=1,
+                             border_color=t["MUTED"]).place(x=12 + j * 28, y=38)
+            for w in [tile, *tile.winfo_children()]:
+                w.bind("<Button-1>", lambda _e, k=key: self._pick_theme_tile(k))
+            self.theme_tiles[key] = tile
         self._label(s, "Akzentfarbe (Klick waehlt sie sofort)")
         sw = ctk.CTkFrame(s, fg_color="transparent")
         sw.pack(anchor="w", pady=(4, 6))
@@ -3227,6 +3238,11 @@ class App(ctk.CTk):
     def _set_mod(self, slug, var):
         self.cfg.mods[slug] = bool(var.get())
         self.cfg.save()
+
+    def _pick_theme_tile(self, key):
+        for k, tile in self.theme_tiles.items():
+            tile.configure(border_color=AQUA if k == key else THEMES[k]["PANEL_HI"])
+        self._set_theme(key)
 
     def _set_theme(self, key):
         self.cfg.theme = key

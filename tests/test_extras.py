@@ -846,3 +846,16 @@ class VersionTests(unittest.TestCase):
             be._copy_local_mods({}, d, logs.append, "1.21.11")
             m.assert_not_called()
         self.assertTrue(any("nur fuer Minecraft" in l for l in logs))
+
+
+class ThemeTests(unittest.TestCase):
+    def test_all_themes_complete(self):
+        import re
+        import theme
+        keys = set(theme.THEMES["insel"])
+        self.assertGreaterEqual(len(theme.THEMES), 20)
+        for k, t in theme.THEMES.items():
+            self.assertEqual(set(t), keys, k)
+            for c, v in t.items():
+                if c != "name":
+                    self.assertTrue(re.fullmatch(r"#[0-9a-fA-F]{6}", v), (k, c, v))
