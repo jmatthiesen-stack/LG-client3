@@ -1,3 +1,2 @@
-com.mojang.blaze3d.platform.InputConstants
-net.minecraft.client.KeyMapping
-net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper
+com.mojang.blaze3d.platform.InputConstants$Key
+com.mojang.blaze3d.platform.InputConstants$Type
