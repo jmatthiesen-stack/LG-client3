@@ -315,6 +315,16 @@ public class CosmeticsModule extends LogicModule {
         return out;
     }
 
+    /** Tastaturtaste, die ein Rad geoeffnet hat (fuer "halten und loslassen"); -1, wenn es keine Tastaturtaste ist. */
+    private static int holdKey(KeyMapping km) {
+        try {
+            InputConstants.Key k = KeyMappingHelper.getBoundKeyOf(km);
+            return k.getType() == InputConstants.Type.KEYSYM ? k.getValue() : -1;
+        } catch (Throwable t) {
+            return -1;
+        }
+    }
+
     // ----------------------------------------------------------------- Takt
     @Override
     public void tick() {
@@ -322,9 +332,10 @@ public class CosmeticsModule extends LogicModule {
         if (p == null || mc().level == null) return;
         ticks++;
         if (mc().gui.screen() == null) {
-            while (emoteKey.consumeClick()) mc().setScreenAndShow(new de.legendeninsel.gui.EmoteWheelScreen());
+            while (emoteKey.consumeClick())
+                mc().setScreenAndShow(new de.legendeninsel.gui.EmoteWheelScreen(de.legendeninsel.gui.EmoteWheel.EMOTES, holdKey(emoteKey)));
             while (cosmeWheelKey.consumeClick())
-                mc().setScreenAndShow(new de.legendeninsel.gui.EmoteWheelScreen(de.legendeninsel.gui.EmoteWheel.COSMETICS));
+                mc().setScreenAndShow(new de.legendeninsel.gui.EmoteWheelScreen(de.legendeninsel.gui.EmoteWheel.COSMETICS, holdKey(cosmeWheelKey)));
             while (shopKey.consumeClick()) mc().setScreenAndShow(new de.legendeninsel.gui.ShopScreen(null, Type.EFFECT));
         }
         boolean show = firstPerson.asBool() || !mc().options.getCameraType().isFirstPerson();
@@ -632,6 +643,10 @@ public class CosmeticsModule extends LogicModule {
                 if (t % 5 == 0) {
                     spawn(ParticleTypes.END_ROD, x + (rnd.nextDouble() - 0.5) * 2.0, y + 1.4 + rnd.nextDouble(),
                             z + (rnd.nextDouble() - 0.5) * 2.0, 0, 0.01, 0);
+                }
+                if (t % 6 == 0) {   // Bluetenblaetter wehen ueber die Insel
+                    spawn(ParticleTypes.CHERRY_LEAVES, x + (rnd.nextDouble() - 0.5) * 3.0, y + 2.4 + rnd.nextDouble(),
+                            z + (rnd.nextDouble() - 0.5) * 3.0, 0.02, -0.01, 0.01);
                 }
                 break;
             case "highfive":

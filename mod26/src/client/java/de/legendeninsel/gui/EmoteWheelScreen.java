@@ -30,9 +30,45 @@ public class EmoteWheelScreen extends Screen {
         this(EmoteWheel.EMOTES);
     }
 
+    /** Taste, die das Rad geoeffnet hat (-1 = keine). Gehalten + losgelassen waehlt den Platz unter der Maus. */
+    private int holdKey = -1;
+    private final long openedAt = net.minecraft.util.Util.getMillis();
+    private boolean heldLong;
+
     public EmoteWheelScreen(EmoteWheel wheel) {
+        this(wheel, -1);
+    }
+
+    public EmoteWheelScreen(EmoteWheel wheel, int holdKey) {
         super(Component.literal(wheel.title + "-Rad"));
         this.wheel = wheel;
+        this.holdKey = holdKey;
+    }
+
+    private boolean keyStillDown() {
+        try {
+            return com.mojang.blaze3d.platform.InputConstants.isKeyDown(this.minecraft.getWindow(), holdKey);
+        } catch (Throwable t) {
+            return true;   // nicht pruefbar: Rad bleibt offen (Klick-Modus)
+        }
+    }
+
+    /** Halten-und-loslassen: Taste gedrueckt halten, mit der Maus zielen, loslassen = ausfuehren. */
+    private void holdLogic(double mx, double my) {
+        if (holdKey < 0 || edit) return;
+        long age = net.minecraft.util.Util.getMillis() - openedAt;
+        if (keyStillDown()) {
+            if (age > 220) heldLong = true;
+            return;
+        }
+        if (!heldLong) {          // nur kurz getippt: Rad bleibt offen, man klickt wie bisher
+            holdKey = -1;
+            return;
+        }
+        holdKey = -1;
+        int s = hoverSlot(mx, my);
+        if (s >= 0) play(wheel.get(s));
+        else this.onClose();
     }
 
     private double mouseGuiX() {
@@ -168,8 +204,10 @@ public class EmoteWheelScreen extends Screen {
         wasDown = down;
         if (clickPending) {
             clickPending = false;
+            holdKey = -1;       // wer klickt, nutzt das Rad im Klick-Modus
             handleClick(mx, my);
         }
+        holdLogic(mx, my);
         ctx.fill(0, 0, this.width, this.height, 0x99000000);
         int hover = hoverSlot(mx, my);
         for (int i = 0; i < EmoteWheel.SLOTS; i++) {
@@ -214,7 +252,8 @@ public class EmoteWheelScreen extends Screen {
                 ctx.text(this.font, it.name, lx + 14, y + 3, sel ? Theme.GOLD : Theme.CREAM, true);
             }
         } else {
-            ctx.centeredText(this.font, (wheel.cosmetic ? "Klick / Zahl 1-8 = an/aus" : "Klick / Zahl 1-8 = abspielen")
+            ctx.centeredText(this.font, (holdKey >= 0 ? "Taste halten, Maus zum Emote bewegen, loslassen"
+                    : wheel.cosmetic ? "Klick / Zahl 1-8 = an/aus" : "Klick / Zahl 1-8 = abspielen")
                     + "   |   E = Bearbeiten   |   ESC = zu",
                     this.width / 2, this.height - 18, Theme.MUTED);
         }
