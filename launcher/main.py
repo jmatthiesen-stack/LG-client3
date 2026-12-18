@@ -4325,6 +4325,10 @@ if __name__ == "__main__":
             if updater_ui.run_startup_update():
                 be.append_log("[Updater] Launcher-Prozess endet fuer den EXE-Neustart.")
                 sys.exit(0)
+            os.environ["LEGENDENINSEL_NO_UPDATE"] = "1"
+            be.append_log("[Start] Update-Fenster geschlossen; starte das Hauptfenster in einem frischen Prozess.")
+            be.restart_launcher()
+            sys.exit(0)
         be.append_log(f"[Start] Build {be.current_build()}: Hauptfenster wird gestartet.")
         App().mainloop()
         be.append_log("[Start] Hauptfenster wurde geschlossen.")
