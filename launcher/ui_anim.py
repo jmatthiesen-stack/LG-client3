@@ -25,6 +25,8 @@ class AnimButton(ctk.CTkButton):
         kw.setdefault("font", ("Segoe UI", 12, "bold"))
         self._base_border = kw.get("border_width", 0)
         self._base_border_color = kw.get("border_color")
+        self._press_color = (self._base_border_color if isinstance(self._base_border_color, str)
+                             and self._base_border_color.startswith("#") else "#9AEAF0")
         super().__init__(master, **kw)
         try:
             self.bind("<ButtonPress-1>", self._press, add="+")
@@ -33,7 +35,7 @@ class AnimButton(ctk.CTkButton):
 
     def _press(self, _e=None):
         try:
-            self.configure(border_width=3, border_color="#FFFFFF")
+            self.configure(border_width=max(2, self._base_border), border_color=self._press_color)
             self.after(130, self._unpress)
         except Exception:  # noqa: BLE001
             pass
@@ -118,12 +120,14 @@ class NavItem(ctk.CTkFrame):
 
     def __init__(self, master, icon: str, label: str, command, fg="#14161E", hi="#1E212D", glow="#8B7CFF",
                  text="#F1F2F8", muted="#8A8FA6", gold="#FFB84D"):
-        super().__init__(master, fg_color="transparent", corner_radius=14, width=88, height=62, border_width=2,
+        super().__init__(master, fg_color="transparent", corner_radius=16, width=98, height=66, border_width=1,
                          border_color=fg)
         self._c = dict(fg=fg, hi=hi, glow=glow, text=text, muted=muted, gold=gold)
         self._sel = False
         self.pack_propagate(False)
-        self._icon = ctk.CTkLabel(self, text=icon, font=("Segoe UI Symbol", 21), text_color=muted, height=30)
+        self._rail = ctk.CTkFrame(self, width=3, corner_radius=2, fg_color="transparent")
+        self._rail.place(x=4, rely=0.2, relheight=0.6)
+        self._icon = ctk.CTkLabel(self, text=icon, font=("Segoe UI Symbol", 22), text_color=muted, height=32)
         self._icon.pack(pady=(7, 0))
         self._label = ctk.CTkLabel(self, text=label.upper(), font=("Segoe UI", 9, "bold"), text_color=muted,
                                    height=14)
@@ -148,3 +152,4 @@ class NavItem(ctk.CTkFrame):
         self.configure(fg_color=c["hi"] if sel else "transparent", border_color=c["glow"] if sel else c["fg"])
         self._icon.configure(text_color=c["gold"] if sel else c["muted"])
         self._label.configure(text_color=c["text"] if sel else c["muted"])
+        self._rail.configure(fg_color=c["glow"] if sel else "transparent")
