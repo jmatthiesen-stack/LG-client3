@@ -107,6 +107,13 @@ class Hero(tk.Canvas):
         self.yaw = 14.0            # per Maus einstellbarer Drehwinkel
         self.turned_at = 0.0       # wann zuletzt gedreht wurde
         self._drag_x = None
+        self._press_xy = None
+        self._drag_moved = False
+        self.on_treasure = None
+        self.buddy_unlocked = False
+        self.buddy_visible = True
+        self.buddy_skin = None
+        self.buddy_slim = False
         self._bg_photo = None
         self._bg_size = None
         self._fig_photo = None
@@ -135,24 +142,45 @@ class Hero(tk.Canvas):
 
     def _turn_start(self, e):
         self._drag_x = e.x
+        self._press_xy = (e.x, e.y)
+        self._drag_moved = False
         self.configure(cursor="fleur")
 
     def _turn_move(self, e):
         if self._drag_x is None:
             return
+        if self._press_xy and abs(e.x - self._press_xy[0]) + abs(e.y - self._press_xy[1]) > 5:
+            self._drag_moved = True
         self.yaw = (self.yaw + (e.x - self._drag_x) * 0.9) % 360
         self._drag_x = e.x
         self.turned_at = time.time()
         if not self.animated:
             self._draw()
 
-    def _turn_end(self, _e):
+    def _turn_end(self, e):
+        if self._press_xy and not self._drag_moved:
+            w, h = self.winfo_width(), self.winfo_height()
+            k = 0.62 if w > 640 else 1.0
+            x0, y0, x1, y1 = scene.treasure_hitbox(w, h, k)
+            if x0 <= e.x <= x1 and y0 <= e.y <= y1 and self.on_treasure:
+                self.on_treasure()
+        self._press_xy = None
         self._drag_x = None
+        self._drag_moved = False
         self.configure(cursor="hand2")
 
     def set_look(self, equipped):
         """Getragene Kosmetik der Figur (Liste von IDs) setzen; None = Vorfuehr-Show."""
         self.look = None if equipped is None else list(equipped)
+
+    def set_buddy(self, unlocked: bool, visible: bool = True, skin=None, slim: bool = False):
+        """Schatz-Buddy als kleine 3D-Kosmetik an der Schulter zeigen."""
+        self.buddy_unlocked = bool(unlocked)
+        self.buddy_visible = bool(visible)
+        self.buddy_skin = skin
+        self.buddy_slim = bool(slim)
+        if not self.animated:
+            self._draw()
 
     def set_skin(self, img, slim: bool, name: str = ""):
         """Zeigt die Figur des Spielers auf der Insel (aufzurufen im UI-Thread)."""
@@ -177,8 +205,14 @@ class Hero(tk.Canvas):
         W, H = int(w), int(h)
         skin = self.skin if self.skin is not None else skin3d.default_skin()
         slim, look, name = self.skin_slim, self.look, self.player_name
-        if not self.animated:       # Sparmodus: einmal komplett zeichnen
-            self._show_bg(scene.render_scene(W, H, 0.0, skin, slim, look, self.yaw, name), W, H)
+        buddy_skin = None
+        buddy_slim = False
+        if self.buddy_unlocked and self.buddy_visible:
+            buddy_skin = self.buddy_skin if self.buddy_skin is not None else skin
+            buddy_slim = self.buddy_slim if self.buddy_skin is not None else slim
+        if not self.animated:       # Sparmodus: Szene einmal komplett zeichnen
+            self._show_bg(scene.render_scene(W, H, 0.0, skin, slim, look, self.yaw, name,
+                                             buddy_skin=buddy_skin, buddy_slim=buddy_slim), W, H)
             return
         if self._rend is None:
             self._rend = Renderer(10.0)       # Hintergrund
@@ -196,9 +230,11 @@ class Hero(tk.Canvas):
 
         def fig_job():
             try:
-                sprite, x, y = scene.render_figure(W, H, t, skin, slim, look, yaw, name)
+                sprite, x, y = scene.render_figure(W, H, t, skin, slim, look, yaw, name,
+                                                     buddy_skin=buddy_skin, buddy_slim=buddy_slim)
             except ValueError:   # kaputter Skin: Standardfigur zeigen
-                sprite, x, y = scene.render_figure(W, H, t, skin3d.default_skin(), False, look, yaw, name)
+                sprite, x, y = scene.render_figure(W, H, t, skin3d.default_skin(), False, look, yaw, name,
+                                                     buddy_skin=buddy_skin, buddy_slim=buddy_slim)
             return sprite, x, y, W, H
 
         if self._bg_photo is None:      # allererstes Bild sofort, damit nie ein leerer Kasten erscheint
@@ -267,6 +303,7 @@ class App(ctk.CTk):
         self._build_friends()
         be.register_custom_capes()
         self._build_cosmetics()
+        self._apply_buddy()
         self._build_shop()
         self._build_capeedit()
         self.hero.set_look(self.av_equipped)
@@ -382,6 +419,7 @@ class App(ctk.CTk):
         p.grid_columnconfigure(0, weight=1)
         self.hero = Hero(p, self.cfg.animations)
         self.hero.grid(row=0, column=0, sticky="nsew")
+        self.hero.on_treasure = self._unlock_treasure_buddy
 
         # Serverliste und Neuigkeiten teilen sich ein kompaktes Panel mit zwei klaren Ansichten.
         self.qj = ctk.CTkFrame(p, fg_color=PANEL, corner_radius=16, border_width=1, border_color=PANEL_HI,
@@ -429,6 +467,10 @@ class App(ctk.CTk):
                      text_color=CREAM, anchor="w", justify="left").pack(anchor="w")
         ctk.CTkLabel(skin_info, text="Zieh ihn mit der Maus\nlinks oder rechts.", font=("Segoe UI", 10),
                      text_color=MUTED, anchor="w", justify="left").pack(anchor="w", pady=(4, 0))
+        self.treasure_hint = ctk.CTkLabel(skin_info, text="Finde die goldene Truhe im Hintergrund.",
+                                          font=("Segoe UI", 9, "bold"), text_color=MUTED,
+                                          anchor="w", justify="left", wraplength=170)
+        self.treasure_hint.pack(anchor="w", pady=(5, 0))
 
         launch = ctk.CTkFrame(low, fg_color="transparent")
         launch.grid(row=0, column=1, sticky="nsew", padx=8, pady=10)
@@ -1492,6 +1534,19 @@ class App(ctk.CTk):
             f.grid(row=1, column=0, sticky="nsew")
             self.cos_pages[key] = f
 
+        self.buddy_panel = ctk.CTkFrame(self.cos_pages["Kosmetik"], fg_color=PANEL, corner_radius=14,
+                                        border_width=1, border_color=PANEL_HI)
+        self.buddy_panel.pack(fill="x", pady=(0, 8))
+        buddy_head = ctk.CTkFrame(self.buddy_panel, fg_color="transparent")
+        buddy_head.pack(fill="x", padx=12, pady=(8, 0))
+        ctk.CTkLabel(buddy_head, text="SCHATZ-BUDDY", font=("Segoe UI", 11, "bold"),
+                     text_color=AQUA).pack(side="left")
+        self.buddy_controls = ctk.CTkFrame(self.buddy_panel, fg_color="transparent")
+        self.buddy_controls.pack(fill="x", padx=12, pady=(4, 9))
+        self.buddy_visible_var = ctk.BooleanVar(value=bool(self.cfg.buddy_visible))
+        self.buddy_skin_options = {}
+        self._buddy_cosmetic_refresh()
+
         # Emotes
         ctk.CTkLabel(self.cos_pages["Emotes"], text="Klick auf ein Emote - die Figur spielt es ab. Im Spiel startest "
                      "du Emotes mit V.", text_color=MUTED, anchor="w").pack(fill="x", pady=(0, 6))
@@ -1733,6 +1788,102 @@ class App(ctk.CTk):
         self.cfg.profile["cosmetics"] = list(self.av_equipped)
         self.cfg.save()
         self.hero.set_look(self.av_equipped)
+
+    def _unlock_treasure_buddy(self):
+        if self.cfg.buddy_unlocked:
+            return
+        self.cfg.buddy_unlocked = True
+        self.cfg.buddy_visible = True
+        self.cfg.save()
+        self._apply_buddy()
+        self._buddy_cosmetic_refresh()
+        if not self.busy:
+            self.set_status("Achievement freigeschaltet: Schatzjäger!", AQUA)
+
+    def _apply_buddy(self):
+        entry = next((s for s in self.cfg.skins if s.get("file") == self.cfg.buddy_skin), None)
+        img, slim = None, False
+        if entry:
+            try:
+                img = Image.open(io.BytesIO(skins.read_skin(entry))).convert("RGBA")
+                slim = bool(entry.get("slim", False))
+            except (OSError, ValueError):
+                img = None
+        self.hero.set_buddy(self.cfg.buddy_unlocked, self.cfg.buddy_visible, img, slim)
+        if hasattr(self, "treasure_hint"):
+            if self.cfg.buddy_unlocked:
+                self.treasure_hint.configure(text="ACHIEVEMENT FREIGESCHALTET  ·  SCHATZJÄGER",
+                                             text_color=GOLD)
+            else:
+                self.treasure_hint.configure(text="Finde die goldene Truhe im Hintergrund.", text_color=MUTED)
+
+    def _buddy_cosmetic_refresh(self):
+        if not hasattr(self, "buddy_controls"):
+            return
+        for child in self.buddy_controls.winfo_children():
+            child.destroy()
+        if not self.cfg.buddy_unlocked:
+            ctk.CTkLabel(self.buddy_controls,
+                         text="Gesperrt — finde die goldene Truhe im Hauptmenue.",
+                         font=("Segoe UI", 10), text_color=MUTED, anchor="w").pack(fill="x")
+            return
+
+        ctk.CTkLabel(self.buddy_controls,
+                     text="Freigeschaltet! Waehle einen Skin fuer deinen Begleiter.",
+                     font=("Segoe UI", 10), text_color=CREAM, anchor="w").pack(fill="x", pady=(0, 5))
+        row = ctk.CTkFrame(self.buddy_controls, fg_color="transparent")
+        row.pack(fill="x")
+        options = {"Mein Minecraft-Skin": ""}
+        for entry in self.cfg.skins:
+            filename = entry.get("file", "")
+            if not filename:
+                continue
+            label = f"{entry.get('name', 'Skin')} · {filename}"
+            options[label] = filename
+        self.buddy_skin_options = options
+        self.buddy_skin_menu = ctk.CTkOptionMenu(
+            row, values=list(options), width=220, fg_color=PANEL_HI, button_color=HOVER,
+            command=self._buddy_skin_selected)
+        selected = next((label for label, file in options.items() if file == self.cfg.buddy_skin),
+                        "Mein Minecraft-Skin")
+        self.buddy_skin_menu.set(selected)
+        self.buddy_skin_menu.pack(side="left", padx=(0, 8))
+        self.buddy_visible_var.set(bool(self.cfg.buddy_visible))
+        ctk.CTkSwitch(row, text="Im Hauptmenue zeigen", variable=self.buddy_visible_var,
+                      progress_color=AQUA, text_color=CREAM, font=("Segoe UI", 10),
+                      command=self._buddy_visibility_changed).pack(side="left", padx=(0, 8))
+        AnimButton(self.buddy_controls, text="Eigenen Buddy-Skin waehlen", width=180, height=28,
+                   corner_radius=8, fg_color=PANEL_HI, hover_color=HOVER, text_color=CREAM,
+                   command=self._buddy_choose_skin).pack(anchor="e", pady=(6, 0))
+
+    def _buddy_skin_selected(self, label):
+        self.cfg.buddy_skin = self.buddy_skin_options.get(label, "")
+        self.cfg.save()
+        self._apply_buddy()
+
+    def _buddy_visibility_changed(self):
+        self.cfg.buddy_visible = bool(self.buddy_visible_var.get())
+        self.cfg.save()
+        self._apply_buddy()
+
+    def _buddy_choose_skin(self):
+        path = filedialog.askopenfilename(
+            title="Skin fuer den Schatz-Buddy waehlen", parent=self,
+            filetypes=[("Minecraft-Skin (PNG)", "*.png")])
+        if not path:
+            return
+        try:
+            data = Path(path).read_bytes()
+            skins.validate_png(data)
+            slim = bool(self.sk_slim.get()) if hasattr(self, "sk_slim") else False
+            entry = skins.add_skin(self.cfg, "Schatz-Buddy", data, slim)
+            self.cfg.buddy_skin = entry["file"]
+            self.cfg.save()
+            self._apply_buddy()
+            self._buddy_cosmetic_refresh()
+            self._sk_msg("Buddy-Skin aktualisiert.", AQUA)
+        except (OSError, ValueError) as e:
+            self._sk_msg(str(e), CORAL)
 
     def _sk_msg(self, text, color=MUTED):
         for w in (getattr(self, "sk_msg", None), getattr(self, "cos_msg", None), getattr(self, "cp_msg", None)):

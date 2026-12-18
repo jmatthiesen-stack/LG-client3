@@ -315,6 +315,9 @@ class Config:
     accent2: str = ""                             # eigene Zweitfarbe (Titel, Hervorhebung)
     servers: list = field(default_factory=list)   # eigene Server: {"name", "ip", "banner"(bool)}
     mascot_visible: bool = True                   # kleiner Buddy im Launcher
+    buddy_unlocked: bool = False                  # Achievement: Schatz-Buddy gefunden
+    buddy_skin: str = ""                          # Skin-Datei; leer = aktueller Minecraft-Skin
+    buddy_visible: bool = True                    # Schatz-Buddy an der Menuefigur zeigen
     mod_check_hours: int = 24                     # Mod-Updates nur alle N Stunden pruefen (0 = immer) - spart Daten
     minimize_on_launch: bool = False              # Launcher beim Spielstart verkleinern
     auto_update: bool = True                      # Updates im Hintergrund suchen und selbst installieren
@@ -374,7 +377,7 @@ class Config:
 
     _KEYS = ("client_id", "account", "friends", "discord_app_id", "discord_invite", "discord_presence",
              "skins", "theme", "profiles", "active_profile", "animations", "mod_check_hours",
-             "minimize_on_launch", "auto_update", "java_args", "cf_key", "browse_source", "mascot_visible", "accent", "accent2", "design", "servers")
+             "minimize_on_launch", "auto_update", "java_args", "cf_key", "browse_source", "mascot_visible", "buddy_unlocked", "buddy_skin", "buddy_visible", "accent", "accent2", "design", "servers")
 
     @classmethod
     def load(cls) -> "Config":

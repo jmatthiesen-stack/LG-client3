@@ -10,6 +10,17 @@ from PIL import Image, ImageDraw, ImageFilter
 import avatar
 
 CYCLE = 36.0
+TREASURE_X, TREASURE_Y = 0.56, 0.84
+TREASURE_W, TREASURE_H = 54, 36
+
+
+def treasure_hitbox(w: int, h: int, scale: float = 1.0) -> tuple[float, float, float, float]:
+    """Klickbereich der Truhe in der auf die Szene hochskalierten Ansicht."""
+    scale = max(0.01, float(scale))
+    x0, y0 = w * TREASURE_X, h * TREASURE_Y
+    return x0, y0, x0 + TREASURE_W / scale, y0 + TREASURE_H / scale
+
+
 OUTFITS = [["crown", "cape_royal"], ["hat_wizard", "cape_galaxy"], ["wings_angel", "band_gold"],
            ["antlers", "backpack", "glasses"], ["hat_santa", "pet_slime"]]
 
@@ -189,15 +200,16 @@ def background(w: int, h: int) -> Image.Image:
                    (sx0 + math.cos(ang + 0.35) * 8, sy0 + math.sin(ang + 0.35) * 8)], fill=(238, 120, 80))
     d.rounded_rectangle((w * 0.80, h * 0.93, w * 0.80 + 84, h * 0.93 + 9), 4, fill=(150, 118, 84))
     # Kiste mit Goldschimmer
-    cx, cy = w * 0.70, h * 0.84
+    cx, cy = w * TREASURE_X, h * TREASURE_Y
     gl = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     gdr = ImageDraw.Draw(gl)
     for i in range(10, 0, -1):
-        gdr.ellipse((cx + 27 - i * 8, cy + 10 - i * 5, cx + 27 + i * 8, cy + 10 + i * 5), fill=(255, 214, 90, 9))
+        gdr.ellipse((cx + TREASURE_W / 2 - i * 8, cy + 10 - i * 5,
+                     cx + TREASURE_W / 2 + i * 8, cy + 10 + i * 5), fill=(255, 214, 90, 9))
     img.paste(gl, (0, 0), gl)
     d = ImageDraw.Draw(img)
-    d.rectangle((cx, cy, cx + 54, cy + 36), fill=(120, 76, 40), outline=(60, 38, 20), width=3)
-    d.rectangle((cx, cy + 10, cx + 54, cy + 16), fill=(222, 178, 60))
+    d.rectangle((cx, cy, cx + TREASURE_W, cy + TREASURE_H), fill=(120, 76, 40), outline=(60, 38, 20), width=3)
+    d.rectangle((cx, cy + 10, cx + TREASURE_W, cy + 16), fill=(222, 178, 60))
     d.rectangle((cx + 23, cy + 8, cx + 31, cy + 20), fill=(250, 214, 90), outline=(120, 90, 30))
     # Dunst am Berg
     haze = Image.new("RGBA", (w, h), (0, 0, 0, 0))
@@ -279,9 +291,26 @@ def sprite_pad(h: int) -> int:
     return max(30, int(h * 0.1))
 
 
+_BUDDY_CACHE: dict = {}
+
+
+def _buddy_sprite(skin, yaw: float, slim: bool, size: tuple[int, int]) -> Image.Image:
+    # Die kleine Figur bewegt sich mit dem Skin mit, braucht aber keine 30 neuen Renderbilder pro Sekunde.
+    yaw = round(yaw / 5.0) * 5.0
+    key = (id(skin), bool(slim), yaw, int(size[0]), int(size[1]))
+    cached = _BUDDY_CACHE.get(key)
+    if cached is not None and cached[0] is skin:
+        return cached[1]
+    img = skin3d_render(skin, yaw, slim, size, None, [])
+    if len(_BUDDY_CACHE) >= 96:
+        _BUDDY_CACHE.clear()
+    _BUDDY_CACHE[key] = (skin, img)
+    return img
+
+
 def render_figure(w: int, h: int, t: float, skin, slim: bool = False, look=None, yaw=None,
-                  name: str = "") -> tuple[Image.Image, int, int]:
-    """Nur die Figur (mit Namensschild) als durchsichtiges Bild plus Position (x, y) in der Szene."""
+                  name: str = "", buddy_skin=None, buddy_slim: bool = False) -> tuple[Image.Image, int, int]:
+    """3D-Figur samt Namensschild und optionalem Schatz-Buddy als transparentes Szenen-Sprite."""
     st = script(t)
     if look is not None:                      # echte Ausruestung des Spielers statt Vorfuehr-Show
         p = t % CYCLE
@@ -298,6 +327,17 @@ def render_figure(w: int, h: int, t: float, skin, slim: bool = False, look=None,
     if yaw is None:
         yaw = 14 + 10 * math.sin(t * 0.5)
     fig = skin3d_render(skin, yaw, slim, (fw, fig_h), pose, extras)
+    if buddy_skin is not None:
+        bw, bh = max(18, int(fw * 0.23)), max(28, int(fig_h * 0.23))
+        buddy = _buddy_sprite(buddy_skin, yaw, buddy_slim, (bw, bh))
+        angle = math.radians(yaw)
+        unit = min(fw / 26.0, fig_h / 44.0)
+        shoulder_x = (8.0 * math.cos(angle) + 4.0 * math.sin(angle)) * unit
+        bx = int(round(fw * 0.5 + shoulder_x - bw * 0.5))
+        by = int(round(fig_h * 0.30 + math.sin(t * 2.7) * max(1, fig_h * 0.006)))
+        bx = max(0, min(fw - bw, bx))
+        by = max(0, min(fig_h - bh, by))
+        fig.alpha_composite(buddy, dest=(bx, by))
     pad = sprite_pad(h)
     sprite = Image.new("RGBA", (fw, fig_h + pad), (0, 0, 0, 0))
     sprite.paste(fig, (0, pad), fig)
@@ -306,11 +346,13 @@ def render_figure(w: int, h: int, t: float, skin, slim: bool = False, look=None,
     return sprite, fx, fy - pad
 
 
-def render_scene(w: int, h: int, t: float, skin, slim: bool = False, look=None, yaw=None, name: str = "") -> Image.Image:
-    """look: Liste getragener Kosmetik (None = Vorfuehr-Show); yaw: Drehwinkel (None = sanftes Schwenken)."""
+def render_scene(w: int, h: int, t: float, skin, slim: bool = False, look=None, yaw=None, name: str = "",
+                 buddy_skin=None, buddy_slim: bool = False) -> Image.Image:
+    """look: getragene Kosmetik; buddy_skin: eigener Skin des Schatz-Buddys."""
     img = render_decor(w, h, t)
     if skin is not None:
-        sprite, x, y = render_figure(w, h, t, skin, slim, look, yaw, name)
+        sprite, x, y = render_figure(w, h, t, skin, slim, look, yaw, name,
+                                     buddy_skin=buddy_skin, buddy_slim=buddy_slim)
         img.paste(sprite, (x, y), sprite)
     return img
 
