@@ -8,6 +8,7 @@ from __future__ import annotations
 import math
 import threading
 import time
+import webbrowser
 import tkinter as tk
 
 import customtkinter as ctk
@@ -40,6 +41,7 @@ class UpdateSplash(ctk.CTk):
         self.proceed = False          # True: normal weiter zum Launcher
         self._phase = 0.0
         self._info = None
+        self.download_url = None
 
         # Eine kompakte, klar gegliederte Update-Seite im bestehenden Insel-Farbschema.
         self.shell = ctk.CTkFrame(self, fg_color=PANEL, corner_radius=18, border_width=1,
@@ -73,6 +75,8 @@ class UpdateSplash(ctk.CTk):
         self.detail.pack()
         self.buttons = ctk.CTkFrame(self.shell, fg_color="transparent")
         self.buttons.pack(pady=(8, 0))
+        self.download_link_frame = ctk.CTkFrame(self.shell, fg_color="transparent")
+        self.download_link_frame.pack(pady=(5, 0))
         self.after(30, self._animate)
         self.after(250, self._start_check)
 
@@ -106,6 +110,19 @@ class UpdateSplash(ctk.CTk):
         for w in self.buttons.winfo_children():
             w.destroy()
 
+    def _show_exe_download(self):
+        for w in self.download_link_frame.winfo_children():
+            w.destroy()
+        if not self.download_url:
+            return
+        AnimButton(self.download_link_frame, text="Client-EXE direkt herunterladen", width=230, height=28,
+                   fg_color=BG, text_color=AQUA, hover_color=PANEL,
+                   command=self._open_exe_download).pack()
+
+    def _open_exe_download(self):
+        if self.download_url:
+            webbrowser.open(self.download_url)
+
     def _start_check(self):
         self._clear_buttons()
         self.bar.configure(mode="indeterminate")
@@ -137,6 +154,8 @@ class UpdateSplash(ctk.CTk):
 
     def _download(self, info):
         self._info = info
+        self.download_url = (info.get("assets") or {}).get("LegendenInsel.exe")
+        self._show_exe_download()
         self.bar.stop()
         self.bar.configure(mode="determinate")
         self.bar.set(0)
