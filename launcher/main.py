@@ -4319,11 +4319,14 @@ def _install_crash_handler():
 
 if __name__ == "__main__":
     _install_crash_handler()
-    if getattr(sys, "frozen", False) and not os.environ.get("LEGENDENINSEL_NO_UPDATE"):
-        import updater_ui
-        if updater_ui.run_startup_update():
-            sys.exit(0)
     try:
+        if getattr(sys, "frozen", False) and not os.environ.get("LEGENDENINSEL_NO_UPDATE"):
+            import updater_ui
+            if updater_ui.run_startup_update():
+                be.append_log("[Updater] Launcher-Prozess endet fuer den EXE-Neustart.")
+                sys.exit(0)
+        be.append_log(f"[Start] Build {be.current_build()}: Hauptfenster wird gestartet.")
         App().mainloop()
+        be.append_log("[Start] Hauptfenster wurde geschlossen.")
     except Exception:  # noqa: BLE001
         sys.excepthook(*sys.exc_info())
