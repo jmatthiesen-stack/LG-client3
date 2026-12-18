@@ -341,35 +341,55 @@ class App(ctk.CTk):
         self.nav: dict[str, NavItem] = {}
         self.mod_vars: dict[str, ctk.BooleanVar] = {}
 
+        be.append_log("[Start] App-Init: Grid wird eingerichtet.")
         self.grid_columnconfigure(1, weight=1)
         self.grid_rowconfigure(0, weight=0)
         self.grid_rowconfigure(1, weight=1)
-        self._build_sidebar()
-        self._build_play()
-        self._build_profiles()
-        self._build_servers()
-        self._build_shots()
-        self._build_mods()
-        self._build_friends()
-        be.register_custom_capes()
-        self._build_cosmetics()
-        self._apply_buddy()
-        self._build_shop()
-        self._build_capeedit()
-        self.hero.set_look(self.av_equipped)
-        self._build_skins()
-        self._build_capes()
-        self._build_bedrock()
-        self._build_settings()
-        self._build_legal()
-        self._build_tex()
-        self.show("play")
-        self._build_mascot()
+        self._init_step("Sidebar", self._build_sidebar)
+        self._init_step("Spielen-Seite", self._build_play)
+        self._init_step("Profile", self._build_profiles)
+        self._init_step("Server", self._build_servers)
+        self._init_step("Screenshots", self._build_shots)
+        self._init_step("Mods", self._build_mods)
+        self._init_step("Freunde", self._build_friends)
+        self._init_step("Capes registrieren", be.register_custom_capes)
+        self._init_step("Kosmetik", self._build_cosmetics)
+        self._init_step("Buddy", self._apply_buddy)
+        self._init_step("Shop", self._build_shop)
+        self._init_step("Cape-Editor", self._build_capeedit)
+        self._init_step("Skin-Ansicht", lambda: self.hero.set_look(self.av_equipped))
+        self._init_step("Skins", self._build_skins)
+        self._init_step("Capes", self._build_capes)
+        self._init_step("Bedrock", self._build_bedrock)
+        self._init_step("Einstellungen", self._build_settings)
+        self._init_step("Impressum", self._build_legal)
+        self._init_step("Texturen", self._build_tex)
+        self._init_step("Hauptseite anzeigen", lambda: self.show("play"))
+        self._init_step("Maskottchen", self._build_mascot)
         self.after(4000, self._check_update)
-        self._refresh_account()
+        self._init_step("Konto aktualisieren", self._refresh_account)
         self.after(50, self._pump)
         self.after(100, self._spin)
-        self._refresh_hero_skin()
+        self._init_step("Skin aktualisieren", self._refresh_hero_skin)
+        be.append_log("[Start] App-Init abgeschlossen.")
+
+    def _init_step(self, label, callback):
+        be.append_log(f"[Start] App-Init beginnt: {label}")
+        result = callback()
+        try:
+            root_exists = bool(self.winfo_exists())
+        except Exception as e:  # noqa: BLE001
+            root_exists = f"{type(e).__name__}: {e}"
+        be.append_log(f"[Start] App-Init abgeschlossen: {label}; root_exists={root_exists}")
+        return result
+
+    def destroy(self):
+        be.append_log("[Start] App.destroy() aufgerufen.")
+        return super().destroy()
+
+    def report_callback_exception(self, exc, value, tb):
+        be.append_log(f"[Tk] UI-Callback-Fehler: {value!r}")
+        sys.excepthook(exc, value, tb)
 
     # ------------------------------------------------------------- Thread -> UI
     def ui(self, fn):
@@ -4294,9 +4314,20 @@ class App(ctk.CTk):
             self.ui(lambda: self.bar.set(0))
 
 
+_CRASH_LOG_HANDLE = None
+
+
 def _install_crash_handler():
     """Unerwartete Fehler landen im Protokoll und in einem Fenster, statt dass der Launcher still haengt."""
+    import faulthandler
     import traceback
+
+    global _CRASH_LOG_HANDLE
+    try:
+        _CRASH_LOG_HANDLE = be.log_path().open("a", encoding="utf-8")
+        faulthandler.enable(file=_CRASH_LOG_HANDLE, all_threads=True)
+    except Exception:  # noqa: BLE001
+        _CRASH_LOG_HANDLE = None
 
     def show(kind, value, tb):
         text = "".join(traceback.format_exception(kind, value, tb))
@@ -4329,8 +4360,13 @@ if __name__ == "__main__":
             be.append_log("[Start] Update-Fenster geschlossen; starte das Hauptfenster in einem frischen Prozess.")
             be.restart_launcher()
             sys.exit(0)
-        be.append_log(f"[Start] Build {be.current_build()}: Hauptfenster wird gestartet.")
-        App().mainloop()
+        be.append_log(f"[Start] Build {be.current_build()}: Hauptfenster wird konstruiert.")
+        app = App()
+        root_exists = bool(app.winfo_exists())
+        be.append_log(f"[Start] App-Objekt erstellt; root_exists={root_exists}")
+        if not root_exists:
+            raise RuntimeError("Das Tk-Hauptfenster wurde schon waehrend des Aufbaus geschlossen.")
+        app.mainloop()
         be.append_log("[Start] Hauptfenster wurde geschlossen.")
     except Exception:  # noqa: BLE001
         sys.excepthook(*sys.exc_info())
