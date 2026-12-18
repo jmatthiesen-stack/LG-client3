@@ -2724,17 +2724,37 @@ class App(ctk.CTk):
         "Einstellungen": ("Design, Leistung und Launcher", "\u2699", "#58A6FF"),
         "Texturen": ("Mische einzelne Items aus mehreren Resource Packs", "\u25a9", "#F59E0B"),
         "Impressum": ("Quellen, Urheber und rechtliche Hinweise", "\u00a7", "#9AA5B1"),
+        "Screenshots": ("Deine Momente aus dem Spiel", "\u25a4", "#4DB6FF"),
+        "Skins": ("Gestalte deinen Charakter", "\u263a", "#FF8FB8"),
+        "Capes": ("Klassische und eigene Capes", "\u25ac", "#F2B84B"),
     }
 
     def _title(self, parent, text, inline=False):
-        """Einheitlicher Seitenkopf: farbiges Banner mit Symbol, Titel und Untertitel."""
+        """Einheitlicher Seitenkopf; auch kompakte Ansichten behalten das Seiten-Branding."""
         info = self._TITLE_INFO.get(text)
-        if inline or info is None:
+        if inline:
             f = ctk.CTkFrame(parent, fg_color="transparent")
-            if inline:
-                f.pack(side="left")
-            else:
-                f.pack(anchor="w", padx=28, pady=(22, 2))
+            f.pack(side="left")
+            if info is not None:
+                sub, glyph, accent = info
+                badge = ctk.CTkFrame(f, width=40, height=40, corner_radius=13, fg_color=accent)
+                badge.pack(side="left", padx=(0, 10))
+                badge.pack_propagate(False)
+                ctk.CTkLabel(badge, text=glyph, font=("Segoe UI Symbol", 18, "bold"),
+                             text_color="#FFFFFF").place(relx=0.5, rely=0.5, anchor="center")
+                col = ctk.CTkFrame(f, fg_color="transparent")
+                col.pack(side="left")
+                ctk.CTkLabel(col, text=text, font=("Segoe UI", 20, "bold"), text_color=CREAM,
+                             anchor="w").pack(anchor="w")
+                ctk.CTkLabel(col, text=sub, font=("Segoe UI", 10), text_color=MUTED,
+                             anchor="w").pack(anchor="w", pady=(1, 0))
+                return f
+            ctk.CTkFrame(f, width=5, height=30, corner_radius=3, fg_color=AQUA).pack(side="left", padx=(0, 12))
+            ctk.CTkLabel(f, text=text, font=("Segoe UI", 26, "bold"), text_color=CREAM).pack(side="left")
+            return f
+        if info is None:
+            f = ctk.CTkFrame(parent, fg_color="transparent")
+            f.pack(anchor="w", padx=28, pady=(22, 2))
             ctk.CTkFrame(f, width=5, height=30, corner_radius=3, fg_color=AQUA).pack(side="left", padx=(0, 12))
             ctk.CTkLabel(f, text=text, font=("Segoe UI", 26, "bold"), text_color=CREAM).pack(side="left")
             return f
