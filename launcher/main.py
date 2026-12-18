@@ -22,6 +22,7 @@ import customtkinter as ctk
 from PIL import Image, ImageTk
 
 import appicon
+import buildinfo
 import ui_anim
 from ui_anim import AnimButton, NavItem, fade_border, slide_in
 import avatar
@@ -252,7 +253,9 @@ class Hero(tk.Canvas):
 class App(ctk.CTk):
     def __init__(self):
         super().__init__(fg_color=BG)
-        self.title("Legenden Insel")
+        self.client_name = ("Legenden Insel · ChatGPT" if getattr(buildinfo, "CHANNEL", "official") == "chatgpt"
+                            else "Legenden Insel")
+        self.title(self.client_name)
         self.geometry("1060x680")
         self.minsize(920, 620)
         try:  # eigenes Fenstersymbol (CTk setzt kurz nach dem Start sein eigenes - daher verzoegert)
@@ -356,7 +359,7 @@ class App(ctk.CTk):
         self.top_title = ctk.CTkLabel(left, text="SPIELEN", font=("Segoe UI", 17, "bold"), text_color=CREAM,
                                       anchor="w")
         self.top_title.pack(fill="x", pady=(10, 0))
-        ctk.CTkLabel(left, text=f"Legenden Insel  \u00b7  Build {be.current_build()}", font=("Segoe UI", 10),
+        ctk.CTkLabel(left, text=f"{self.client_name}  \u00b7  Build {be.current_build()}", font=("Segoe UI", 10),
                      text_color=MUTED, anchor="w").pack(fill="x")
         self.acc_btn = AnimButton(top, text="", width=110, height=34, corner_radius=10, fg_color=BG,
                                   hover_color=HOVER, command=self.on_account)
@@ -1743,7 +1746,7 @@ class App(ctk.CTk):
                     self._av_autoload()
                 self._sk_draw()
         finally:
-            self.after(40, self._spin)
+            self.after(33, self._spin)
 
     def _av_autoload(self):
         """Beim ersten Oeffnen den Skin des angemeldeten Spielers holen (ohne Klick)."""
