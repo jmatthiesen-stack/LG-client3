@@ -1296,7 +1296,7 @@ def check_update(timeout: float = 6.0) -> dict | None:
             matches = []
             for item in releases if isinstance(releases, list) else []:
                 tag = str(item.get("tag_name", ""))
-                match = re.fullmatch(r"chatgpt-build-(\\d+)", tag)
+                match = re.fullmatch(r"chatgpt-build-(\d+)", tag)
                 if match:
                     matches.append((int(match.group(1)), item))
             if not matches:
@@ -1308,7 +1308,7 @@ def check_update(timeout: float = 6.0) -> dict | None:
             r.raise_for_status()
             rel = r.json()
             tag = str(rel.get("tag_name", ""))
-            match = re.fullmatch(r"build-(\\d+)", tag)
+            match = re.fullmatch(r"build-(\d+)", tag)
             if not match:
                 return None
             num = int(match.group(1))
