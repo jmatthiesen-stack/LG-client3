@@ -972,3 +972,14 @@ class DiagnoseOfflineTests(unittest.TestCase):
         r = diagnose.scan_log(log)
         self.assertEqual(list(r["problems"]), ["[Render thread/ERROR]: Something really broken"])
         self.assertTrue(r["harmless"])
+
+
+class DiscordImageTests(unittest.TestCase):
+    def test_activity_contains_image(self):
+        import discord_rpc
+        d = discord_rpc.DiscordPresence("1")
+        sent = []
+        d.connect = lambda: True
+        d._command = lambda a: sent.append(a) or True
+        d.set_activity("x", "y", image="https://e/x.png")
+        self.assertEqual(sent[0]["activity"]["assets"]["large_image"], "https://e/x.png")

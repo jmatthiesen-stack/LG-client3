@@ -77,9 +77,9 @@ def banner(w, h, sub=True):
     return img.convert("RGB")
 
 
-def icon():
-    im = Image.new("RGBA", (64, 64), (12, 14, 30, 255))
-    im.alpha_composite(logo.logo(64))
+def icon(size=64):
+    im = Image.new("RGBA", (size, size), (12, 14, 30, 255))
+    im.alpha_composite(logo.logo(size))
     return im.convert("RGB")
 
 
@@ -91,4 +91,5 @@ if __name__ == "__main__":
     banner(1200, 300).save(out2 / "legendeninsel-banner-1200x300.png")
     banner(936, 120, sub=False).save(out2 / "legendeninsel-banner-468x60.png")   # 2x
     icon().save(out2 / "server-icon.png")
+    icon(512).save(out2 / "discord-icon-512.png")                  # Bild fuer den Discord-Status
     print("ok")
