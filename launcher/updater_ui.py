@@ -15,6 +15,7 @@ import customtkinter as ctk
 from ui_anim import AnimButton
 
 import backend as be
+import buildinfo
 import logo as logo_mod
 
 BG = "#0B1A2E"
@@ -31,7 +32,9 @@ W, H = 500, 360
 class UpdateSplash(ctk.CTk):
     def __init__(self):
         super().__init__()
-        self.title("Legenden Insel")
+        self.client_name = ("Legenden Insel · ChatGPT"
+                            if getattr(buildinfo, "CHANNEL", "official") == "chatgpt" else "Legenden Insel")
+        self.title(self.client_name)
         self.configure(fg_color=BG)
         self.overrideredirect(True)
         sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
@@ -60,7 +63,8 @@ class UpdateSplash(ctk.CTk):
 
         ctk.CTkLabel(self.shell, text="LEGENDEN INSEL", font=("Segoe UI", 19, "bold"),
                      text_color=CREAM).pack(pady=(0, 2))
-        ctk.CTkLabel(self.shell, text="CLIENT-UPDATE", font=("Segoe UI", 9, "bold"),
+        update_label = "CHATGPT-UPDATE" if getattr(buildinfo, "CHANNEL", "official") == "chatgpt" else "CLIENT-UPDATE"
+        ctk.CTkLabel(self.shell, text=update_label, font=("Segoe UI", 9, "bold"),
                      text_color=GOLD).pack(pady=(0, 7))
         self.status = ctk.CTkLabel(self.shell, text="Suche nach Updates ...",
                                    font=("Segoe UI", 13, "bold"), text_color=CREAM)
@@ -154,7 +158,7 @@ class UpdateSplash(ctk.CTk):
 
     def _download(self, info):
         self._info = info
-        self.download_url = (info.get("assets") or {}).get("LegendenInsel.exe")
+        self.download_url = (info.get("assets") or {}).get(info.get("exe_name", "LegendenInsel.exe"))
         self._show_exe_download()
         self.bar.stop()
         self.bar.configure(mode="determinate")
