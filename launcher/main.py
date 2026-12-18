@@ -665,7 +665,7 @@ class App(ctk.CTk):
                                       border_color=PANEL_HI)
         self.pf_search.pack(side="right", padx=14)
         self.pf_search.bind("<KeyRelease>", lambda e: self._refresh_profile_widgets())
-        self.pf_list = ctk.CTkScrollableFrame(body, fg_color="transparent", height=268, orientation="horizontal")
+        self.pf_list = ctk.CTkScrollableFrame(body, fg_color="transparent", height=300)
         self.pf_list.pack(fill="x", pady=(0, 10))
 
         right = ctk.CTkScrollableFrame(body, fg_color=PANEL, corner_radius=14, border_width=1,
@@ -840,42 +840,47 @@ class App(ctk.CTk):
             kit = kits.KITS.get(x.get("kit", ""))
             color = x.get("color") or HOVER
             base_border = color if active else PANEL_HI
-            card = ctk.CTkFrame(self.pf_list, width=252, height=252, fg_color=PANEL, corner_radius=18,
-                                border_width=2, border_color=base_border)
-            card.pack(side="left", padx=7, pady=6)
+            card = ctk.CTkFrame(self.pf_list, height=80, fg_color=PANEL, corner_radius=16, border_width=2,
+                                border_color=base_border)
+            card.pack(fill="x", padx=6, pady=4)
             card.pack_propagate(False)
-            banner = ctk.CTkFrame(card, height=118, corner_radius=14, fg_color=color)
-            banner.pack(fill="x", padx=6, pady=(6, 0))
-            banner.pack_propagate(False)
+            icon = ctk.CTkFrame(card, width=62, height=62, corner_radius=12, fg_color=color)
+            icon.pack(side="left", padx=(10, 12), pady=8)
+            icon.pack_propagate(False)
             try:
-                art = scene.profile_art(480, 224, color if str(color).startswith("#") else "#2DE2E6",
+                art = scene.profile_art(124, 124, color if str(color).startswith("#") else "#2DE2E6",
                                         sum(map(ord, x["id"])))
-                ci = ctk.CTkImage(light_image=art, dark_image=art, size=(240, 112))
-                ctk.CTkLabel(banner, text="", image=ci, corner_radius=14).place(relx=0, rely=0, relwidth=1, relheight=1)
+                ci = ctk.CTkImage(light_image=art, dark_image=art, size=(62, 62))
+                ctk.CTkLabel(icon, text="", image=ci, corner_radius=12).place(relx=0, rely=0, relwidth=1, relheight=1)
             except Exception:  # noqa: BLE001
                 pass
-            ctk.CTkLabel(banner, text=x.get("icon") or "\u25cf", font=("Segoe UI", 34, "bold"),
+            ctk.CTkLabel(icon, text=x.get("icon") or "\u25cf", font=("Segoe UI", 22, "bold"),
                          text_color="#FFFFFF", fg_color="transparent").place(relx=0.5, rely=0.5, anchor="center")
+            btns = ctk.CTkFrame(card, fg_color="transparent")
+            btns.pack(side="right", padx=12)
+            AnimButton(btns, text="\u25b6  SPIELEN", width=118, height=36, corner_radius=10, fg_color=GOLD,
+                       text_color="#1A1204", hover_color="#FFD27A", font=("Segoe UI", 13, "bold"),
+                       command=lambda i=x["id"]: self._pf_play(i)).pack(side="left", padx=(0, 8))
+            AnimButton(btns, text="Bearbeiten" if not active else "\u2714 Aktiv", width=104, height=36,
+                       corner_radius=10, fg_color=PANEL_HI, hover_color=HOVER, font=("Segoe UI", 12),
+                       command=lambda i=x["id"]: self._select_profile(i)).pack(side="left")
+            mid = ctk.CTkFrame(card, fg_color="transparent")
+            mid.pack(side="left", fill="x", expand=True)
+            head = ctk.CTkFrame(mid, fg_color="transparent")
+            head.pack(fill="x", pady=(14, 0))
+            ctk.CTkLabel(head, text=x["name"], anchor="w", text_color=GOLD if active else CREAM,
+                         font=("Segoe UI", 17, "bold")).pack(side="left")
             if active:
-                ctk.CTkLabel(banner, text=" \u2605 AKTIV ", font=("Segoe UI", 10, "bold"), text_color="#1A1204",
-                             fg_color=GOLD, corner_radius=8).place(relx=0.96, rely=0.09, anchor="ne")
-            ctk.CTkLabel(card, text=x["name"], anchor="w", text_color=GOLD if active else CREAM,
-                         font=("Segoe UI", 17, "bold")).pack(fill="x", padx=14, pady=(8, 0))
+                ctk.CTkLabel(head, text=" \u2605 AKTIV ", font=("Segoe UI", 9, "bold"), text_color="#1A1204",
+                             fg_color=GOLD, corner_radius=7).pack(side="left", padx=8)
             n_mods = sum(1 for mod in be.CATALOG if x["mods"].get(mod.slug, mod.default)) \
                 + len(x.get("extra_mods", [])) + 2
-            chips = ctk.CTkFrame(card, fg_color="transparent")
-            chips.pack(fill="x", padx=12, pady=(2, 0))
-            for txt in (kit["name"] if kit else "Eigenes Profil", f"{x['ram_gb']} GB", f"{n_mods} Mods"):
-                ctk.CTkLabel(chips, text=f" {txt} ", font=("Segoe UI", 10, "bold"), text_color=CREAM,
-                             fg_color=PANEL_HI, corner_radius=7).pack(side="left", padx=(2, 3))
-            btns = ctk.CTkFrame(card, fg_color="transparent")
-            btns.pack(fill="x", padx=10, pady=(10, 0))
-            AnimButton(btns, text="\u25b6  SPIELEN", width=118, height=34, corner_radius=10, fg_color=GOLD,
-                       text_color="#1A1204", hover_color="#FFD27A", font=("Segoe UI", 13, "bold"),
-                       command=lambda i=x["id"]: self._pf_play(i)).pack(side="left")
-            AnimButton(btns, text="Bearbeiten" if not active else "\u2714 Aktiv", width=102, height=34,
-                       corner_radius=10, fg_color=PANEL_HI, hover_color=HOVER, font=("Segoe UI", 12),
-                       command=lambda i=x["id"]: self._select_profile(i)).pack(side="right")
+            pack = (x.get("pack") or {}).get("title")
+            meta = [f"\u25a3 Minecraft {be.mc_of(x)}", kit["name"] if kit else ("Modpack: " + pack if pack
+                                                                         else "Eigenes Profil"),
+                    f"{x['ram_gb']} GB RAM", f"{n_mods} Mods"]
+            ctk.CTkLabel(mid, text="   \u2502   ".join(meta), anchor="w", text_color=MUTED,
+                         font=("Segoe UI", 11)).pack(fill="x", pady=(2, 0))
             # Hover: Rahmen leuchtet sanft in der Profilfarbe auf
             glow = color if str(color).startswith("#") else AQUA
             card.bind("<Enter>", lambda e, c=card, g=glow: fade_border(c, PANEL_HI, g, 5, 16), add="+")
