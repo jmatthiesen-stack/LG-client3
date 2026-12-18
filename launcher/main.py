@@ -114,8 +114,6 @@ class Hero(tk.Canvas):
         self._bg_item = None
         self._rend = None
         self._rend_fig = None
-        self._title_key = None
-        self._texts = []
         self._t0 = time.time()
         rnd = random.Random(7)
         self.t = 0.0
@@ -127,7 +125,8 @@ class Hero(tk.Canvas):
                       rnd.random() * 6.28) for _ in range(70)]
         self.bind("<ButtonPress-1>", self._turn_start)
         self.bind("<B1-Motion>", self._turn_move)
-        self.bind("<ButtonRelease-1>", lambda e: setattr(self, "_drag_x", None))
+        self.bind("<ButtonRelease-1>", self._turn_end)
+        self.configure(cursor="hand2")
         if animated:
             self.after(60, self._tick)
         else:  # Sparmodus: Szene nur bei Groessenaenderung einmal zeichnen
@@ -136,6 +135,7 @@ class Hero(tk.Canvas):
 
     def _turn_start(self, e):
         self._drag_x = e.x
+        self.configure(cursor="fleur")
 
     def _turn_move(self, e):
         if self._drag_x is None:
@@ -145,6 +145,10 @@ class Hero(tk.Canvas):
         self.turned_at = time.time()
         if not self.animated:
             self._draw()
+
+    def _turn_end(self, _e):
+        self._drag_x = None
+        self.configure(cursor="hand2")
 
     def set_look(self, equipped):
         """Getragene Kosmetik der Figur (Liste von IDs) setzen; None = Vorfuehr-Show."""
@@ -175,7 +179,6 @@ class Hero(tk.Canvas):
         slim, look, name = self.skin_slim, self.look, self.player_name
         if not self.animated:       # Sparmodus: einmal komplett zeichnen
             self._show_bg(scene.render_scene(W, H, 0.0, skin, slim, look, self.yaw, name), W, H)
-            self._title_texts(w, h)
             return
         if self._rend is None:
             self._rend = Renderer(10.0)       # Hintergrund
@@ -208,7 +211,6 @@ class Hero(tk.Canvas):
         res = self._rend_fig.take()
         if res is not None and (res[3], res[4]) == (W, H):
             self._show_fig(*res[:3])
-        self._title_texts(w, h)
 
     def _show_bg(self, img, W, H):
         if self._bg_photo is not None and self._bg_size == (W, H) and hasattr(self._bg_photo, "paste"):
@@ -229,25 +231,6 @@ class Hero(tk.Canvas):
             self.itemconfigure(self._fig_item, image=self._fig_photo)
         self.coords(self._fig_item, x, y)
         self.tag_raise(self._fig_item)
-        for it in self._texts:
-            self.tag_raise(it)
-
-    def _title_texts(self, w, h):
-        key = (int(w), int(h), self.player_name)
-        if self._title_key == key:
-            return
-        self._title_key = key
-        for it in self._texts:
-            self.delete(it)
-        self._texts = []
-        size = max(26, int(w / 20))
-        sub = (f"Willkommen zurueck, {self.player_name}" if self.player_name
-               else "Dein Weg zur Legende beginnt auf der Insel")
-        for dx, col in ((2, "#05101E"), (0, "#FFFFFF")):
-            self._texts.append(self.create_text(w / 2 + dx, h * 0.09 + dx, text="LEGENDEN INSEL", fill=col,
-                                                font=("Georgia", size, "bold")))
-            self._texts.append(self.create_text(w / 2 + dx / 2, h * 0.09 + size * 1.3 + dx / 2, text=sub, fill=col,
-                                                font=("Georgia", 12, "italic")))
 
 
 class App(ctk.CTk):
@@ -400,22 +383,6 @@ class App(ctk.CTk):
         self.hero = Hero(p, self.cfg.animations)
         self.hero.grid(row=0, column=0, sticky="nsew")
 
-        # Profil- und Versionsinfo ist im Startbild sofort sichtbar.
-        self.home_profile_card = ctk.CTkFrame(p, fg_color=PANEL, corner_radius=14, border_width=1,
-                                              border_color=PANEL_HI, width=232, height=72)
-        self.home_profile_card.place(x=14, y=14)
-        self.home_profile_card.pack_propagate(False)
-        ctk.CTkLabel(self.home_profile_card, text="AKTIVES PROFIL", font=("Segoe UI", 9, "bold"),
-                     text_color=AQUA, anchor="w").pack(fill="x", padx=13, pady=(8, 0))
-        self.home_profile_name = ctk.CTkLabel(self.home_profile_card, text=self.cfg.profile["name"],
-                                              font=("Segoe UI", 14, "bold"), text_color=CREAM, anchor="w")
-        self.home_profile_name.pack(fill="x", padx=13)
-        self.home_profile_meta = ctk.CTkLabel(
-            self.home_profile_card,
-            text=f"Minecraft {be.mc_of(self.cfg.profile)}  ·  {self.cfg.profile['ram_gb']} GB RAM",
-            font=("Segoe UI", 10), text_color=MUTED, anchor="w")
-        self.home_profile_meta.pack(fill="x", padx=13, pady=(0, 7))
-
         # Serverliste und Neuigkeiten teilen sich ein kompaktes Panel mit zwei klaren Ansichten.
         self.qj = ctk.CTkFrame(p, fg_color=PANEL, corner_radius=16, border_width=1, border_color=PANEL_HI,
                                width=250)
@@ -446,48 +413,66 @@ class App(ctk.CTk):
                          justify="left", wraplength=190).pack(fill="x")
         self._home_panel("Server")
 
+        # Gemeinsamer Start-Dock: Skin-Hinweis, Startaktion und Status sind als eine Flaeche gestaltet.
         low = ctk.CTkFrame(p, fg_color=PANEL, corner_radius=18, border_width=1, border_color=PANEL_HI)
-        low.grid(row=1, column=0, sticky="ew", padx=16, pady=(8, 16))
-        low.grid_columnconfigure(0, weight=1)
-        head = ctk.CTkFrame(low, fg_color="transparent")
-        head.grid(row=0, column=0, sticky="ew", padx=20, pady=(12, 4))
-        head.grid_columnconfigure(0, weight=1)
-        self.status = ctk.CTkLabel(head, text="Bereit.", text_color=MUTED, anchor="w")
+        low.grid(row=1, column=0, sticky="ew", padx=16, pady=(8, 12))
+        low.grid_columnconfigure(0, weight=3)
+        low.grid_columnconfigure(1, weight=0, minsize=292)
+        low.grid_columnconfigure(2, weight=7)
+        low.grid_rowconfigure(0, weight=1)
+
+        skin_info = ctk.CTkFrame(low, fg_color="transparent")
+        skin_info.grid(row=0, column=0, sticky="nsew", padx=(18, 8), pady=12)
+        ctk.CTkLabel(skin_info, text="3D-SKIN", font=("Segoe UI", 10, "bold"),
+                     text_color=AQUA, anchor="w").pack(anchor="w", pady=(3, 3))
+        ctk.CTkLabel(skin_info, text="Dein Charakter\nist drehbar", font=("Segoe UI", 14, "bold"),
+                     text_color=CREAM, anchor="w", justify="left").pack(anchor="w")
+        ctk.CTkLabel(skin_info, text="Zieh ihn mit der Maus\nlinks oder rechts.", font=("Segoe UI", 10),
+                     text_color=MUTED, anchor="w", justify="left").pack(anchor="w", pady=(4, 0))
+
+        launch = ctk.CTkFrame(low, fg_color="transparent")
+        launch.grid(row=0, column=1, sticky="nsew", padx=8, pady=10)
+        self.play_meta = ctk.CTkLabel(
+            launch, text=f"{self.cfg.profile['name']}  ·  Minecraft {be.mc_of(self.cfg.profile)}",
+            font=("Segoe UI", 10), text_color=MUTED, wraplength=272)
+        self.play_meta.pack(pady=(0, 5))
+        self.play_btn = AnimButton(launch, text="INSEL BETRETEN", width=260, height=52, corner_radius=14,
+                                   fg_color=AQUA, hover_color=HOVER, text_color=ON_AQUA,
+                                   font=("Segoe UI", 16, "bold"), command=self.on_play)
+        self.play_btn.pack()
+        self.join_btn = AnimButton(launch, text="Direkt auf legendeninsel.net", width=260, height=29,
+                                   corner_radius=9, fg_color=PANEL_HI, hover_color=HOVER, text_color=CREAM,
+                                   font=("Segoe UI", 10), command=lambda: self.on_play(join=True))
+        self.join_btn.pack(pady=(6, 0))
+
+        status_area = ctk.CTkFrame(low, fg_color="transparent")
+        status_area.grid(row=0, column=2, sticky="nsew", padx=(8, 18), pady=10)
+        status_area.grid_columnconfigure(0, weight=1)
+        status_head = ctk.CTkFrame(status_area, fg_color="transparent")
+        status_head.grid(row=0, column=0, sticky="ew")
+        status_head.grid_columnconfigure(0, weight=1)
+        self.status = ctk.CTkLabel(status_head, text="Bereit.", text_color=MUTED, anchor="w")
         self.status.grid(row=0, column=0, sticky="ew")
-        self._log_visible = False
-        self.log_toggle = AnimButton(head, text="Protokoll anzeigen", width=132, height=25,
+        self.log_toggle = AnimButton(status_head, text="Protokoll anzeigen", width=132, height=25,
                                      corner_radius=8, fg_color="transparent", hover_color=PANEL_HI,
                                      text_color=MUTED, font=("Segoe UI", 10),
                                      command=self._toggle_log)
         self.log_toggle.grid(row=0, column=1, padx=(8, 0))
-        self.bar = ctk.CTkProgressBar(low, progress_color=AQUA, fg_color=BG, height=8)
+        self.srv_label = ctk.CTkLabel(status_area, text="Server: wird geprueft ...", text_color=MUTED,
+                                      font=("Segoe UI", 10), anchor="w")
+        self.srv_label.grid(row=1, column=0, sticky="w", pady=(4, 5))
+        self.bar = ctk.CTkProgressBar(status_area, progress_color=AQUA, fg_color=BG, height=8)
         self.bar.set(0)
-        self.bar.grid(row=1, column=0, sticky="ew", padx=20)
-        self.log = ctk.CTkTextbox(low, height=70, fg_color=BG, text_color=MUTED, font=("Consolas", 10))
-        self.log.grid(row=2, column=0, sticky="ew", padx=20, pady=(8, 6))
+        self.bar.grid(row=2, column=0, sticky="ew")
+        self._log_visible = False
+        self.log = ctk.CTkTextbox(status_area, height=54, fg_color=BG, text_color=MUTED,
+                                  font=("Consolas", 10))
+        self.log.grid(row=3, column=0, sticky="ew", pady=(6, 2))
         self.log.configure(state="disabled")
         self.log.grid_remove()
-
-        launch = ctk.CTkFrame(low, fg_color="transparent")
-        launch.grid(row=0, column=1, rowspan=2, padx=22, pady=(8, 4))
-        self.play_meta = ctk.CTkLabel(
-            launch, text=f"{self.cfg.profile['name']}  ·  Minecraft {be.mc_of(self.cfg.profile)}",
-            font=("Segoe UI", 10), text_color=MUTED, wraplength=230)
-        self.play_meta.pack(pady=(0, 4))
-        self.play_btn = AnimButton(launch, text="INSEL BETRETEN", width=240, height=54, corner_radius=16,
-                                   fg_color=GOLD, hover_color="#FFD27A", text_color="#1A1204",
-                                   font=("Georgia", 18, "bold"), command=self.on_play)
-        self.play_btn.pack()
-        self.srv_label = ctk.CTkLabel(launch, text="Server: wird geprueft ...", text_color=MUTED,
-                                      font=("Segoe UI", 10))
-        self.srv_label.pack(pady=(5, 0))
-        self.join_btn = AnimButton(low, text="Direkt auf legendeninsel.net", width=240, height=30,
-                                   corner_radius=10, fg_color=PANEL_HI, hover_color=HOVER, text_color=CREAM,
-                                   command=lambda: self.on_play(join=True))
-        self.join_btn.grid(row=2, column=1, padx=22, pady=(2, 0))
+        self.chips = ctk.CTkLabel(status_area, text="", text_color=AQUA, anchor="w", font=("Segoe UI", 11))
+        self.chips.grid(row=4, column=0, sticky="ew", pady=(4, 0))
         self.after(900, self._srv_check)
-        self.chips = ctk.CTkLabel(low, text="", text_color=AQUA, anchor="w", font=("Segoe UI", 12))
-        self.chips.grid(row=3, column=0, columnspan=2, sticky="ew", padx=20, pady=(0, 8))
 
     def _home_panel(self, value):
         self.qj_rows.pack_forget()
@@ -943,10 +928,6 @@ class App(ctk.CTk):
         names = [x["name"] for x in self.cfg.profiles]
         self.prof_menu.configure(values=names)
         self.prof_menu.set(pr["name"])
-        if hasattr(self, "home_profile_name"):
-            self.home_profile_name.configure(text=pr["name"])
-            self.home_profile_meta.configure(
-                text=f"Minecraft {be.mc_of(pr)}  ·  {pr['ram_gb']} GB RAM")
         if hasattr(self, "play_meta"):
             self.play_meta.configure(text=f"{pr['name']}  ·  Minecraft {be.mc_of(pr)}")
         self.pf_title.configure(text=pr["name"])
