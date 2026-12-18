@@ -6,6 +6,7 @@ Y- und X-Achse. Jedes Textur-Pixel wird als kleines Viereck gezeichnet (Painter-
 from __future__ import annotations
 
 import math
+from functools import lru_cache
 
 from PIL import Image, ImageDraw
 
@@ -25,6 +26,8 @@ def _parts(slim: bool):
 
 def normalize_skin(img: Image.Image) -> Image.Image:
     """Macht aus 64x32 (alt) ein 64x64-Skin (linke Gliedmassen gespiegelt kopiert)."""
+    if img.size == (64, 64) and img.mode == "RGBA":
+        return img
     img = img.convert("RGBA")
     if img.size == (64, 64):
         return img
@@ -51,6 +54,7 @@ def normalize_skin(img: Image.Image) -> Image.Image:
     return out
 
 
+@lru_cache(maxsize=128)
 def _faces(size, uv, center, grow):
     """Liefert Flaechen als (normal, [(texel_u, texel_v, Ecken(4x3))...])."""
     w, h, d = size
