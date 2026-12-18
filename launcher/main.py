@@ -3109,20 +3109,28 @@ class App(ctk.CTk):
 
     def _build_settings(self):
         outer = self._page("settings")
-        p = ctk.CTkScrollableFrame(outer, fg_color=BG)
-        p.pack(fill="both", expand=True)
-        self._title(p, "Einstellungen")
+        self._title(outer, "Einstellungen")
+        self.settings_tabs = ctk.CTkSegmentedButton(
+            outer, values=["Design", "Leistung", "Discord", "Erweitert", "Dateien"],
+            selected_color=AQUA, selected_hover_color=AQUA, unselected_color=PANEL,
+            unselected_hover_color=PANEL_HI, text_color=ON_AQUA, command=self._settings_tab)
+        self.settings_tabs.pack(fill="x", padx=24, pady=(0, 8))
+        self.settings_content = ctk.CTkFrame(outer, fg_color="transparent")
+        self.settings_content.pack(fill="both", expand=True)
+        self.settings_pages = {
+            key: ctk.CTkScrollableFrame(self.settings_content, fg_color=BG)
+            for key in ("Design", "Leistung", "Discord", "Erweitert", "Dateien")
+        }
 
-        # ---- Aussehen
-        s = self._section(p, "Aussehen", "Farbschema und eigene Farben. Aenderungen gelten nach einem Neustart "
-                                         "des Launchers (Knopf unten).")
-        self._label(s, "Farbschema")
+        # ---- Design
+        p = self.settings_pages["Design"]
+        s = self._section(p, "Farbschema", "Wähle die Grundstimmung für den Launcher.")
         self.theme_tiles: dict[str, ctk.CTkFrame] = {}
         grid = ctk.CTkFrame(s, fg_color="transparent")
-        grid.pack(anchor="w", pady=(4, 8))
+        grid.pack(anchor="w", pady=(2, 8))
         for i, (key, t) in enumerate(THEMES.items()):
-            tile = ctk.CTkFrame(grid, width=196, height=64, corner_radius=12, fg_color=t["PANEL"], border_width=2,
-                                border_color=AQUA if key == self.cfg.theme else t["PANEL_HI"])
+            tile = ctk.CTkFrame(grid, width=196, height=64, corner_radius=12, fg_color=t["PANEL"],
+                                border_width=2, border_color=AQUA if key == self.cfg.theme else t["PANEL_HI"])
             tile.grid(row=i // 3, column=i % 3, padx=5, pady=5)
             tile.grid_propagate(False)
             ctk.CTkLabel(tile, text=t["name"], text_color=t["CREAM"], font=("Segoe UI", 12, "bold"),
@@ -3133,113 +3141,121 @@ class App(ctk.CTk):
             for w in [tile, *tile.winfo_children()]:
                 w.bind("<Button-1>", lambda _e, k=key: self._pick_theme_tile(k))
             self.theme_tiles[key] = tile
-        self._label(s, "Akzentfarbe (Klick waehlt sie sofort)")
+
+        s = self._section(p, "Akzentfarben", "Passe die Highlights an dein Farbschema an.")
+        self._label(s, "Schnellwahl")
         sw = ctk.CTkFrame(s, fg_color="transparent")
-        sw.pack(anchor="w", pady=(4, 6))
+        sw.pack(anchor="w", pady=(3, 6))
         for i, col in enumerate(("#00B8E6", "#4F8DFF", "#9B5CFF", "#8B5CF6", "#EC4899", "#10B981", "#059669",
                                  "#14B8A6", "#F97316", "#F59E0B", "#EF4444", "#F43F5E", "#6366F1", "#64748B")):
-            AnimButton(sw, text="", width=30, height=30, corner_radius=8, fg_color=col, hover_color=col,
-                          command=lambda c=col: self._quick_accent(c)).grid(row=i // 7, column=i % 7, padx=3,
-                                                                           pady=3)
-        self._label(s, "Eigene Farben (optional)")
+            AnimButton(sw, text="", width=32, height=32, corner_radius=9, fg_color=col, hover_color=col,
+                       command=lambda c=col: self._quick_accent(c)).grid(row=i // 7, column=i % 7, padx=3,
+                                                                         pady=3)
+        self._label(s, "Eigene Farben")
         crow = ctk.CTkFrame(s, fg_color="transparent")
-        crow.pack(anchor="w", pady=(4, 2))
+        crow.pack(anchor="w", pady=(3, 2))
         self.accent_entry = ctk.CTkEntry(crow, width=110, placeholder_text="#2DE2E6", fg_color=BG,
                                          border_color=PANEL_HI)
         self.accent_entry.insert(0, self.cfg.accent)
         self.accent_entry.pack(side="left", padx=(0, 6))
-        AnimButton(crow, text="Hauptfarbe waehlen", width=150, fg_color=PANEL_HI, hover_color=HOVER,
-                      command=lambda: self._pick_color(self.accent_entry)).pack(side="left", padx=(0, 18))
+        AnimButton(crow, text="Hauptfarbe", width=120, fg_color=PANEL_HI, hover_color=HOVER,
+                   command=lambda: self._pick_color(self.accent_entry)).pack(side="left", padx=(0, 14))
         self.accent2_entry = ctk.CTkEntry(crow, width=110, placeholder_text="#F2B84B", fg_color=BG,
                                           border_color=PANEL_HI)
         self.accent2_entry.insert(0, self.cfg.accent2)
         self.accent2_entry.pack(side="left", padx=(0, 6))
-        AnimButton(crow, text="Zweitfarbe waehlen", width=150, fg_color=PANEL_HI, hover_color=HOVER,
-                      command=lambda: self._pick_color(self.accent2_entry)).pack(side="left")
+        AnimButton(crow, text="Zweitfarbe", width=120, fg_color=PANEL_HI, hover_color=HOVER,
+                   command=lambda: self._pick_color(self.accent2_entry)).pack(side="left")
         brow = ctk.CTkFrame(s, fg_color="transparent")
         brow.pack(anchor="w", pady=(8, 0))
-        AnimButton(brow, text="Farben speichern", width=150, fg_color=AQUA, text_color=ON_AQUA, hover_color=CREAM,
-                      command=self._save_colors).pack(side="left", padx=(0, 8))
-        AnimButton(brow, text="Farben zuruecksetzen", width=160, fg_color=PANEL_HI, hover_color=HOVER,
-                      command=self._reset_colors).pack(side="left", padx=(0, 8))
-        AnimButton(brow, text="Launcher neu starten", width=170, fg_color=GOLD, text_color=BG,
-                      hover_color=CREAM, command=self._restart).pack(side="left")
-        self.var_anim = ctk.BooleanVar(value=self.cfg.animations)
-        ctk.CTkSwitch(s, text="Animationen im Launcher (aus = spart Prozessorleistung)", variable=self.var_anim,
-                      progress_color=AQUA, text_color=CREAM, command=self._save_cid).pack(anchor="w", pady=(12, 4))
-        self.mascot_var = ctk.BooleanVar(value=self.cfg.mascot_visible)
-        ctk.CTkSwitch(s, text="Kleinen Buddy anzeigen (Rechtsklick auf ihn blendet ihn aus)",
-                      variable=self.mascot_var, progress_color=AQUA, text_color=CREAM,
-                      command=self._toggle_mascot).pack(anchor="w", pady=4)
+        AnimButton(brow, text="Farben speichern", width=150, fg_color=AQUA, text_color=ON_AQUA,
+                   hover_color=CREAM, command=self._save_colors).pack(side="left", padx=(0, 8))
+        AnimButton(brow, text="Zurücksetzen", width=140, fg_color=PANEL_HI, hover_color=HOVER,
+                   command=self._reset_colors).pack(side="left", padx=(0, 8))
+        AnimButton(brow, text="Neu starten", width=130, fg_color=GOLD, text_color=BG,
+                   hover_color=CREAM, command=self._restart).pack(side="left")
 
-        # ---- Spiel & Leistung
-        s = self._section(p, "Spiel & Leistung")
-        self.var_check = ctk.BooleanVar(value=self.cfg.mod_check_hours > 0)
+        s = self._section(p, "Bewegung", "Schalte visuelle Effekte unabhängig von den Spieloptionen.")
+        self.var_anim = ctk.BooleanVar(value=self.cfg.animations)
+        ctk.CTkSwitch(s, text="Launcher-Animationen", variable=self.var_anim,
+                      progress_color=AQUA, text_color=CREAM, command=self._save_cid).pack(anchor="w", pady=4)
+        self.mascot_var = ctk.BooleanVar(value=self.cfg.mascot_visible)
+        ctk.CTkSwitch(s, text="Kleinen Buddy anzeigen", variable=self.mascot_var,
+                      progress_color=AQUA, text_color=CREAM, command=self._toggle_mascot).pack(anchor="w", pady=4)
+
+        # ---- Spiel und Leistung
+        p = self.settings_pages["Leistung"]
+        s = self._section(p, "Beim Start", "Wichtige Aktionen erscheinen weiter auf der Startseite.")
         self.var_min = ctk.BooleanVar(value=self.cfg.minimize_on_launch)
-        self.var_autoup = ctk.BooleanVar(value=self.cfg.auto_update)
-        for text, var in (("Updates automatisch suchen und installieren (der Launcher startet dabei kurz neu)",
-                           self.var_autoup),
-                          ("Mod-Updates nur alle 24 Stunden pruefen (spart Daten und Startzeit)", self.var_check),
-                          ("Launcher beim Spielstart verkleinern", self.var_min)):
-            ctk.CTkSwitch(s, text=text, variable=var, progress_color=AQUA, text_color=CREAM,
-                          command=self._save_cid).pack(anchor="w", pady=4)
-        self._label(s, "Zusaetzliche Java-Argumente (nur Fortgeschrittene)")
+        ctk.CTkSwitch(s, text="Launcher beim Spielstart verkleinern", variable=self.var_min,
+                      progress_color=AQUA, text_color=CREAM, command=self._save_cid).pack(anchor="w", pady=4)
+        self._label(s, "Zusätzliche Java-Argumente")
         self.java_entry = ctk.CTkEntry(s, width=460, fg_color=BG, border_color=PANEL_HI,
                                        placeholder_text="z. B. -XX:+UseZGC")
         self.java_entry.insert(0, self.cfg.java_args)
         self.java_entry.pack(anchor="w", pady=(4, 6))
         AnimButton(s, text="Speichern", width=140, fg_color=PANEL_HI, hover_color=HOVER,
-                      command=self._save_cid).pack(anchor="w", pady=(2, 0))
+                   command=self._save_cid).pack(anchor="w", pady=(2, 0))
+        s = self._section(p, "Updates", "Mod-Updates lassen sich getrennt vom Client-Start steuern.")
+        self.var_check = ctk.BooleanVar(value=self.cfg.mod_check_hours > 0)
+        self.var_autoup = ctk.BooleanVar(value=self.cfg.auto_update)
+        ctk.CTkSwitch(s, text="Updates automatisch suchen und installieren", variable=self.var_autoup,
+                      progress_color=AQUA, text_color=CREAM, command=self._save_cid).pack(anchor="w", pady=4)
+        ctk.CTkSwitch(s, text="Mod-Updates höchstens alle 24 Stunden prüfen", variable=self.var_check,
+                      progress_color=AQUA, text_color=CREAM, command=self._save_cid).pack(anchor="w", pady=4)
 
         # ---- Discord
-        s = self._section(p, "Discord", "Fuer Freunde, Status und den Server-Beitritt.")
+        p = self.settings_pages["Discord"]
+        s = self._section(p, "Discord-Verbindung", "Status und Einladungslink für deine Freunde.")
         self.dc_sw_var = ctk.BooleanVar(value=self.cfg.discord_presence)
-        ctk.CTkSwitch(s, text="Status \"Spielt Legenden Insel\" in Discord zeigen", variable=self.dc_sw_var,
+        ctk.CTkSwitch(s, text="Status in Discord anzeigen", variable=self.dc_sw_var,
                       progress_color=AQUA, text_color=CREAM, command=self._save_cid).pack(anchor="w", pady=4)
-        self._label(s, "Eigener Discord-Einladungslink (optional)")
+        self._label(s, "Eigener Discord-Einladungslink")
         self.dc_inv = ctk.CTkEntry(s, width=460, fg_color=BG, border_color=PANEL_HI)
         self.dc_inv.insert(0, self.cfg.discord_invite)
         self.dc_inv.pack(anchor="w", pady=(4, 6))
+        AnimButton(s, text="Speichern", width=140, fg_color=PANEL_HI, hover_color=HOVER,
+                   command=self._save_cid).pack(anchor="w", pady=(2, 0))
 
-        # ---- Entwickler
-        s = self._section(p, "Entwickler (nur Fortgeschrittene)")
+        # ---- Fortgeschrittene Einstellungen
+        p = self.settings_pages["Erweitert"]
+        s = self._section(p, "Entwickleroptionen", "Nur ändern, wenn du weißt, wofür du diese Kennungen brauchst.")
         self._label(s, "Eigene Azure Client-ID")
         self.cid = ctk.CTkEntry(s, width=460, fg_color=BG, border_color=PANEL_HI)
         self.cid.insert(0, self.cfg.client_id)
         self.cid.pack(anchor="w", pady=(4, 6))
-        self._label(s, "CurseForge-Schluessel (kostenlos von console.curseforge.com)")
+        self._label(s, "CurseForge-Schlüssel")
         self.cf_key = ctk.CTkEntry(s, width=460, show="*", fg_color=BG, border_color=PANEL_HI)
         self.cf_key.insert(0, self.cfg.cf_key)
         self.cf_key.pack(anchor="w", pady=(4, 6))
-        self._label(s, "Eigene Discord Anwendungs-ID")
+        self._label(s, "Eigene Discord-Anwendungs-ID")
         self.dc_id = ctk.CTkEntry(s, width=460, fg_color=BG, border_color=PANEL_HI)
         self.dc_id.insert(0, self.cfg.discord_app_id)
         self.dc_id.pack(anchor="w", pady=(4, 6))
         AnimButton(s, text="Speichern", width=140, fg_color=PANEL_HI, hover_color=HOVER,
-                      command=self._save_cid).pack(anchor="w", pady=(2, 0))
-
-        # ---- Analyse & Feedback
-        s = self._section(p, "Analyse & Feedback", "Der Client prueft sich selbst und schreibt dir einen Text, "
-                                                   "den du Claude schicken kannst. Persoenliche Daten werden entfernt.")
+                   command=self._save_cid).pack(anchor="w", pady=(2, 0))
+        s = self._section(p, "Analyse & Feedback", "Erstellt einen Diagnose- und Feedbacktext für Support.")
         ar = ctk.CTkFrame(s, fg_color="transparent")
         ar.pack(anchor="w")
-        AnimButton(ar, text="Client analysieren", width=180, fg_color=AQUA, text_color=ON_AQUA, hover_color=CREAM,
-                      command=self._analyze).pack(side="left", padx=(0, 8))
-        AnimButton(ar, text="Feedback geben", width=170, fg_color=GOLD, text_color=BG, hover_color=CREAM,
-                      command=self._feedback).pack(side="left")
+        AnimButton(ar, text="Client analysieren", width=180, fg_color=AQUA, text_color=ON_AQUA,
+                   hover_color=CREAM, command=self._analyze).pack(side="left", padx=(0, 8))
+        AnimButton(ar, text="Feedback geben", width=170, fg_color=GOLD, text_color=BG,
+                   hover_color=CREAM, command=self._feedback).pack(side="left")
 
-        # ---- Hilfe
-        s = self._section(p, "Hilfe & Dateien")
+        # ---- Hilfe und Dateien
+        p = self.settings_pages["Dateien"]
+        s = self._section(p, "Hilfe & Dateien", "Schneller Zugriff auf Protokoll und Spielordner.")
         hr = ctk.CTkFrame(s, fg_color="transparent")
         hr.pack(anchor="w")
-        AnimButton(hr, text="Spielordner oeffnen", width=170, fg_color=PANEL_HI, hover_color=HOVER,
-                      command=self._open_folder).pack(side="left", padx=(0, 8))
-        AnimButton(hr, text="Protokoll oeffnen", width=170, fg_color=PANEL_HI, hover_color=HOVER,
-                      command=self._open_log).pack(side="left", padx=(0, 8))
-        AnimButton(hr, text="Fehler melden (mit Protokoll)", width=220, fg_color=AQUA, text_color=ON_AQUA,
-                      hover_color=CREAM,
-                      command=lambda: self._report_error("Fehler gemeldet (Spiel/Launcher)",
-                                                         "Vom Nutzer manuell gemeldet")).pack(side="left")
+        AnimButton(hr, text="Spielordner öffnen", width=170, fg_color=PANEL_HI, hover_color=HOVER,
+                   command=self._open_folder).pack(side="left", padx=(0, 8))
+        AnimButton(hr, text="Protokoll öffnen", width=170, fg_color=PANEL_HI, hover_color=HOVER,
+                   command=self._open_log).pack(side="left", padx=(0, 8))
+        AnimButton(hr, text="Fehler melden", width=170, fg_color=AQUA, text_color=ON_AQUA,
+                   hover_color=HOVER,
+                   command=lambda: self._report_error("Fehler gemeldet (Spiel/Launcher)",
+                                                      "Vom Nutzer manuell gemeldet")).pack(side="left")
+        self._settings_tab("Design")
 
     # ------------------------------------------------------------- Analyse & Feedback
     def _text_window(self, title, text, extra=None):
@@ -3340,6 +3356,13 @@ class App(ctk.CTk):
         AnimButton(row, text="Schliessen", width=90, fg_color=PANEL_HI, hover_color=HOVER,
                       command=win.destroy).pack(side="right")
         msg.pack(anchor="w", padx=20)
+
+    def _settings_tab(self, value):
+        for frame in self.settings_pages.values():
+            frame.pack_forget()
+        page = self.settings_pages.get(value, self.settings_pages["Design"])
+        page.pack(fill="both", expand=True)
+        self.settings_tabs.set(value)
 
     def _pick_color(self, entry):
         try:
