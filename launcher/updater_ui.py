@@ -8,6 +8,7 @@ from __future__ import annotations
 import math
 import threading
 import time
+import webbrowser
 import tkinter as tk
 
 import customtkinter as ctk
@@ -24,7 +25,7 @@ CREAM = "#F4F1E8"
 MUTED = "#8FA3BF"
 CORAL = "#FF5A5F"
 
-W, H = 420, 300
+W, H = 500, 360
 
 
 class UpdateSplash(ctk.CTk):
@@ -40,25 +41,42 @@ class UpdateSplash(ctk.CTk):
         self.proceed = False          # True: normal weiter zum Launcher
         self._phase = 0.0
         self._info = None
+        self.download_url = None
 
-        self.canvas = tk.Canvas(self, width=W, height=150, bg=BG, highlightthickness=0)
-        self.canvas.pack(pady=(14, 0))
-        _b = logo_mod.badge(112)
-        self._logo = ctk.CTkImage(light_image=_b, dark_image=_b, size=(126, 126))
-        self.logo_label = ctk.CTkLabel(self, image=self._logo, text="", fg_color="transparent")
-        self.logo_label.place(x=W // 2, y=70, anchor="center")
-        ctk.CTkLabel(self, text="LEGENDEN INSEL", font=("Segoe UI", 20, "bold"), text_color=GOLD).pack(pady=(0, 2))
-        self.status = ctk.CTkLabel(self, text="Suche nach Updates ...", font=("Segoe UI", 13), text_color=CREAM)
+        # Eine kompakte, klar gegliederte Update-Seite im bestehenden Insel-Farbschema.
+        self.shell = ctk.CTkFrame(self, fg_color=PANEL, corner_radius=18, border_width=1,
+                                  border_color="#213B56")
+        self.shell.pack(fill="both", expand=True, padx=14, pady=14)
+        ctk.CTkFrame(self.shell, height=3, fg_color=AQUA, corner_radius=2).pack(fill="x", padx=18)
+
+        canvas_w = W - 56
+        self.canvas = tk.Canvas(self.shell, width=canvas_w, height=118, bg=PANEL, highlightthickness=0)
+        self.canvas.pack(pady=(8, 0))
+        _b = logo_mod.badge(80)
+        self._logo = ctk.CTkImage(light_image=_b, dark_image=_b, size=(84, 84))
+        self._glow_center = (canvas_w // 2, 59)
+        self.logo_label = ctk.CTkLabel(self.canvas, image=self._logo, text="", fg_color="transparent")
+        self.logo_label.place(x=self._glow_center[0], y=self._glow_center[1], anchor="center")
+
+        ctk.CTkLabel(self.shell, text="LEGENDEN INSEL", font=("Segoe UI", 19, "bold"),
+                     text_color=CREAM).pack(pady=(0, 2))
+        ctk.CTkLabel(self.shell, text="CLIENT-UPDATE", font=("Segoe UI", 9, "bold"),
+                     text_color=GOLD).pack(pady=(0, 7))
+        self.status = ctk.CTkLabel(self.shell, text="Suche nach Updates ...",
+                                   font=("Segoe UI", 13, "bold"), text_color=CREAM)
         self.status.pack()
-        self.bar = ctk.CTkProgressBar(self, width=300, height=8, progress_color=AQUA, fg_color=PANEL)
-        self.bar.pack(pady=(12, 4))
+        self.bar = ctk.CTkProgressBar(self.shell, width=340, height=8, progress_color=AQUA,
+                                      fg_color=BG, corner_radius=5)
+        self.bar.pack(pady=(12, 5))
         self.bar.configure(mode="indeterminate")
         self.bar.start()
-        self.detail = ctk.CTkLabel(self, text=f"Build {be.current_build()}", font=("Segoe UI", 11),
-                                   text_color=MUTED, wraplength=360)
+        self.detail = ctk.CTkLabel(self.shell, text=f"Build {be.current_build()}",
+                                   font=("Segoe UI", 11), text_color=MUTED, wraplength=390)
         self.detail.pack()
-        self.buttons = ctk.CTkFrame(self, fg_color="transparent")
+        self.buttons = ctk.CTkFrame(self.shell, fg_color="transparent")
         self.buttons.pack(pady=(8, 0))
+        self.download_link_frame = ctk.CTkFrame(self.shell, fg_color="transparent")
+        self.download_link_frame.pack(pady=(5, 0))
         self.after(30, self._animate)
         self.after(250, self._start_check)
 
@@ -66,13 +84,14 @@ class UpdateSplash(ctk.CTk):
     def _animate(self):
         self._phase += 0.07
         self.canvas.delete("glow")
-        for i in range(4):
-            r = 52 + i * 9 + math.sin(self._phase + i * 0.6) * 4
-            alpha = max(0, 70 - i * 18)
-            col = f"#{(0x2D * alpha) // 255 + 0x0B * (255 - alpha) // 255:02x}" \
-                  f"{(0xE2 * alpha) // 255 + 0x1A * (255 - alpha) // 255:02x}" \
-                  f"{(0xE6 * alpha) // 255 + 0x2E * (255 - alpha) // 255:02x}"
-            self.canvas.create_oval(W // 2 - r, 70 - r, W // 2 + r, 70 + r, outline=col, width=2, tags="glow")
+        cx, cy = self._glow_center
+        for i in range(3):
+            r = 38 + i * 9 + math.sin(self._phase + i * 0.6) * 3
+            alpha = max(0, 62 - i * 18)
+            col = f"#{(0x2D * alpha) // 255 + 0x12 * (255 - alpha) // 255:02x}" \
+                  f"{(0xE2 * alpha) // 255 + 0x26 * (255 - alpha) // 255:02x}" \
+                  f"{(0xE6 * alpha) // 255 + 0x3F * (255 - alpha) // 255:02x}"
+            self.canvas.create_oval(cx - r, cy - r, cx + r, cy + r, outline=col, width=2, tags="glow")
         self.after(40, self._animate)
 
     def ui(self, fn):
@@ -90,6 +109,19 @@ class UpdateSplash(ctk.CTk):
     def _clear_buttons(self):
         for w in self.buttons.winfo_children():
             w.destroy()
+
+    def _show_exe_download(self):
+        for w in self.download_link_frame.winfo_children():
+            w.destroy()
+        if not self.download_url:
+            return
+        AnimButton(self.download_link_frame, text="Client-EXE direkt herunterladen", width=230, height=28,
+                   fg_color=BG, text_color=AQUA, hover_color=PANEL,
+                   command=self._open_exe_download).pack()
+
+    def _open_exe_download(self):
+        if self.download_url:
+            webbrowser.open(self.download_url)
 
     def _start_check(self):
         self._clear_buttons()
@@ -122,6 +154,8 @@ class UpdateSplash(ctk.CTk):
 
     def _download(self, info):
         self._info = info
+        self.download_url = (info.get("assets") or {}).get("LegendenInsel.exe")
+        self._show_exe_download()
         self.bar.stop()
         self.bar.configure(mode="determinate")
         self.bar.set(0)

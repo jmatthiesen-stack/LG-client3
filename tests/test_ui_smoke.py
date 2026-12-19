@@ -90,6 +90,38 @@ class Smoke(test_backend.Base):
         app._sk_draw()
         self.assertEqual(app.sk_photo[1], (320, 430))
 
+    def test_updater_splash_displays_found_build_and_exe_link(self):
+        import updater_ui
+
+        class LabelProbe(Any):
+            def __init__(self, *a, **k):
+                super().__init__(*a, **k)
+                self._text = k.get("text", "")
+
+            def configure(self, **k):
+                self._text = k.get("text", self._text)
+
+        splash = object.__new__(updater_ui.UpdateSplash)
+        splash.status = LabelProbe()
+        splash.detail = LabelProbe()
+        splash.bar = mock.Mock()
+        splash.ui = lambda fn: fn()
+        splash.download_link_frame = Any()
+        splash.download_url = None
+        exe_url = "https://example.test/LegendenInsel.exe"
+        with mock.patch.object(updater_ui.threading, "Thread",
+                               return_value=types.SimpleNamespace(start=lambda: None)), \
+                mock.patch.object(updater_ui, "AnimButton") as button, \
+                mock.patch.object(updater_ui.webbrowser, "open") as open_url:
+            splash._download({"build": "test-build", "assets": {"LegendenInsel.exe": exe_url}})
+            splash._open_exe_download()
+
+        self.assertEqual(splash.status._text, "Update gefunden (Build test-build)")
+        self.assertEqual(splash.detail._text, "Wird heruntergeladen ...")
+        self.assertEqual(splash.download_url, exe_url)
+        self.assertEqual(button.call_args.kwargs["text"], "Client-EXE direkt herunterladen")
+        open_url.assert_called_once_with(exe_url)
+
     def test_profile_flow(self):
         app = self.make()
         app.pf_new._text = "PvP"
