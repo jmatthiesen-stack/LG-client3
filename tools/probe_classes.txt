@@ -1,2 +1,5 @@
-com.mojang.blaze3d.platform.InputConstants$Key
-com.mojang.blaze3d.platform.InputConstants$Type
+net.minecraft.client.renderer.entity.state.AvatarRenderState
+net.minecraft.client.renderer.entity.state.EntityRenderState
+net.minecraft.network.chat.Style
+net.minecraft.network.chat.FontDescription
+net.minecraft.network.chat.FontDescription$Resource
