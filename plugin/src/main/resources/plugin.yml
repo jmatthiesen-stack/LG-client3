@@ -11,5 +11,5 @@ commands:
     usage: /kosmetik
 permissions:
   legendeninsel.plus:
-    description: Legenden Insel Plus (eigener Nametag, Plus-Kosmetik, AFK-Emote im Client)
+    description: Legenden Insel Plus (eigener Nametag, Plus-Icon, Musik am Nametag, Plus-Kosmetik, AFK-Emote im Client)
     default: false

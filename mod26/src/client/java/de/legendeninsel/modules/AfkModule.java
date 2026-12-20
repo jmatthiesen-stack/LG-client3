@@ -36,7 +36,7 @@ public class AfkModule extends LogicModule {
     private final Setting seconds = add(Setting.integer("seconds", "AFK nach", 60, 15, 300, 15, " s"));
     private final Setting particles = add(Setting.bool("particles", "Schlaf-Wolken zeigen", true));
     private final Setting tag = add(Setting.bool("tag", "[AFK] im Nametag", true));
-    private final Setting afkEmote = add(Setting.choice("afkemote", "Eigenes AFK-Emote (Plus)", 0,
+    private final Setting afkEmote = add(Setting.choice("afkemote", "Eigenes AFK-Emote (nur Plus)", 0,
             "Aus", "Sitzen auf Stuhl", "Meditieren", "Legenden-Insel", "Schlafen"));
     private boolean afkPlayed;
     private final Map<UUID, State> states = new HashMap<>();

@@ -34,6 +34,13 @@ public class LegendenInselPlugin extends JavaPlugin implements Listener, PluginM
     public static final String EMOTE = "legendeninsel:emote";
     /** Legenden Insel Plus: Server -> Client "1" oder "0" (Berechtigung legendeninsel.plus). */
     public static final String PLUS = "legendeninsel:plus";
+    /** Server -> Client: "uuid:1,uuid:0" = Spieler mit Legenden-Client (1 = mit Plus). */
+    public static final String PLUSLIST = "legendeninsel:pluslist";
+    /**
+     * Musik am Nametag (nur Plus). Client -> Server: "set;u|o;Text" oder "clear";
+     * Server -> Client: "uuid;u|o;Text" oder "uuid;clear".
+     */
+    public static final String MUSIC = "legendeninsel:music";
     private static final double EMOTE_RANGE = 64.0;
     private static final int MAX_IDS = 64;
     private static final int MAX_LEN = 24;
@@ -43,12 +50,60 @@ public class LegendenInselPlugin extends JavaPlugin implements Listener, PluginM
     private final Set<UUID> emoters = new HashSet<>();
     private final Map<UUID, Long> lastEmote = new HashMap<>();
     private final Set<UUID> plusAware = new HashSet<>();
+    private final Set<UUID> plusListAware = new HashSet<>();
+    private final Set<UUID> musicAware = new HashSet<>();
+    private final Map<UUID, String> musicLines = new HashMap<>();   // "u|o;Text"
+    private final Map<UUID, Long> lastMusic = new HashMap<>();
     private ServerCosmetics serverCosmetics;
 
     private void sendPlus(Player p) {
         p.sendPluginMessage(this, PLUS, (p.hasPermission("legendeninsel.plus") ? "1" : "0").getBytes(StandardCharsets.UTF_8));
     }
     private CosmeticMenu menu;
+
+    /** Liste aller Spieler mit Legenden-Client und ihrem Plus-Status an einen Client schicken. */
+    private void sendPlusList(Player to) {
+        StringBuilder sb = new StringBuilder();
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            if (!plusAware.contains(p.getUniqueId())) continue;
+            if (sb.length() > 0) sb.append(',');
+            sb.append(p.getUniqueId()).append(':').append(p.hasPermission("legendeninsel.plus") ? '1' : '0');
+        }
+        to.sendPluginMessage(this, PLUSLIST, sb.toString().getBytes(StandardCharsets.UTF_8));
+    }
+
+    private void sendMusic(Player to, UUID who, String line) {
+        to.sendPluginMessage(this, MUSIC, (who + ";" + (line == null ? "clear" : line)).getBytes(StandardCharsets.UTF_8));
+    }
+
+    private void broadcastMusic(UUID who, String line) {
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            if (musicAware.contains(p.getUniqueId()) && !p.getUniqueId().equals(who)) sendMusic(p, who, line);
+        }
+    }
+
+    /** Client meldet seinen Titel: nur mit Plus, begrenzt in Laenge und Haeufigkeit. */
+    private void handleMusic(Player player, byte[] message) {
+        if (message.length > 200) return;
+        UUID id = player.getUniqueId();
+        String msg = new String(message, StandardCharsets.UTF_8);
+        if (msg.equals("clear")) {
+            if (musicLines.remove(id) != null) broadcastMusic(id, null);
+            return;
+        }
+        String[] parts = msg.split(";", 3);
+        if (parts.length < 3 || !parts[0].equals("set") || !(parts[1].equals("u") || parts[1].equals("o"))) return;
+        if (!player.hasPermission("legendeninsel.plus")) return;
+        long now = System.currentTimeMillis();
+        if (now - lastMusic.getOrDefault(id, 0L) < 1500) return;
+        lastMusic.put(id, now);
+        String text = parts[2].replaceAll("[\\p{Cntrl}\u00a7]", "").trim();
+        if (text.length() > 80) text = text.substring(0, 80);
+        if (text.isEmpty()) return;
+        String line = parts[1] + ";" + text;
+        musicLines.put(id, line);
+        broadcastMusic(id, line);
+    }
 
     boolean isModded(UUID id) { return modded.contains(id); }
 
@@ -69,8 +124,14 @@ public class LegendenInselPlugin extends JavaPlugin implements Listener, PluginM
         Bukkit.getMessenger().registerIncomingPluginChannel(this, EMOTE, this);
         Bukkit.getMessenger().registerOutgoingPluginChannel(this, EMOTE);
         Bukkit.getMessenger().registerOutgoingPluginChannel(this, PLUS);
+        Bukkit.getMessenger().registerOutgoingPluginChannel(this, PLUSLIST);
+        Bukkit.getMessenger().registerOutgoingPluginChannel(this, MUSIC);
+        Bukkit.getMessenger().registerIncomingPluginChannel(this, MUSIC, this);
         Bukkit.getScheduler().runTaskTimer(this, () -> {
-            for (Player p : Bukkit.getOnlinePlayers()) if (plusAware.contains(p.getUniqueId())) sendPlus(p);
+            for (Player p : Bukkit.getOnlinePlayers()) {
+                if (plusAware.contains(p.getUniqueId())) sendPlus(p);
+                if (plusListAware.contains(p.getUniqueId())) sendPlusList(p);
+            }
         }, 100L, 200L);
         saveDefaultConfig();
         serverCosmetics = new ServerCosmetics(this);
@@ -104,6 +165,10 @@ public class LegendenInselPlugin extends JavaPlugin implements Listener, PluginM
             handleEmote(player, message);
             return;
         }
+        if (MUSIC.equals(channel)) {
+            handleMusic(player, message);
+            return;
+        }
         if (!CHANNEL.equals(channel) || message.length > 512) return;
         String csv = sanitize(new String(message, StandardCharsets.UTF_8));
         modded.add(player.getUniqueId());
@@ -127,6 +192,18 @@ public class LegendenInselPlugin extends JavaPlugin implements Listener, PluginM
         if (PLUS.equals(e.getChannel())) {
             plusAware.add(e.getPlayer().getUniqueId());
             sendPlus(e.getPlayer());
+            return;
+        }
+        if (PLUSLIST.equals(e.getChannel())) {
+            plusListAware.add(e.getPlayer().getUniqueId());
+            sendPlusList(e.getPlayer());
+            return;
+        }
+        if (MUSIC.equals(e.getChannel())) {
+            musicAware.add(e.getPlayer().getUniqueId());
+            for (Map.Entry<UUID, String> en : musicLines.entrySet()) {
+                if (!en.getKey().equals(e.getPlayer().getUniqueId())) sendMusic(e.getPlayer(), en.getKey(), en.getValue());
+            }
             return;
         }
         if (!CHANNEL.equals(e.getChannel())) return;
@@ -169,6 +246,10 @@ public class LegendenInselPlugin extends JavaPlugin implements Listener, PluginM
         modded.remove(id);
         serverCosmetics.forget(id);
         plusAware.remove(id);
+        plusListAware.remove(id);
+        musicAware.remove(id);
+        lastMusic.remove(id);
+        if (musicLines.remove(id) != null) broadcastMusic(id, null);
         if (emoters.remove(id)) emoteBroadcast(e.getPlayer(), id + ";stop");
         lastEmote.remove(id);
         if (selections.remove(id) != null) broadcast(id, "");

@@ -47,6 +47,8 @@ public class LegendenInselClient implements ClientModInitializer {
         de.legendeninsel.net.CosmeticSync.init();
         de.legendeninsel.net.EmoteSync.init();
         de.legendeninsel.net.PlusSync.init();
+        de.legendeninsel.net.PlusList.init();
+        de.legendeninsel.net.MusicSync.init();
         de.legendeninsel.net.ServerRules.init();
         de.legendeninsel.net.TestCommands.init();
         net.fabricmc.fabric.api.client.rendering.v1.LivingEntityRenderLayerRegistrationCallback.EVENT.register(

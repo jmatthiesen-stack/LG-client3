@@ -7,5 +7,9 @@
   "key.legendeninsel.cosmewheel": "Kosmetik-Rad öffnen",
   "key.legendeninsel.shop": "Kosmetik öffnen",
   "key.legendeninsel.friends": "Freunde öffnen",
-  "key.category.legendeninsel.main": "Legenden Insel"
+  "key.category.legendeninsel.main": "Legenden Insel",
+  "key.legendeninsel.music_toggle": "Musik: Pause / Weiter",
+  "key.legendeninsel.music_next": "Musik: Naechstes Lied",
+  "key.legendeninsel.music_prev": "Musik: Voriges Lied",
+  "key.legendeninsel.music_open": "Musik-Controller oeffnen"
 }

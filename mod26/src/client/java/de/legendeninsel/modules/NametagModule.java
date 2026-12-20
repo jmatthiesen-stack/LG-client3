@@ -38,7 +38,7 @@ public class NametagModule extends LogicModule {
     private final Setting wave = add(Setting.bool("wave", "Wellen (hoch/runter)", false));
     private final Setting sway = add(Setting.bool("sway", "Hin und her", false));
     private final Setting bold = add(Setting.bool("bold", "Fettschrift", true));
-    private final Setting badge = add(Setting.bool("badge", "Abzeichen davor", true));
+    private final Setting badge = add(Setting.bool("badge", "Legenden-Icon neben dem Namen", true));
     private final Setting editor = add(Setting.action("editor", "Nametag-Editor", "Oeffnen",
             () -> Minecraft.getInstance().setScreenAndShow(new de.legendeninsel.gui.NametagEditorScreen(null))));
 
@@ -85,30 +85,33 @@ public class NametagModule extends LogicModule {
     }
 
     /** Wird vom Mixin aufgerufen; darf nie eine Ausnahme werfen. */
-    public static Component apply(Component original) {
+    public static Component apply(Component original, java.util.UUID id) {
         try {
-            if (original == null) return original;
+            if (original == null || id == null) return original;
             Minecraft mc = Minecraft.getInstance();
             if (mc.getConnection() == null) return original;
             String s = original.getString();
             PlayerInfo found = null;
             for (PlayerInfo e : mc.getConnection().getOnlinePlayers()) {
-                String n = e.getProfile().name();
-                if (n != null && !n.isEmpty() && s.contains(n)) {
+                if (id.equals(e.getProfile().id())) {
                     found = e;
                     break;
                 }
             }
             if (found == null) return original;
-            boolean afk = AfkModule.isAfk(found.getProfile().id());
+            boolean afk = AfkModule.isAfk(id);
             if (instance == null || !instance.isEnabled()) {
                 return afk ? Component.literal("[AFK] Zzz ").withStyle(ChatFormatting.GRAY).append(original)
                         : original;
             }
             String name = found.getProfile().name();
             Component styled = instance.build(s, FriendsModule.isFriend(name) && FriendsModule.highlight());
-            return afk ? Component.literal("[AFK] Zzz ").withStyle(ChatFormatting.GRAY).append(styled)
-                    : styled;
+            MutableComponent out = Component.literal("");
+            if (instance.badge.asBool() && de.legendeninsel.net.PlusList.isUser(id)) {
+                out.append(de.legendeninsel.util.Badge.text(de.legendeninsel.net.PlusList.hasPlus(id)));
+            }
+            if (afk) out.append(Component.literal("[AFK] Zzz ").withStyle(ChatFormatting.GRAY));
+            return out.append(styled);
         } catch (RuntimeException ex) {
             return original;
         }
@@ -185,9 +188,6 @@ public class NametagModule extends LogicModule {
     /** Ohne Plus: der feste Insel-Verlauf (Cyan - Gold), keine Effekte. */
     private Component basic(String s, boolean friend) {
         MutableComponent root = Component.literal("");
-        if (badge.asBool()) {
-            root.append(Component.literal("» ").setStyle(Style.EMPTY.withColor(TextColor.fromRgb(0xF2B84B)).withBold(true)));
-        }
         int n = s.length();
         for (int i = 0; i < n; i++) {
             float pos = n <= 1 ? 0f : i / (float) (n - 1);
@@ -206,10 +206,6 @@ public class NametagModule extends LogicModule {
 
     private Component buildStyled(String s, boolean friend, double tm) {
         MutableComponent root = Component.literal("");
-        if (badge.asBool()) {
-            root.append(Component.literal("» ").setStyle(Style.EMPTY.withColor(TextColor.fromRgb(0xF2B84B))
-                    .withBold(true)));
-        }
         int n = s.length();
         for (int i = 0; i < n; i++) {
             root.append(Component.literal(String.valueOf(s.charAt(i))).setStyle(

@@ -35,6 +35,7 @@ public class ModuleManager {
         register(new HungerModule());
         register(new ItemCountModule());
         register(new CombatModule());
+        register(new MusicModule());
         register(new StyleModule());
     }
 
