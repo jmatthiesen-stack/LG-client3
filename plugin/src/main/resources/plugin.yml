@@ -9,7 +9,16 @@ commands:
     description: Oeffnet das Kosmetik-Menue (Huete, Capes, Fluegel, Begleiter)
     aliases: [cosmetics, lc, kosmetic]
     usage: /kosmetik
+  feed:
+    description: Legenden Insel Feed - Code zum Anmelden in der Handy-Web-App
+    usage: /feed
+  feedadmin:
+    description: Feed verwalten (gemeldete Beitraege, loeschen, sperren)
+    usage: /feedadmin list|delete|unhide|ban|unban
 permissions:
+  legendeninsel.feedadmin:
+    description: Feed verwalten
+    default: op
   legendeninsel.plus:
     description: Legenden Insel Plus (eigener Nametag, Plus-Icon, Musik am Nametag, Plus-Kosmetik, AFK-Emote im Client)
     default: false

@@ -6,3 +6,16 @@ disabled-modules: []
 
 # Eigene Kosmetik auch selbst in der Ego-Sicht sehen (Block-Anzeigen). Aus = nur andere sehen sie.
 show-own-cosmetics: false
+
+# ---- Legenden Insel Feed (Fotos wie Instagram/BeReal, Handy-Web-App) ----
+# Zum Einschalten: enabled auf true, den Port beim Server-Host freigeben und public-url auf die
+# Adresse setzen, unter der Spieler den Port erreichen (z. B. http://mc.deinserver.net:8085).
+feed:
+  enabled: false
+  port: 8085
+  public-url: "http://localhost:8085"
+  timezone: "Europe/Berlin"
+  # Der taegliche Moment startet zufaellig in diesem Zeitfenster und dauert so viele Minuten:
+  moment-from: "10:00"
+  moment-to: "21:00"
+  moment-minutes: 10

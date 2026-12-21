@@ -40,6 +40,8 @@ public class LegendenInselPlugin extends JavaPlugin implements Listener, PluginM
      * Musik am Nametag (nur Plus). Client -> Server: "set;u|o;Text" oder "clear";
      * Server -> Client: "uuid;u|o;Text" oder "uuid;clear".
      */
+    /** Client -> Server: "session" holt Adresse und Zugang zum Feed; Server -> Client: "url;token". */
+    public static final String FEED = "legendeninsel:feed";
     public static final String MUSIC = "legendeninsel:music";
     private static final double EMOTE_RANGE = 64.0;
     private static final int MAX_IDS = 64;
@@ -55,6 +57,7 @@ public class LegendenInselPlugin extends JavaPlugin implements Listener, PluginM
     private final Map<UUID, String> musicLines = new HashMap<>();   // "u|o;Text"
     private final Map<UUID, Long> lastMusic = new HashMap<>();
     private ServerCosmetics serverCosmetics;
+    private FeedService feed;
 
     private void sendPlus(Player p) {
         p.sendPluginMessage(this, PLUS, (p.hasPermission("legendeninsel.plus") ? "1" : "0").getBytes(StandardCharsets.UTF_8));
@@ -134,6 +137,10 @@ public class LegendenInselPlugin extends JavaPlugin implements Listener, PluginM
             }
         }, 100L, 200L);
         saveDefaultConfig();
+        Bukkit.getMessenger().registerOutgoingPluginChannel(this, FEED);
+        Bukkit.getMessenger().registerIncomingPluginChannel(this, FEED, this);
+        feed = new FeedService(this);
+        feed.start();
         serverCosmetics = new ServerCosmetics(this);
         menu = new CosmeticMenu(this, serverCosmetics);
         getServer().getPluginManager().registerEvents(menu, this);
@@ -143,6 +150,7 @@ public class LegendenInselPlugin extends JavaPlugin implements Listener, PluginM
 
     @Override
     public void onDisable() {
+        if (feed != null) feed.stop();
         if (serverCosmetics != null) serverCosmetics.removeAll();
         Bukkit.getMessenger().unregisterIncomingPluginChannel(this);
         Bukkit.getMessenger().unregisterOutgoingPluginChannel(this);
@@ -167,6 +175,13 @@ public class LegendenInselPlugin extends JavaPlugin implements Listener, PluginM
         }
         if (MUSIC.equals(channel)) {
             handleMusic(player, message);
+            return;
+        }
+        if (FEED.equals(channel)) {
+            if (feed != null && message.length < 32 && new String(message, StandardCharsets.UTF_8).equals("session")) {
+                String s = feed.sessionFor(player);
+                if (s != null) player.sendPluginMessage(this, FEED, s.getBytes(StandardCharsets.UTF_8));
+            }
             return;
         }
         if (!CHANNEL.equals(channel) || message.length > 512) return;
@@ -232,6 +247,9 @@ public class LegendenInselPlugin extends JavaPlugin implements Listener, PluginM
     @Override
     public boolean onCommand(org.bukkit.command.CommandSender sender, org.bukkit.command.Command cmd, String label,
                              String[] args) {
+        if (cmd.getName().equalsIgnoreCase("feed") || cmd.getName().equalsIgnoreCase("feedadmin")) {
+            return feed.command(sender, cmd, args);
+        }
         if (!(sender instanceof Player p)) {
             sender.sendMessage("Nur im Spiel.");
             return true;
