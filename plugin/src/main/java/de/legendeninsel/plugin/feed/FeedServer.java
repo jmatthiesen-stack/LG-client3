@@ -141,6 +141,10 @@ public final class FeedServer {
         }
     }
 
+    private static String opt(JsonObject o, String k) {
+        return o.has(k) && !o.get(k).isJsonNull() ? o.get(k).getAsString() : null;
+    }
+
     private static String str(JsonObject o, String k) {
         return o.has(k) && o.get(k).isJsonPrimitive() ? o.get(k).getAsString() : "";
     }
@@ -222,6 +226,11 @@ public final class FeedServer {
                 store.deleteComment(me, need(p, 1), need(p, 2), admin);
                 json(ex, 200, Map.of("ok", true));
             }
+            case "POST profile" -> {
+                JsonObject o = jsonBody(ex);
+                store.setProfile(me, opt(o, "bio"), opt(o, "accent"), opt(o, "banner"), opt(o, "avatar"), opt(o, "pinned"));
+                json(ex, 200, profile(me, me));
+            }
             case "POST follow" -> json(ex, 200, Map.of("following", store.toggleFollow(me, need(p, 1))));
             case "POST report" -> {
                 store.report(me, need(p, 1));
@@ -279,6 +288,11 @@ public final class FeedServer {
         m.put("following", u.following.size());
         m.put("isMe", u.uuid.equals(viewer.uuid));
         m.put("iFollow", viewer.following.contains(u.uuid));
+        m.put("bio", u.bio == null ? "" : u.bio);
+        m.put("accent", u.accent == null ? "aqua" : u.accent);
+        m.put("banner", u.banner == null ? "insel" : u.banner);
+        m.put("avatar", u.avatar == null ? "kopf" : u.avatar);
+        m.put("pinned", u.pinned == null ? "" : u.pinned);
         return m;
     }
 
@@ -306,6 +320,14 @@ public final class FeedServer {
         m.put("liked", p.likes.contains(viewer.uuid));
         m.put("mine", p.uuid.equals(viewer.uuid));
         m.put("following", viewer.following.contains(p.uuid));
+        String ac = "aqua", av = "kopf";
+        try {
+            FeedStore.User au = store.findUser(p.uuid);
+            if (au.accent != null) ac = au.accent;
+            if (au.avatar != null) av = au.avatar;
+        } catch (FeedException ignored) { }
+        m.put("accent", ac);
+        m.put("avatar", av);
         List<Object> cs = new ArrayList<>();
         for (FeedStore.Comment c : p.comments) cs.add(commentJson(c));
         m.put("comments", cs);

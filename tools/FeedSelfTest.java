@@ -49,6 +49,12 @@ public class FeedSelfTest {
         check(call("POST", "/api/follow/u1", tokB, null, null).contains("\"following\":true"), "Folgen");
         check(call("GET", "/api/feed?scope=following", tokB, null, null).contains("Hallo Welt"), "Folgen-Feed");
         check(call("GET", "/api/user/alice", tokB, null, null).contains("\"followers\":1"), "Profil + Follower");
+        String pf = call("POST", "/api/profile", tokA, ("{\"bio\":\"Hi \\u00a7cBau\",\"accent\":\"gold\",\"banner\":\"nacht\",\"avatar\":\"figur\",\"pinned\":\"" + id + "\"}").getBytes(), "application/json");
+        check(pf.startsWith("200") && pf.contains("\"accent\":\"gold\"") && pf.contains("\"pinned\":\"" + id + "\"") && !pf.contains("\u00a7"), "Profil anpassen " + pf);
+        check(call("POST", "/api/profile", tokA, "{\"accent\":\"pink-evil\"}".getBytes(), null).startsWith("400"), "Profil: falsche Farbe");
+        check(call("POST", "/api/profile", tokB, ("{\"pinned\":\"" + id + "\"}").getBytes(), null).startsWith("403"), "Profil: fremden Beitrag anpinnen verboten");
+        check(call("GET", "/api/user/alice", tokB, null, null).contains("\"banner\":\"nacht\""), "Profil sichtbar fuer andere");
+        check(call("GET", "/api/feed", tokB, null, null).contains("\"accent\":\"gold\""), "Beitrag traegt Autoren-Farbe");
         check(call("DELETE", "/api/post/" + id, tokB, null, null).startsWith("403"), "fremdes loeschen verboten");
         // Moments
         now[0] = m.start() + 60_000L;

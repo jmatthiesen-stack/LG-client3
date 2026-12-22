@@ -62,7 +62,12 @@ public final class FeedStore {
         public boolean banned;
         public long lastPost, lastComment;
         public Set<String> following = new LinkedHashSet<>();
+        public String bio, accent, banner, avatar, pinned;   // Profil-Anpassung (null = Standard)
     }
+
+    public static final java.util.List<String> ACCENTS = java.util.List.of("aqua", "gold", "coral", "violet", "lime", "rose");
+    public static final java.util.List<String> BANNERS = java.util.List.of("insel", "nacht", "vulkan", "wald", "eis", "sonne");
+    public static final java.util.List<String> AVATARS = java.util.List.of("kopf", "figur");
 
     private static final class Data {
         Map<String, User> users = new LinkedHashMap<>();
@@ -373,6 +378,23 @@ public final class FeedStore {
         boolean removed = p.comments.removeIf(c -> c.id.equals(commentId) && (admin || c.uuid.equals(u.uuid)
                 || p.uuid.equals(u.uuid)));
         if (!removed) throw new FeedException(404, "Kommentar nicht gefunden.");
+        save();
+    }
+
+    /** Profil anpassen; unbekannte Werte werden abgelehnt, null-Felder bleiben unveraendert. */
+    public synchronized void setProfile(User u, String bio, String accent, String banner, String avatar, String pinned) {
+        if (accent != null && !ACCENTS.contains(accent)) throw new FeedException(400, "Unbekannte Farbe.");
+        if (banner != null && !BANNERS.contains(banner)) throw new FeedException(400, "Unbekanntes Banner.");
+        if (avatar != null && !AVATARS.contains(avatar)) throw new FeedException(400, "Unbekannter Avatar.");
+        if (pinned != null && !pinned.isEmpty()) {
+            Post p = post(pinned);
+            if (!p.uuid.equals(u.uuid)) throw new FeedException(403, "Du kannst nur eigene Beitraege anpinnen.");
+        }
+        if (bio != null) u.bio = cleanText(bio, 120);
+        if (accent != null) u.accent = accent;
+        if (banner != null) u.banner = banner;
+        if (avatar != null) u.avatar = avatar;
+        if (pinned != null) u.pinned = pinned.isEmpty() ? null : pinned;
         save();
     }
 

@@ -3,7 +3,7 @@
 var $ = function (s) { return document.querySelector(s); };
 var view = $('#view');
 var me = null, moment = null, posts = {}, scope = 'all';
-var token = null;
+var token = null, ready = false;
 try { token = localStorage.getItem('li_token'); } catch (e) { token = null; }
 
 function h(tag, attrs) {
@@ -44,12 +44,15 @@ function ago(t) {
   if (s < 86400) return 'vor ' + Math.floor(s / 3600) + ' Std.';
   return 'vor ' + Math.floor(s / 86400) + ' Tg.';
 }
-function avatar(uuid, name) {
-  var d = h('div', { class: 'av' }, (name || '?').charAt(0).toUpperCase());
-  var img = new Image(); img.alt = ''; img.width = 38; img.height = 38;
-  img.style.cssText = 'width:100%;height:100%;border-radius:inherit;image-rendering:pixelated';
+var ACC = { aqua: ['#2DE2E6', '#2DA8FF'], gold: ['#F2B84B', '#FF8A3D'], coral: ['#FF5A5F', '#FF9A6B'], violet: ['#A66BFF', '#5B8CFF'], lime: ['#9BE564', '#2DE2A6'], rose: ['#FF6BB5', '#FFB36B'] };
+var BANNERS = [['insel', 'Insel'], ['nacht', 'Nacht'], ['vulkan', 'Vulkan'], ['wald', 'Wald'], ['eis', 'Eis'], ['sonne', 'Sonne']];
+function setAc(el, a) { var c = ACC[a] || ACC.aqua; el.style.setProperty('--ac', c[0]); el.style.setProperty('--ac2', c[1]); return el; }
+function avatar(uuid, name, style, ring) {
+  var fig = style === 'figur';
+  var d = h('div', { class: 'av' + (fig ? ' fig' : '') + (ring ? ' ring' : '') }, (name || '?').charAt(0).toUpperCase());
+  var img = new Image(); img.alt = '';
   img.onload = function () { d.textContent = ''; d.appendChild(img); };
-  img.src = 'https://mc-heads.net/avatar/' + encodeURIComponent(uuid) + '/64';
+  img.src = 'https://mc-heads.net/' + (fig ? 'bust' : 'avatar') + '/' + encodeURIComponent(uuid) + '/128';
   return d;
 }
 function logout(silent) {
@@ -74,7 +77,7 @@ setInterval(function () { if (token) loadMoment(); }, 30000);
 // ------------------------------------------------------------ Beitrag
 function postCard(p) {
   posts[p.id] = p;
-  var card = h('article', { class: 'card' });
+  var card = setAc(h('article', { class: 'card' + (p.kind === 'moment' ? ' mo' : '') }), p.accent);
   var menu = null;
   var who = h('div', { class: 'who' },
     h('button', { class: 'nm', onclick: function () { location.hash = '#/u/' + encodeURIComponent(p.name); } },
@@ -87,11 +90,12 @@ function postCard(p) {
       : h('button', { onclick: function () { api('POST', '/api/report/' + p.id).then(function () { toast('Danke, wir schauen es uns an.'); }).catch(function (e) { toast(e.message); }); menu.remove(); menu = null; } }, 'Melden'));
     card.style.position = 'relative'; card.appendChild(menu);
   } }, '\u22EF');
-  card.appendChild(h('div', { class: 'ph' }, avatar(p.uuid, p.name), who, more));
+  card.appendChild(h('div', { class: 'ph' }, avatar(p.uuid, p.name, p.avatar, true), who, more));
   var img = h('img', { class: 'img', src: p.img, alt: 'Foto von ' + p.name, loading: 'lazy' });
   var lastTap = 0;
-  img.addEventListener('click', function () { var n = Date.now(); if (n - lastTap < 350 && !p.liked) like(); lastTap = n; });
-  card.appendChild(img);
+  img.addEventListener('click', function () { var n = Date.now(); if (n - lastTap < 350) { burst.classList.remove('go'); void burst.offsetWidth; burst.classList.add('go'); if (!p.liked) like(); } lastTap = n; });
+  var burst = h('div', { class: 'burst' }, '\u2665');
+  card.appendChild(h('div', { class: 'imgw' }, img, burst));
   var likeBtn = h('button', { 'aria-label': 'Gefaellt mir', onclick: like });
   function paintLike() {
     likeBtn.textContent = ''; likeBtn.className = p.liked ? 'liked' : '';
@@ -158,7 +162,7 @@ function loginPage() {
     ev.preventDefault(); err.textContent = ''; btn.disabled = true;
     api('POST', '/api/login', { code: input.value }).then(function (r) {
       token = r.token; try { localStorage.setItem('li_token', token); } catch (e) {}
-      location.hash = '#/feed'; start();
+      ready = false; location.hash = '#/feed'; start();
     }).catch(function (e) { err.textContent = e.message; btn.disabled = false; });
   } }, input, err, btn);
   page(h('div', { class: 'login' },
@@ -176,7 +180,9 @@ function feedPage() {
   var list = h('div'), more = h('button', { class: 'btn alt hidden', style: 'width:100%', onclick: function () { load(true); } }, 'Mehr laden');
   var last = 0;
   function tab(key, label) { return h('button', { class: scope === key ? 'on' : '', onclick: function () { scope = key; feedPage(); } }, label); }
-  page(h('div', null, h('div', { class: 'tabs' }, tab('all', 'Alle'), tab('following', 'Folge ich')), list, more));
+  var stories = h('div', { class: 'stories' });
+  page(h('div', null, stories, h('div', { class: 'tabs' }, tab('all', 'Alle'), tab('following', 'Folge ich')), list, more));
+  loadStories(stories);
   function load(append) {
     api('GET', '/api/feed?scope=' + scope + (append && last ? '&before=' + last : '')).then(function (r) {
       if (!append) list.textContent = '';
@@ -187,6 +193,23 @@ function feedPage() {
     }).catch(function (e) { list.appendChild(h('div', { class: 'err center' }, e.message)); });
   }
   load(false);
+}
+
+function loadStories(box) {
+  function go() { location.hash = '#/moment'; }
+  var mine = h('button', { class: 'st', onclick: function () { if (moment && moment.active && !moment.posted) location.hash = '#/new?moment=1'; else go(); } },
+    h('div', { class: 'rg' + (moment && moment.active && !moment.posted ? ' add' : ' off') }, moment && moment.active && !moment.posted ? '+' : avatar(me.uuid, me.name, me.avatar)),
+    h('span', null, moment && moment.active && !moment.posted ? 'Dein Moment' : 'Du'));
+  box.appendChild(mine);
+  api('GET', '/api/feed?scope=moments').then(function (r) {
+    var seen = {};
+    r.posts.forEach(function (p) {
+      if (seen[p.uuid]) return; seen[p.uuid] = 1;
+      box.appendChild(h('button', { class: 'st', onclick: go }, setAc(h('div', { class: 'rg' }, avatar(p.uuid, p.name, p.avatar)), p.accent), h('span', null, p.name)));
+    });
+  }).catch(function () {
+    box.appendChild(h('button', { class: 'st', onclick: go }, h('div', { class: 'rg off' }, '\uD83D\uDD12'), h('span', null, 'Momente')));
+  });
 }
 
 function momentPage() {
@@ -256,28 +279,92 @@ function newPage(params) {
 function profilePage(key) {
   var box = h('div');
   page(box);
+  var tabKind = 'post';
   api('GET', '/api/user/' + encodeURIComponent(key)).then(function (u) {
+    if (u.isMe) me = Object.assign(me || {}, u);
     var follow = null;
     if (!u.isMe) {
       follow = h('button', { class: 'btn' + (u.iFollow ? ' alt' : ''), onclick: function () {
-        api('POST', '/api/follow/' + u.uuid).then(function (r) { u.iFollow = r.following; u.followers += r.following ? 1 : -1; profilePage(key); }).catch(function (e) { toast(e.message); });
+        api('POST', '/api/follow/' + u.uuid).then(function (r) { profilePage(key); }).catch(function (e) { toast(e.message); });
       } }, u.iFollow ? 'Du folgst' : 'Folgen');
     }
-    box.appendChild(h('div', { class: 'prof' }, avatar(u.uuid, u.name), h('div', { class: 'big' }, u.name),
-      h('div', { class: 'stats' }, h('div', null, h('b', null, u.posts.length), 'Beitraege'), h('div', null, h('b', null, u.followers), 'Follower'), h('div', null, h('b', null, u.following), 'Folgt')),
-      follow));
+    var head = setAc(h('div', { class: 'pbox' }, h('div', { class: 'bn ' + u.banner }),
+      h('div', { class: 'pin' }, avatar(u.uuid, u.name, u.avatar, true), h('div', { class: 'nm' }, u.name),
+        u.bio ? h('div', { class: 'bio' }, u.bio) : null,
+        h('div', { class: 'stats' }, h('div', null, h('b', null, u.posts.length), 'Beitraege'), h('div', null, h('b', null, u.followers), 'Follower'), h('div', null, h('b', null, u.following), 'Folgt')),
+        h('div', { class: 'row' }, follow, u.isMe ? h('button', { class: 'btn', onclick: function () { location.hash = '#/edit'; } }, 'Profil anpassen') : null))), u.accent);
+    box.appendChild(head);
+    var tabs = h('div', { class: 'tabs' });
     var grid = h('div', { class: 'grid' });
-    u.posts.forEach(function (p) {
-      posts[p.id] = p;
-      grid.appendChild(h('button', { onclick: function () { location.hash = '#/p/' + p.id; } },
-        h('img', { src: p.img, alt: '', loading: 'lazy' }), p.kind === 'moment' ? h('span', { class: 'tag tg' }, 'M') : null));
-    });
-    box.appendChild(grid);
-    if (!u.posts.length) box.appendChild(h('div', { class: 'center' }, u.isMe ? 'Poste dein erstes Foto mit dem + unten.' : 'Noch keine Beitraege.'));
+    function paint() {
+      tabs.textContent = ''; grid.textContent = '';
+      [['post', 'Beitraege'], ['moment', 'Momente']].forEach(function (t) {
+        tabs.appendChild(h('button', { class: tabKind === t[0] ? 'on' : '', onclick: function () { tabKind = t[0]; paint(); } }, t[1]));
+      });
+      var list = u.posts.filter(function (p) { return p.kind === tabKind; });
+      list.sort(function (a, b) { return (b.id === u.pinned) - (a.id === u.pinned) || b.time - a.time; });
+      list.forEach(function (p) {
+        posts[p.id] = p;
+        grid.appendChild(h('button', { onclick: function () { location.hash = '#/p/' + p.id; } },
+          h('img', { src: p.img, alt: '', loading: 'lazy' }),
+          p.kind === 'moment' ? h('span', { class: 'tag tg' }, 'M') : null,
+          p.id === u.pinned ? h('span', { class: 'pn' }, '\uD83D\uDCCC') : null));
+      });
+      if (!list.length) grid.appendChild(h('div', { class: 'center', style: 'grid-column:1/-1' }, u.isMe ? 'Poste dein erstes Foto mit dem + unten.' : 'Noch nichts hier.'));
+    }
+    paint();
+    box.appendChild(setAc(tabs, u.accent)); box.appendChild(grid);
     if (u.isMe) {
       box.appendChild(h('div', { class: 'hint' }, 'Tipp: Oeffne das Browser-Menue und waehle "Zum Startbildschirm", dann hast du die App wie jede andere auf dem Handy.'));
       box.appendChild(h('p', { style: 'text-align:center' }, h('button', { class: 'btn alt', onclick: function () { logout(false); } }, 'Abmelden')));
     }
+  }).catch(function (e) { box.appendChild(h('div', { class: 'err center' }, e.message)); });
+}
+
+function editPage() {
+  var box = h('div', { class: 'ed' });
+  page(box);
+  api('GET', '/api/user/' + encodeURIComponent(me.uuid)).then(function (u) {
+    var st = { bio: u.bio, accent: u.accent, banner: u.banner, avatar: u.avatar, pinned: u.pinned };
+    var prev = h('div'), bio, cnt = h('div', { class: 'cnt' });
+    function paintPrev() {
+      prev.textContent = '';
+      prev.appendChild(setAc(h('div', { class: 'pbox' }, h('div', { class: 'bn mini ' + st.banner }),
+        h('div', { class: 'pin', style: 'margin-top:-34px' }, avatar(u.uuid, u.name, st.avatar, true), h('div', { class: 'nm' }, u.name), st.bio ? h('div', { class: 'bio' }, st.bio) : null)), st.accent));
+      setAc(box, st.accent);
+    }
+    bio = h('textarea', { rows: '3', maxlength: '120', placeholder: 'Erzaehl etwas ueber dich ...', oninput: function () { st.bio = bio.value; cnt.textContent = bio.value.length + ' / 120'; paintPrev(); } });
+    bio.value = st.bio; cnt.textContent = st.bio.length + ' / 120';
+    var sw = h('div', { class: 'sw' }), bns = h('div', { class: 'bns' }), seg = h('div', { class: 'seg' }), pins = h('div', { class: 'pins' });
+    function paintOpts() {
+      sw.textContent = ''; bns.textContent = ''; seg.textContent = ''; pins.textContent = '';
+      Object.keys(ACC).forEach(function (k) {
+        sw.appendChild(h('button', { class: st.accent === k ? 'on' : '', 'aria-label': k, style: 'background:linear-gradient(135deg,' + ACC[k][0] + ',' + ACC[k][1] + ')', onclick: function () { st.accent = k; paintOpts(); paintPrev(); } }));
+      });
+      BANNERS.forEach(function (b) {
+        bns.appendChild(h('button', { class: st.banner === b[0] ? 'on' : '', onclick: function () { st.banner = b[0]; paintOpts(); paintPrev(); } }, h('div', { class: 'bn mini ' + b[0] }), h('span', null, b[1])));
+      });
+      [['kopf', 'Kopf'], ['figur', 'Figur']].forEach(function (a) {
+        seg.appendChild(h('button', { class: st.avatar === a[0] ? 'on' : '', onclick: function () { st.avatar = a[0]; paintOpts(); paintPrev(); } }, a[1]));
+      });
+      u.posts.forEach(function (p) {
+        pins.appendChild(h('button', { class: st.pinned === p.id ? 'on' : '', onclick: function () { st.pinned = st.pinned === p.id ? '' : p.id; paintOpts(); } }, h('img', { src: p.img, alt: '' })));
+      });
+      if (!u.posts.length) pins.appendChild(h('div', { style: 'grid-column:1/-1;color:var(--mut);font-size:14px' }, 'Du hast noch keine Beitraege zum Anpinnen.'));
+    }
+    paintOpts(); paintPrev();
+    var save = h('button', { class: 'btn', onclick: function () {
+      save.disabled = true;
+      api('POST', '/api/profile', st).then(function (r) { me = Object.assign(me, r); toast('Profil gespeichert!'); location.hash = '#/me'; }).catch(function (e) { toast(e.message); save.disabled = false; });
+    } }, 'Speichern');
+    box.appendChild(h('div', { class: 'big' }, 'Profil anpassen'));
+    box.appendChild(prev);
+    box.appendChild(h('div', null, h('h3', null, 'Ueber mich'), bio, cnt));
+    box.appendChild(h('div', null, h('h3', null, 'Farbe'), sw));
+    box.appendChild(h('div', null, h('h3', null, 'Banner'), bns));
+    box.appendChild(h('div', null, h('h3', null, 'Dein Bild'), seg));
+    box.appendChild(h('div', null, h('h3', null, 'Angepinnter Beitrag'), pins));
+    box.appendChild(h('div', { class: 'savebar' }, h('button', { class: 'btn alt', onclick: function () { location.hash = '#/me'; } }, 'Abbrechen'), save));
   }).catch(function (e) { box.appendChild(h('div', { class: 'err center' }, e.message)); });
 }
 
@@ -295,13 +382,15 @@ function route() {
   $('#bar').classList.toggle('hidden', on);
   document.querySelectorAll('#bar button').forEach(function (b) {
     var g = b.getAttribute('data-go').slice(1);
-    b.classList.toggle('on', path === g || (g === '/me' && path.indexOf('/u/') === 0 && me && decodeURIComponent(path.slice(3)) === me.name));
+    b.classList.toggle('on', path === g || (g === '/me' && path === '/edit') || (g === '/me' && path.indexOf('/u/') === 0 && me && decodeURIComponent(path.slice(3)) === me.name));
   });
   if (!token && !on) { location.hash = '#/login'; return; }
+  if (token && !ready && !on) return;
   if (on) return loginPage();
   if (path === '/feed') return feedPage();
   if (path === '/moment') return momentPage();
   if (path === '/new') return newPage(params);
+  if (path === '/edit') return me ? editPage() : null;
   if (path === '/me') return me ? profilePage(me.uuid) : null;
   if (path.indexOf('/u/') === 0) return profilePage(decodeURIComponent(path.slice(3)));
   if (path.indexOf('/p/') === 0) return postPage(path.slice(3));
@@ -313,8 +402,8 @@ $('#bar').addEventListener('click', function (e) {
 window.addEventListener('hashchange', route);
 
 function start() {
-  if (!token) { route(); return; }
-  api('GET', '/api/me').then(function (m) { me = m; return loadMoment(); }).then(route).catch(function () { route(); });
+  if (!token) { ready = true; route(); return; }
+  api('GET', '/api/me').then(function (m) { me = m; return loadMoment(); }).then(function () { ready = true; route(); }).catch(function () { ready = true; if (me) route(); });
 }
 start();
 })();
