@@ -22,13 +22,13 @@ public class MusicModule extends Module {
     private static MusicModule instance;
 
     private final KeyMapping keyToggle = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-            "key.legendeninsel.music_toggle", InputConstants.Type.KEYBOARD, -1, LegendenInselClient.CATEGORY));
+            "key.legendeninsel.music_toggle", InputConstants.Type.KEYBOARD, InputConstants.KEY_END, LegendenInselClient.CATEGORY));
     private final KeyMapping keyNext = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-            "key.legendeninsel.music_next", InputConstants.Type.KEYBOARD, -1, LegendenInselClient.CATEGORY));
+            "key.legendeninsel.music_next", InputConstants.Type.KEYBOARD, InputConstants.KEY_PAGEDOWN, LegendenInselClient.CATEGORY));
     private final KeyMapping keyPrev = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-            "key.legendeninsel.music_prev", InputConstants.Type.KEYBOARD, -1, LegendenInselClient.CATEGORY));
+            "key.legendeninsel.music_prev", InputConstants.Type.KEYBOARD, InputConstants.KEY_PAGEUP, LegendenInselClient.CATEGORY));
     private final KeyMapping keyOpen = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-            "key.legendeninsel.music_open", InputConstants.Type.KEYBOARD, -1, LegendenInselClient.CATEGORY));
+            "key.legendeninsel.music_open", InputConstants.Type.KEYBOARD, InputConstants.KEY_HOME, LegendenInselClient.CATEGORY));
 
     private final Setting bar = add(Setting.bool("bar", "Fortschrittsbalken", true));
     private final Setting hidePaused = add(Setting.bool("hidepaused", "Bei Pause ausblenden", false));
