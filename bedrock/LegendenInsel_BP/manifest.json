@@ -2,10 +2,10 @@
   "format_version": 2,
   "header": {
     "name": "Legenden Insel Add-on",
-    "description": "Mod-Menue, Freunde, Spielerliste, Nametags und Kosmetik. Kompass oder Holzstock benutzen.",
+    "description": "Mod-Menue, Freunde, Spielerliste, Nametags, Kosmetik, Shop-Bundles, Wegpunkte und Legenden Insel Plus. Kompass oder Holzstock benutzen, Uhr = Emotes.",
     "uuid": "9942811c-2213-42c3-9591-3412fb657c95",
     "version": [
-      2,
+      3,
       0,
       0
     ],
@@ -22,7 +22,7 @@
       "uuid": "247b14fc-4c4c-40e4-9c5e-db297de14bf7",
       "entry": "scripts/main.js",
       "version": [
-        2,
+        3,
         0,
         0
       ]
