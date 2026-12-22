@@ -983,3 +983,13 @@ class DiscordImageTests(unittest.TestCase):
         d._command = lambda a: sent.append(a) or True
         d.set_activity("x", "y", image="https://e/x.png")
         self.assertEqual(sent[0]["activity"]["assets"]["large_image"], "https://e/x.png")
+
+
+class CrashHintTests(unittest.TestCase):
+    def test_plain_opengl_info_is_not_a_driver_problem(self):
+        out = be.analyze_crash("Backend library: LWJGL version 3.3\nOpenGL version 4.6 NVIDIA\njava.lang.NullPointerException")
+        self.assertFalse(any("OpenGL" in r["title"] for r in out))
+
+    def test_real_gl_error_still_detected(self):
+        out = be.analyze_crash("GLFW error 65543: WGL: The driver does not appear to support OpenGL")
+        self.assertTrue(any("OpenGL" in r["title"] for r in out))

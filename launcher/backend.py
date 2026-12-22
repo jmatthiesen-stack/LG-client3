@@ -1061,7 +1061,12 @@ CRASH_RULES = [
      "Aktualisiere den Grafiktreiber deiner Grafikkarte (NVIDIA, AMD oder Intel)."),
     ("glfw error", "Grafikproblem (OpenGL)",
      "Aktualisiere den Grafiktreiber deiner Grafikkarte. Bei Notebooks: Spiel mit der starken Grafikkarte starten."),
-    ("opengl", "Grafikproblem (OpenGL)",
+    # Nicht mehr "opengl" allein: das Wort steht in jedem normalen Protokoll (Grafikkarten-Info beim Start)
+    ("opengl error", "Grafikproblem (OpenGL)",
+     "Aktualisiere den Grafiktreiber deiner Grafikkarte (NVIDIA, AMD oder Intel)."),
+    ("gl_invalid", "Grafikproblem (OpenGL)",
+     "Aktualisiere den Grafiktreiber deiner Grafikkarte (NVIDIA, AMD oder Intel)."),
+    ("failed to create window", "Grafikproblem (OpenGL)",
      "Aktualisiere den Grafiktreiber deiner Grafikkarte (NVIDIA, AMD oder Intel)."),
     ("failed to download", "Download fehlgeschlagen", "Pruefe deine Internetverbindung und starte erneut."),
     ("unknownhostexception", "Keine Verbindung zum Server",
