@@ -23,7 +23,9 @@ public class FeedSelfTest {
         FeedServer sv = new FeedServer(st, Logger.getLogger("t"), n -> ("res:" + n).getBytes());
         sv.start(0); base = "http://127.0.0.1:" + sv.port();
         byte[] jpg = Files.readAllBytes(Path.of(a[0]));
-        check(call("GET", "/", null, null, null).startsWith("200 res:index.html"), "static index");
+        check(call("GET", "/", null, null, null).startsWith("200 res:landing.html"), "static landing");
+        check(call("GET", "/app", null, null, null).startsWith("200 res:index.html"), "static app");
+        check(call("GET", "/sw.js", null, null, null).startsWith("200 res:sw.js"), "static sw");
         check(call("GET", "/api/me", null, null, null).startsWith("401"), "me ohne Token = 401");
         String code = st.newLoginCode("u1", "Alice");
         check(call("POST", "/api/login", null, "{\"code\":\"XXXXXXXX\"}".getBytes(), "application/json").startsWith("401"), "falscher Code");

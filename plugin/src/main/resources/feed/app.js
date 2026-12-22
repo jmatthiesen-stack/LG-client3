@@ -406,4 +406,7 @@ function start() {
   api('GET', '/api/me').then(function (m) { me = m; return loadMoment(); }).then(function () { ready = true; route(); }).catch(function () { ready = true; if (me) route(); });
 }
 start();
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  window.addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); });
+}
 })();

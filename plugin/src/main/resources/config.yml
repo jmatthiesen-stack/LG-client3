@@ -10,6 +10,8 @@ show-own-cosmetics: false
 # ---- Legenden Insel Feed (Fotos wie Instagram/BeReal, Handy-Web-App) ----
 # Zum Einschalten: enabled auf true, den Port beim Server-Host freigeben und public-url auf die
 # Adresse setzen, unter der Spieler den Port erreichen (z. B. http://mc.deinserver.net:8085).
+# Fuer die echte App (Installieren auf dem Handy) braucht die Seite https, siehe docs/WEBSEITE.md.
+# Beispiel: public-url: "https://app.legendeninsel.net"
 feed:
   enabled: false
   port: 8085

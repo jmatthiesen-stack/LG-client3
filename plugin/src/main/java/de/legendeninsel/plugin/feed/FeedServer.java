@@ -29,14 +29,19 @@ public final class FeedServer {
     private static final int MAX_UPLOAD = 6 * 1024 * 1024;
     private static final String CSP = "default-src 'self'; img-src 'self' https://mc-heads.net data: blob:; "
             + "style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'";
-    private static final Map<String, String[]> STATIC = Map.of(
-            "/", new String[] {"index.html", "text/html; charset=utf-8"},
-            "/index.html", new String[] {"index.html", "text/html; charset=utf-8"},
-            "/app.js", new String[] {"app.js", "text/javascript; charset=utf-8"},
-            "/style.css", new String[] {"style.css", "text/css; charset=utf-8"},
-            "/manifest.webmanifest", new String[] {"manifest.webmanifest", "application/manifest+json"},
-            "/icon-192.png", new String[] {"icon-192.png", "image/png"},
-            "/icon-512.png", new String[] {"icon-512.png", "image/png"});
+    private static final String HTML = "text/html; charset=utf-8", JS = "text/javascript; charset=utf-8", CSS = "text/css; charset=utf-8";
+    private static final Map<String, String[]> STATIC = Map.ofEntries(
+            Map.entry("/", new String[] {"landing.html", HTML}),
+            Map.entry("/landing.css", new String[] {"landing.css", CSS}),
+            Map.entry("/landing.js", new String[] {"landing.js", JS}),
+            Map.entry("/app", new String[] {"index.html", HTML}),
+            Map.entry("/app/", new String[] {"index.html", HTML}),
+            Map.entry("/app.js", new String[] {"app.js", JS}),
+            Map.entry("/style.css", new String[] {"style.css", CSS}),
+            Map.entry("/sw.js", new String[] {"sw.js", JS}),
+            Map.entry("/manifest.webmanifest", new String[] {"manifest.webmanifest", "application/manifest+json"}),
+            Map.entry("/icon-192.png", new String[] {"icon-192.png", "image/png"}),
+            Map.entry("/icon-512.png", new String[] {"icon-512.png", "image/png"}));
 
     private final FeedStore store;
     private final Gson gson = new Gson();
@@ -86,7 +91,7 @@ public final class FeedServer {
                 if (b == null || b.length == 0) {
                     send(ex, 404, "text/plain", "Nicht gefunden".getBytes(StandardCharsets.UTF_8), null);
                 } else {
-                    send(ex, 200, f[1], b, "public, max-age=300");
+                    send(ex, 200, f[1], b, path.equals("/sw.js") ? "no-cache" : "public, max-age=300");
                 }
             } else {
                 send(ex, 404, "text/plain; charset=utf-8", "Nicht gefunden".getBytes(StandardCharsets.UTF_8), null);

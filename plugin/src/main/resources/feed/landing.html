@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#070f1d">
+<meta name="description" content="Die App der Legenden Insel: Fotos, Momente und Profile von deinem Minecraft-Server.">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="icon" href="/icon-192.png">
+<title>Legenden Insel</title>
+<link rel="stylesheet" href="/landing.css">
+</head>
+<body>
+<header class="top"><div class="brand"><img src="/icon-192.png" alt="" width="30" height="30"><span>Legenden Insel</span></div></header>
+<main>
+  <section class="hero">
+    <p class="kicker">legendeninsel.net</p>
+    <h1>Die Insel in deiner <em>Hosentasche</em></h1>
+    <p class="lead">Teile Screenshots, poste jeden Tag deinen Moment und folge den anderen Spielern. Zugang gibt es nur direkt vom Server.</p>
+    <div id="open" class="open hidden"><a class="btn" href="/app">Feed &ouml;ffnen</a></div>
+    <form id="codeForm" class="code" autocomplete="off">
+      <label for="code">Dein Code vom Server</label>
+      <div class="codeRow"><input id="code" maxlength="9" placeholder="CODE" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false"><button class="btn" type="submit">Los</button></div>
+      <div id="err" class="err" role="alert"></div>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>So kommst du rein</h2>
+    <ol class="steps">
+      <li><b>Auf den Server gehen</b><span>Spiele auf <code>legendeninsel.net</code>.</span></li>
+      <li><b>Code holen</b><span>Schreib im Chat <code>/feed</code>. Du bekommst einen Code, er gilt 10 Minuten.</span></li>
+      <li><b>Hier eingeben</b><span>Gib ihn oben ein. Danach bleibst du angemeldet.</span></li>
+    </ol>
+  </section>
+
+  <section class="card" id="install">
+    <h2>Als App installieren</h2>
+    <p class="mut" id="installInfo">Installiere die Legenden Insel auf deinem Handy oder PC. Dann startet sie wie jede andere App, mit eigenem Symbol und ohne Browserleiste.</p>
+    <button id="installBtn" class="btn hidden" type="button">App installieren</button>
+    <ul class="how" id="how"></ul>
+  </section>
+
+  <section class="grid3">
+    <div class="card mini"><b>Fotos</b><span>Poste Screenshots aus dem Spiel mit <code>/feedpost</code> oder vom Handy.</span></div>
+    <div class="card mini"><b>Momente</b><span>Einmal am Tag kommt eine Ansage. Dann hast du ein paar Minuten.</span></div>
+    <div class="card mini"><b>Profil</b><span>Bio, Farbe, Banner und dein eigenes Bild.</span></div>
+  </section>
+</main>
+<footer>Legenden Insel &middot; Minecraft-Server</footer>
+<script src="/landing.js"></script>
+</body>
+</html>
