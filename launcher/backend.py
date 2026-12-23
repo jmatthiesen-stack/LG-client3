@@ -1040,6 +1040,9 @@ def bedrock_status(host: str | None = None, port: int | None = None, timeout: fl
 
 # --------------------------------------------------------------------------- Absturz-Analyse
 CRASH_RULES = [
+    ("inputconstants.iskeydown", "Eine gespeicherte Tastenbelegung ist ungueltig",
+     "Das Spiel stuerzt beim Betreten einer Welt ab, weil eine Taste falsch gespeichert ist. Aktualisiere den Client "
+     "(Mods pruefen) und starte neu. Hilft das nicht, loesche im Profil-Ordner die Datei 'options.txt'."),
     ("outofmemoryerror", "Minecraft hat nicht genug Arbeitsspeicher",
      "Erhoehe den Arbeitsspeicher in den Einstellungen (Regler 'RAM') oder schliesse andere Programme."),
     ("could not reserve enough space", "Zu viel Arbeitsspeicher eingestellt",

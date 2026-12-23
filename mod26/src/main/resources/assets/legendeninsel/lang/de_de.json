@@ -8,8 +8,8 @@
   "key.legendeninsel.shop": "Kosmetik öffnen",
   "key.legendeninsel.friends": "Freunde öffnen",
   "key.category.legendeninsel.main": "Legenden Insel",
-  "key.legendeninsel.music_toggle": "Musik: Pause / Weiter",
-  "key.legendeninsel.music_next": "Musik: Naechstes Lied",
-  "key.legendeninsel.music_prev": "Musik: Voriges Lied",
-  "key.legendeninsel.music_open": "Musik-Controller oeffnen"
+  "key.legendeninsel.musik_pause": "Musik: Pause / Weiter",
+  "key.legendeninsel.musik_weiter": "Musik: Naechstes Lied",
+  "key.legendeninsel.musik_zurueck": "Musik: Voriges Lied",
+  "key.legendeninsel.musik_menue": "Musik-Controller oeffnen"
 }

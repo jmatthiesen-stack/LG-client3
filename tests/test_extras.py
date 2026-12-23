@@ -1010,3 +1010,10 @@ class ConsoleWindowTests(unittest.TestCase):
         orig = subprocess.Popen.__init__
         be.hide_console_windows()
         self.assertIs(subprocess.Popen.__init__, orig)
+
+
+class KeyCrashHintTests(unittest.TestCase):
+    def test_iskeydown_crash_is_recognised(self):
+        log = "java.lang.IndexOutOfBoundsException\n at knot//com.mojang.blaze3d.platform.InputConstants.isKeyDown(InputConstants.java:626)"
+        res = be.analyze_crash(log, 1)
+        self.assertTrue(any("Tastenbelegung" in r["title"] for r in res))
