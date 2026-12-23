@@ -1,3 +1,5 @@
+import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -993,3 +995,18 @@ class CrashHintTests(unittest.TestCase):
     def test_real_gl_error_still_detected(self):
         out = be.analyze_crash("GLFW error 65543: WGL: The driver does not appear to support OpenGL")
         self.assertTrue(any("OpenGL" in r["title"] for r in out))
+
+
+class ConsoleWindowTests(unittest.TestCase):
+    def test_update_script_flags_not_detached(self):
+        import inspect
+        src = inspect.getsource(be.apply_update)
+        self.assertNotIn("DETACHED_PROCESS", src)
+        self.assertIn("CREATE_NO_WINDOW", src)
+
+    def test_hide_console_windows_noop_off_windows(self):
+        if os.name == "nt":
+            self.skipTest("nur ausserhalb von Windows")
+        orig = subprocess.Popen.__init__
+        be.hide_console_windows()
+        self.assertIs(subprocess.Popen.__init__, orig)

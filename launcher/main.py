@@ -3851,6 +3851,7 @@ def _install_crash_handler():
 
 if __name__ == "__main__":
     _install_crash_handler()
+    be.hide_console_windows()
     if getattr(sys, "frozen", False) and not os.environ.get("LEGENDENINSEL_NO_UPDATE"):
         import updater_ui
         if updater_ui.run_startup_update():

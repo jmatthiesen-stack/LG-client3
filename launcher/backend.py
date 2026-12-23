@@ -1310,6 +1310,25 @@ def _download_update(url: str, dest: Path, on_progress: Callable[[float], None] 
     tmp.replace(dest)
 
 
+def hide_console_windows() -> None:
+    """Windows: Unterprogramme (z. B. java.exe aus minecraft_launcher_lib) bekommen kein eigenes CMD-Fenster mehr.
+    Bereits gesetzte Flags bleiben erhalten; nur wenn nichts anderes angegeben ist, kommt CREATE_NO_WINDOW dazu."""
+    if os.name != "nt" or getattr(subprocess.Popen, "_li_hidden", False):
+        return
+    no_window = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+    skip = getattr(subprocess, "CREATE_NEW_CONSOLE", 0x10) | getattr(subprocess, "DETACHED_PROCESS", 0x8)
+    orig = subprocess.Popen.__init__
+
+    def patched(self, *a, **kw):
+        flags = kw.get("creationflags", 0) or 0
+        if not flags & skip:
+            kw["creationflags"] = flags | no_window
+        orig(self, *a, **kw)
+
+    subprocess.Popen.__init__ = patched
+    subprocess.Popen._li_hidden = True
+
+
 def _clean_env() -> dict:
     """Umgebung fuer den Neustart: ohne PyInstaller-Reste, sonst sucht die neue exe den alten Temp-Ordner
     ('Failed to load Python DLL') und der Neustart bricht mit einer Fehlermeldung ab."""
@@ -1372,7 +1391,9 @@ def apply_update(info: dict, on_progress: Callable[[float], None] | None = None,
         cur = Path(sys.executable)
         bat = d / "update.bat"
         bat.write_text(update_script(new, cur), encoding="utf-8")
-        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "DETACHED_PROCESS", 0)
+        # Nur CREATE_NO_WINDOW (+ eigene Prozessgruppe). Mit DETACHED_PROCESS wuerde Windows CREATE_NO_WINDOW ignorieren
+        # und fuer cmd ein sichtbares Konsolenfenster oeffnen.
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
         subprocess.Popen(["cmd", "/c", str(bat)], creationflags=flags, close_fds=True, env=_clean_env())
         return True
     return False
