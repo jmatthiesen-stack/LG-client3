@@ -22,6 +22,17 @@ jobs:
       - run: cd plugin && chmod +x gradlew && ./gradlew build
       - uses: actions/upload-artifact@v4
         with: { name: LegendenInsel-Server-Plugin, path: "plugin/build/libs/*.jar" }
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.9" }
+      - run: cd android && gradle assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with: { name: LegendenInsel-Android, path: "android/app/build/outputs/apk/debug/app-debug.apk" }
   paket:
     needs: mod26
     runs-on: windows-latest
@@ -44,7 +55,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: LegendenInsel-Windows, path: paket }
   release:
-    needs: [mod26, plugin, paket]
+    needs: [mod26, plugin, paket, android]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -62,6 +73,7 @@ jobs:
           mkdir out
           cp dl/LegendenInsel-Windows/LegendenInsel.exe out/
           cp dl/modjar26/legendeninsel-*.jar out/
+          cp dl/LegendenInsel-Android/app-debug.apk out/LegendenInsel.apk
           cp dl/LegendenInsel-Server-Plugin/*.jar out/
           python3 tools/build_bedrock.py out/LegendenInsel-Bedrock.mcaddon
           cp assets/server-icon.png out/
