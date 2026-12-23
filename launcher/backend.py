@@ -1391,7 +1391,7 @@ def apply_update(info: dict, on_progress: Callable[[float], None] | None = None,
         cur = Path(sys.executable)
         bat = d / "update.bat"
         bat.write_text(update_script(new, cur), encoding="utf-8")
-        # Nur CREATE_NO_WINDOW (+ eigene Prozessgruppe). Mit DETACHED_PROCESS wuerde Windows CREATE_NO_WINDOW ignorieren
+        # Nur CREATE_NO_WINDOW (+ eigene Prozessgruppe). Das Flag "detached" wuerde CREATE_NO_WINDOW aufheben
         # und fuer cmd ein sichtbares Konsolenfenster oeffnen.
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
         subprocess.Popen(["cmd", "/c", str(bat)], creationflags=flags, close_fds=True, env=_clean_env())
