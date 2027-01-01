@@ -131,3 +131,24 @@ main{max-width:520px;margin:0 auto;padding:14px 12px 24px}
 .hint{background:#ffffff0a;border:1px solid var(--line);border-radius:16px;padding:12px 14px;color:var(--mut);font-size:13px;margin-top:16px}
 .menu{position:absolute;right:12px;top:52px;background:#0B1A2E;border:1px solid var(--line);border-radius:14px;z-index:4;overflow:hidden}.menu button{display:block;padding:11px 20px;width:100%;text-align:left}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* Ausbau: Betrachter, Skeletons, Aktualisieren, Entdecken */
+#view>div{animation:fade .28s ease-out}
+@keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
+.viewer{position:fixed;inset:0;z-index:40;background:#000e;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);animation:fade .2s}
+.viewer img{max-width:100%;max-height:78dvh;object-fit:contain;border-radius:12px}
+.vx{position:absolute;right:14px;top:calc(14px + env(safe-area-inset-top));width:44px;height:44px;border-radius:50%;background:#ffffff1f;font-size:20px}
+.vcap{max-width:520px;padding:14px 20px;color:#e9eef7;font-size:15px;text-align:center;word-break:break-word}
+.sk .shim,.shim{background:linear-gradient(100deg,#ffffff0d 30%,#ffffff1f 50%,#ffffff0d 70%);background-size:300% 100%;animation:shim 1.3s infinite linear}
+@keyframes shim{from{background-position:100% 0}to{background-position:0 0}}
+.sk .ph .av{border-radius:14px}.ln{height:12px;border-radius:6px}.sk .img{aspect-ratio:4/5;width:100%}
+.sentinel{height:40px}
+.ptr{height:0;overflow:hidden;text-align:center;color:var(--mut);font-size:22px;transition:height .15s}.ptr.rdy{color:var(--ac)}
+.empty{font-size:56px;margin-bottom:6px}
+.txt.clamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer}
+.acts .sp{margin-left:auto;font-size:22px}
+.acts .pop{animation:likepop .35s}
+@keyframes likepop{40%{transform:scale(1.35)}}
+.grid.disc{grid-template-columns:repeat(3,1fr)}
+.grid.disc button:nth-child(10n+1){grid-column:span 2;grid-row:span 2}
+.card{transition:transform .2s}

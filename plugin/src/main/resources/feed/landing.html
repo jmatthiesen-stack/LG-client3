@@ -12,18 +12,36 @@
 <link rel="stylesheet" href="/landing.css">
 </head>
 <body>
-<header class="top"><div class="brand"><img src="/icon-192.png" alt="" width="30" height="30"><span>Legenden Insel</span></div></header>
+<header class="top"><div class="brand"><img src="/icon-192.png" alt="" width="30" height="30"><span>Legenden Insel</span></div><a class="mini-link" href="#install">App holen</a></header>
 <main>
   <section class="hero">
-    <p class="kicker">legendeninsel.net</p>
-    <h1>Die Insel in deiner <em>Hosentasche</em></h1>
-    <p class="lead">Teile Screenshots, poste jeden Tag deinen Moment und folge den anderen Spielern. Zugang gibt es nur direkt vom Server.</p>
-    <div id="open" class="open hidden"><a class="btn" href="/app">Feed &ouml;ffnen</a></div>
-    <form id="codeForm" class="code" autocomplete="off">
-      <label for="code">Dein Code vom Server</label>
-      <div class="codeRow"><input id="code" maxlength="9" placeholder="CODE" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false"><button class="btn" type="submit">Los</button></div>
-      <div id="err" class="err" role="alert"></div>
-    </form>
+    <div class="copy">
+      <p class="kicker">Minecraft-Server &middot; legendeninsel.net</p>
+      <h1>Die Insel in deiner <em>Hosentasche</em></h1>
+      <p class="lead">Teile Screenshots, poste jeden Tag deinen Moment und folge den anderen Spielern. Zugang gibt es nur direkt vom Server.</p>
+      <div id="open" class="open hidden"><a class="btn" href="/app">Feed &ouml;ffnen</a></div>
+      <form id="codeForm" class="code" autocomplete="off">
+        <label for="code">Dein Code vom Server</label>
+        <div class="codeRow"><input id="code" maxlength="9" placeholder="CODE" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false"><button class="btn" type="submit">Los</button></div>
+        <div id="err" class="err" role="alert"></div>
+        <p class="tiny">Du hast noch keinen? Schreib auf dem Server <code>/feed</code>.</p>
+      </form>
+    </div>
+    <div class="phone" aria-hidden="true">
+      <div class="screen">
+        <div class="pst"><div class="pav"></div><div><b>Kapitaen_Kai</b><small>vor 5 Min.</small></div><span class="ptag">MOMENT</span></div>
+        <div class="pic">
+          <svg viewBox="0 0 200 250" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b1b4d"/><stop offset=".6" stop-color="#ff9a4d"/><stop offset="1" stop-color="#ffd36b"/></linearGradient></defs>
+            <rect width="200" height="250" fill="url(#sky)"/><circle cx="140" cy="120" r="26" fill="#ffe28a"/>
+            <g fill="#fff" opacity=".8"><rect x="20" y="20" width="2" height="2"/><rect x="70" y="40" width="2" height="2"/><rect x="120" y="16" width="2" height="2"/><rect x="170" y="48" width="2" height="2"/><rect x="40" y="70" width="2" height="2"/></g>
+            <rect y="170" width="200" height="80" fill="#173b5a"/><g fill="#fff" opacity=".12"><rect y="182" width="200" height="2"/><rect y="198" width="200" height="2"/><rect y="214" width="200" height="2"/></g>
+            <rect x="50" y="150" width="100" height="22" fill="#3d8f4f"/><rect x="50" y="172" width="100" height="14" fill="#6b4a2b"/>
+            <rect x="96" y="108" width="8" height="42" fill="#4e342e"/><rect x="80" y="84" width="40" height="28" fill="#2e7d32"/><rect x="90" y="68" width="22" height="20" fill="#2e7d32"/></svg>
+        </div>
+        <div class="pact"><span class="heart">&#9829;</span><span>128</span><span class="gap"></span><span>&#128172; 12</span></div>
+        <div class="ptxt"><b>Kapitaen_Kai</b> Sonnenuntergang vom Leuchtturm</div>
+      </div>
+    </div>
   </section>
 
   <section class="card">
@@ -35,17 +53,17 @@
     </ol>
   </section>
 
+  <section class="grid3">
+    <div class="card mini"><i>&#128247;</i><b>Fotos</b><span>Poste Screenshots aus dem Spiel mit <code>/feedpost</code> oder vom Handy.</span></div>
+    <div class="card mini"><i>&#9889;</i><b>Momente</b><span>Einmal am Tag kommt eine Ansage. Dann hast du ein paar Minuten.</span></div>
+    <div class="card mini"><i>&#127912;</i><b>Profil</b><span>Bio, Farbe, Banner und dein eigenes Bild.</span></div>
+  </section>
+
   <section class="card" id="install">
     <h2>Als App installieren</h2>
     <p class="mut" id="installInfo">Installiere die Legenden Insel auf deinem Handy oder PC. Dann startet sie wie jede andere App, mit eigenem Symbol und ohne Browserleiste.</p>
     <button id="installBtn" class="btn hidden" type="button">App installieren</button>
     <ul class="how" id="how"></ul>
-  </section>
-
-  <section class="grid3">
-    <div class="card mini"><b>Fotos</b><span>Poste Screenshots aus dem Spiel mit <code>/feedpost</code> oder vom Handy.</span></div>
-    <div class="card mini"><b>Momente</b><span>Einmal am Tag kommt eine Ansage. Dann hast du ein paar Minuten.</span></div>
-    <div class="card mini"><b>Profil</b><span>Bio, Farbe, Banner und dein eigenes Bild.</span></div>
   </section>
 </main>
 <footer>Legenden Insel &middot; Minecraft-Server</footer>

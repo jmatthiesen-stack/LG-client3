@@ -75,6 +75,22 @@ $('#momentPill').addEventListener('click', function () { location.hash = '#/new?
 setInterval(function () { if (token) loadMoment(); }, 30000);
 
 // ------------------------------------------------------------ Beitrag
+function openViewer(p) {
+  var v = h('div', { class: 'viewer', onclick: function () { v.remove(); document.body.style.overflow = ''; } },
+    h('button', { class: 'vx', 'aria-label': 'Schliessen' }, '\u2715'),
+    h('img', { src: p.img, alt: 'Foto von ' + p.name }),
+    h('div', { class: 'vcap' }, h('b', null, p.name), p.text ? ' ' + p.text : ''));
+  document.body.style.overflow = 'hidden';
+  document.body.appendChild(v);
+}
+
+function shareLink(p) {
+  var url = location.origin + '/app#/p/' + p.id;
+  if (navigator.share) { navigator.share({ title: 'Legenden Insel', text: p.name + ' auf der Legenden Insel', url: url }).catch(function () {}); return; }
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(function () { toast('Link kopiert.'); }, function () { toast(url); });
+  else toast(url);
+}
+
 function postCard(p) {
   posts[p.id] = p;
   var card = setAc(h('article', { class: 'card' + (p.kind === 'moment' ? ' mo' : '') }), p.accent);
@@ -93,7 +109,13 @@ function postCard(p) {
   card.appendChild(h('div', { class: 'ph' }, avatar(p.uuid, p.name, p.avatar, true), who, more));
   var img = h('img', { class: 'img', src: p.img, alt: 'Foto von ' + p.name, loading: 'lazy' });
   var lastTap = 0;
-  img.addEventListener('click', function () { var n = Date.now(); if (n - lastTap < 350) { burst.classList.remove('go'); void burst.offsetWidth; burst.classList.add('go'); if (!p.liked) like(); } lastTap = n; });
+  var tapTimer = null;
+  img.addEventListener('click', function () {
+    var n = Date.now();
+    if (n - lastTap < 320) { clearTimeout(tapTimer); burst.classList.remove('go'); void burst.offsetWidth; burst.classList.add('go'); if (!p.liked) like(); lastTap = 0; return; }
+    lastTap = n;
+    tapTimer = setTimeout(function () { openViewer(p); }, 320);
+  });
   var burst = h('div', { class: 'burst' }, '\u2665');
   card.appendChild(h('div', { class: 'imgw' }, img, burst));
   var likeBtn = h('button', { 'aria-label': 'Gefaellt mir', onclick: like });
@@ -103,14 +125,18 @@ function postCard(p) {
     likeBtn.appendChild(h('span', null, String(p.likes)));
   }
   function like() {
-    api('POST', '/api/like/' + p.id).then(function (r) { p.likes += r.liked ? 1 : -1; p.liked = r.liked; paintLike(); }).catch(function (e) { toast(e.message); });
+    api('POST', '/api/like/' + p.id).then(function (r) { p.likes += r.liked ? 1 : -1; p.liked = r.liked; paintLike(); if (r.liked) { likeBtn.classList.add('pop'); } }).catch(function (e) { toast(e.message); });
   }
   paintLike();
   var cmBtn = h('button', { 'aria-label': 'Kommentare', onclick: function () { openComments(p, card); } });
   function paintCm() { cmBtn.textContent = '\uD83D\uDCAC'; cmBtn.appendChild(h('span', null, String(p.comments.length))); }
   paintCm();
-  card.appendChild(h('div', { class: 'acts' }, likeBtn, cmBtn));
-  if (p.text) card.appendChild(h('div', { class: 'txt' }, h('b', null, p.name), p.text));
+  card.appendChild(h('div', { class: 'acts' }, likeBtn, cmBtn, h('button', { class: 'sp', 'aria-label': 'Teilen', onclick: function () { shareLink(p); } }, '\u2197')));
+  if (p.text) {
+    var tx = h('div', { class: 'txt' + (p.text.length > 110 ? ' clamp' : '') }, h('b', null, p.name), p.text);
+    if (p.text.length > 110) tx.addEventListener('click', function () { tx.classList.toggle('clamp'); });
+    card.appendChild(tx);
+  }
   var cm = h('div', { class: 'cm' });
   function paintPreview() {
     cm.textContent = '';
@@ -152,7 +178,7 @@ $('#sheetClose').addEventListener('click', function () { $('#sheet').classList.a
 $('#sheet').addEventListener('click', function (e) { if (e.target === this) this.classList.add('hidden'); });
 
 // ------------------------------------------------------------ Seiten
-function page(vw) { view.textContent = ''; view.appendChild(vw); window.scrollTo(0, 0); }
+function page(vw) { window.ontouchstart = window.ontouchmove = window.ontouchend = null; view.textContent = ''; view.appendChild(vw); window.scrollTo(0, 0); }
 
 function loginPage() {
   var err = h('div', { class: 'err' });
@@ -176,22 +202,50 @@ function loginPage() {
       h('li', null, 'Gib hier den Code ein (10 Minuten gueltig).'))));
 }
 
+function skeleton(n) {
+  var w = h('div', { class: 'skw' });
+  for (var i = 0; i < n; i++) w.appendChild(h('div', { class: 'card sk' }, h('div', { class: 'ph' }, h('div', { class: 'av shim' }), h('div', { class: 'who' }, h('div', { class: 'ln shim', style: 'width:40%' }), h('div', { class: 'ln shim', style: 'width:25%;margin-top:6px' }))), h('div', { class: 'img shim' })));
+  return w;
+}
+
 function feedPage() {
-  var list = h('div'), more = h('button', { class: 'btn alt hidden', style: 'width:100%', onclick: function () { load(true); } }, 'Mehr laden');
-  var last = 0;
+  var list = h('div'), more = h('div', { class: 'sentinel' });
+  var last = 0, loading = false, done = false, gen = 0;
   function tab(key, label) { return h('button', { class: scope === key ? 'on' : '', onclick: function () { scope = key; feedPage(); } }, label); }
   var stories = h('div', { class: 'stories' });
-  page(h('div', null, stories, h('div', { class: 'tabs' }, tab('all', 'Alle'), tab('following', 'Folge ich')), list, more));
+  var ptr = h('div', { class: 'ptr' }, '\u21BB');
+  page(h('div', null, ptr, stories, h('div', { class: 'tabs' }, tab('all', 'Alle'), tab('following', 'Folge ich'), tab('discover', 'Entdecken')), list, more));
   loadStories(stories);
   function load(append) {
-    api('GET', '/api/feed?scope=' + scope + (append && last ? '&before=' + last : '')).then(function (r) {
+    if (loading || (append && done)) return;
+    loading = true; var my = ++gen;
+    if (!append) { list.textContent = ''; list.appendChild(skeleton(2)); last = 0; done = false; }
+    var sc = scope === 'discover' ? 'all' : scope;
+    api('GET', '/api/feed?scope=' + sc + (append && last ? '&before=' + last : '')).then(function (r) {
+      if (my !== gen) return;
       if (!append) list.textContent = '';
-      r.posts.forEach(function (p) { list.appendChild(postCard(p)); last = p.time; });
-      more.classList.toggle('hidden', r.posts.length < 12);
-      if (!append && !r.posts.length) list.appendChild(h('div', { class: 'center' }, h('p', { class: 'big' }, 'Noch nichts hier'),
-        scope === 'all' ? 'Sei der Erste und poste ein Foto!' : 'Folge anderen Spielern, dann siehst du ihre Fotos hier.'));
-    }).catch(function (e) { list.appendChild(h('div', { class: 'err center' }, e.message)); });
+      var grid = null;
+      if (scope === 'discover') { grid = list.querySelector('.grid'); if (!grid) { grid = h('div', { class: 'grid disc' }); list.appendChild(grid); } }
+      r.posts.forEach(function (p) {
+        last = p.time;
+        if (grid) { posts[p.id] = p; grid.appendChild(h('button', { onclick: function () { location.hash = '#/p/' + p.id; } }, h('img', { src: p.img, alt: '', loading: 'lazy' }), p.kind === 'moment' ? h('span', { class: 'tag tg' }, 'M') : null)); }
+        else list.appendChild(postCard(p));
+      });
+      done = r.posts.length < 12;
+      if (!append && !r.posts.length) list.appendChild(h('div', { class: 'center' }, h('div', { class: 'empty' }, '\uD83C\uDFDD\uFE0F'), h('p', { class: 'big' }, 'Noch nichts hier'),
+        scope === 'following' ? 'Folge anderen Spielern, dann siehst du ihre Fotos hier.' : 'Sei der Erste und poste ein Foto!'));
+    }).catch(function (e) { if (!append) list.textContent = ''; list.appendChild(h('div', { class: 'err center' }, e.message, h('p', null, h('button', { class: 'btn alt', onclick: function () { load(false); } }, 'Nochmal versuchen')))); })
+      .then(function () { loading = false; });
   }
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(function (en) { if (en[0].isIntersecting && last) load(true); }, { rootMargin: '600px' }).observe(more);
+  }
+  // Runterziehen zum Aktualisieren
+  var y0 = null, pull = 0;
+  function onStart(e) { y0 = window.scrollY <= 0 ? e.touches[0].clientY : null; pull = 0; }
+  function onMove(e) { if (y0 == null) return; pull = Math.max(0, e.touches[0].clientY - y0); ptr.style.height = Math.min(70, pull / 2) + 'px'; ptr.classList.toggle('rdy', pull > 130); }
+  function onEnd() { if (y0 != null && pull > 130) { loadStories((stories.textContent = '', stories)); load(false); } ptr.style.height = ''; ptr.classList.remove('rdy'); y0 = null; }
+  window.ontouchstart = onStart; window.ontouchmove = onMove; window.ontouchend = onEnd;
   load(false);
 }
 
