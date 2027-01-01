@@ -11,5 +11,6 @@
   "key.legendeninsel.musik_pause": "Music: Play / Pause",
   "key.legendeninsel.musik_weiter": "Music: Next track",
   "key.legendeninsel.musik_zurueck": "Music: Previous track",
-  "key.legendeninsel.musik_menue": "Open music controller"
+  "key.legendeninsel.musik_menue": "Open music controller",
+  "key.legendeninsel.elytra_wechsel": "Swap chestplate / elytra"
 }

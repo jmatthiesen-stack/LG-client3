@@ -35,6 +35,10 @@ public class ModuleManager {
         register(new HungerModule());
         register(new ItemCountModule());
         register(new CombatModule());
+        register(new StunSlamModule());
+        register(new BreachSwapModule());
+        register(new ElytraSwapModule());
+        register(new AutoTotemModule());
         register(new MusicModule());
         register(new StyleModule());
     }

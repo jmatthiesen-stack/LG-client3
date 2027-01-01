@@ -5,6 +5,7 @@ public enum Category {
     INFO("Info"),
     GAMEPLAY("Gameplay"),
     VISUAL("Visuell"),
+    COMBAT("Kampf"),
     SOCIAL("Freunde"),
     DESIGN("Design");
 
