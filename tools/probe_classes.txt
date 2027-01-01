@@ -1,5 +1,9 @@
-net.minecraft.client.renderer.entity.state.AvatarRenderState
-net.minecraft.client.renderer.entity.state.EntityRenderState
-net.minecraft.network.chat.Style
-net.minecraft.network.chat.FontDescription
-net.minecraft.network.chat.FontDescription$Resource
+net.minecraft.world.entity.player.Inventory
+net.minecraft.client.multiplayer.MultiPlayerGameMode
+net.minecraft.client.Options
+net.minecraft.world.item.ItemStack
+net.minecraft.world.item.enchantment.ItemEnchantments
+net.minecraft.world.item.enchantment.Enchantments
+net.minecraft.world.inventory.ClickType
+net.minecraft.client.player.LocalPlayer
+net.minecraft.client.Minecraft
