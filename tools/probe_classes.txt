@@ -1,8 +1,2 @@
-net.minecraft.world.inventory.ContainerInput
-net.minecraft.world.item.Items
-net.minecraft.tags.ItemTags
-net.minecraft.core.Holder
-net.minecraft.world.entity.LivingEntity
-net.minecraft.world.entity.player.Player
-net.minecraft.world.inventory.InventoryMenu
-net.minecraft.world.entity.EquipmentSlot
+net.minecraft.client.gui.screens.inventory.InventoryScreen
+net.minecraft.client.gui.GuiGraphicsExtractor

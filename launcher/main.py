@@ -2704,7 +2704,7 @@ class App(ctk.CTk):
                                                   f"Version {st.get('version', '?')}")
                 else:
                     self.bd_status.configure(text="Bedrock ist gerade nicht erreichbar", text_color=CORAL)
-                    self.bd_detail.configure(text="Geyser laeuft auf dem Server noch nicht oder Port 19132 (UDP) "
+                    self.bd_detail.configure(text="Geyser laeuft auf dem Server noch nicht oder Port 25565 (UDP) "
                                                   "ist gesperrt.")
             self.ui(show)
         threading.Thread(target=work, daemon=True).start()

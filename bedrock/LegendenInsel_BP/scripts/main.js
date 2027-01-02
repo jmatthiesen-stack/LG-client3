@@ -450,7 +450,7 @@ function bundleMenu(player) {
 // ---------------------------------------------------------------- Info
 function infoMenu(player) {
   new MessageFormData().title("Legenden Insel")
-    .body(`§6Server: §f${SERVER}\n§6Bedrock-Port: §f19132\n§6Discord: §f${DISCORD}\n\n`
+    .body(`§6Server: §f${SERVER}\n§6Bedrock-Port: §f25565\n§6Discord: §f${DISCORD}\n\n`
       + "§7Dieses Add-on laeuft in deiner eigenen Bedrock-Welt. Auf dem Server legendeninsel.net (ueber Geyser) "
       + "regelt das Server-Plugin Kosmetik und Menues: tippe dort /kosmetik.")
     .button1("Schliessen").button2("Legenden Plus").show(player)
