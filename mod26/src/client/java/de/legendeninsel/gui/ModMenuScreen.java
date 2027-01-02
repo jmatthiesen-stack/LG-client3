@@ -5,6 +5,7 @@ import de.legendeninsel.core.Category;
 import de.legendeninsel.core.ModConfig;
 import de.legendeninsel.core.Module;
 import de.legendeninsel.core.Setting;
+import de.legendeninsel.util.MenuStyle;
 import de.legendeninsel.util.Theme;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -26,8 +27,8 @@ import java.util.Map;
 public class ModMenuScreen extends Screen {
     /** Mausposition aus dem letzten Zeichnen (GUI-Koordinaten) - zuverlaessiger als die Klick-Koordinaten. */
     private double lastMx, lastMy;
-    private static final int ROW_H = 30;
-    private static final int SET_H = 24;
+    private static final int ROW_H = 34;
+    private static final int SET_H = 28;
     private static final int SIDEBAR = 108;
 
     private final Screen parent;
@@ -54,7 +55,7 @@ public class ModMenuScreen extends Screen {
         openedAt = Util.getMillis();
         layout();
         String old = search == null ? "" : search.getValue();
-        search = new EditBox(this.font, cx0 + 6, py + 14, cx1 - cx0 - 12, 14, Component.literal("Suche"));
+        search = new EditBox(this.font, cx0 + 6, py + 14, cx1 - cx0 - 112, 14, Component.literal("Suche"));
         search.setBordered(false);
         search.setMaxLength(24);
         search.setValue(old);
@@ -64,7 +65,7 @@ public class ModMenuScreen extends Screen {
 
     private void layout() {
         pw = Math.min(this.width - 20, 540);
-        ph = Math.min(this.height - 20, 320);
+        ph = Math.min(this.height - 20, 340);
         px = (this.width - pw) / 2;
         py = (this.height - ph) / 2;
         cx0 = px + SIDEBAR + 8;
@@ -155,7 +156,7 @@ public class ModMenuScreen extends Screen {
         lastFrame = now;
         float speed = Math.min(1f, dt * 14f);
 
-        ctx.fill(0, 0, this.width, this.height, Theme.withAlpha(0xFF050B14, 0.55f * ease));
+        ctx.fill(0, 0, this.width, this.height, Theme.withAlpha(0xFF050B14, 0.55f * ease * MenuStyle.a()));
         scroll = Mth.clamp(scroll, 0, maxScroll());
         search.setVisible(open == null);
         search.setX(cx0 + 6);
@@ -166,9 +167,9 @@ public class ModMenuScreen extends Screen {
 
         // Fenster
         ctx.fill(px - 1, py - 1, px + pw + 1, py + ph + 1, Theme.withAlpha(Theme.accent, 0.55f));
-        ctx.fill(px, py, px + pw, py + ph, 0xF00B1A2E);
+        ctx.fill(px, py, px + pw, py + ph, MenuStyle.f(0xF00B1A2E));
         ctx.fillGradient(px, py, px + pw, py + 34, Theme.withAlpha(Theme.accent, 0.16f), 0x000B1A2E);
-        ctx.fill(px, py, px + SIDEBAR, py + ph, 0x80070F1C);
+        ctx.fill(px, py, px + SIDEBAR, py + ph, MenuStyle.f(0x80070F1C));
 
         // Seitenleiste
         txt(ctx, "LEGENDEN", px + 12, py + 10, Theme.GOLD);
@@ -185,8 +186,8 @@ public class ModMenuScreen extends Screen {
 
         // Kopfzeile rechts
         if (open == null) {
-            ctx.fill(cx0, py + 10, cx1, py + 30, 0x90070F1C);
-            Theme.outline(ctx, cx0, py + 10, cx1 - cx0, 20, search.isFocused() ? Theme.accent : 0x40FFFFFF);
+            ctx.fill(cx0, py + 10, cx1 - 100, py + 30, MenuStyle.f(0x90070F1C));
+            Theme.outline(ctx, cx0, py + 10, cx1 - cx0 - 100, 20, search.isFocused() ? Theme.accent : 0x40FFFFFF);
             if (search.getValue().isEmpty() && !search.isFocused()) {
                 txt(ctx, "Module suchen ...", cx0 + 6, py + 16, Theme.MUTED);
             }
@@ -195,8 +196,10 @@ public class ModMenuScreen extends Screen {
             ctx.fill(cx0, py + 10, cx0 + 60, py + 30, hb ? 0xA02A4A6E : 0x90070F1C);
             ctx.centeredText(this.font, "< Zurueck", cx0 + 30, py + 16, Theme.CREAM);
             txt(ctx, open.getName(), cx0 + 70, py + 12, Theme.GOLD);
-            txt(ctx, open.getDescription(), cx0 + 70, py + 22, Theme.MUTED);
+            txt(ctx, trim(open.getDescription(), cx1 - cx0 - 176), cx0 + 70, py + 22, Theme.MUTED);
         }
+
+        drawGlass(ctx, mouseX, mouseY);
 
         // Inhalt mit Beschnitt
         ctx.enableScissor(cx0, cy0, cx1, cy1);
@@ -221,8 +224,30 @@ public class ModMenuScreen extends Screen {
         ctx.pose().popMatrix();
     }
 
+    private boolean glass;
+
+    private int glassX() { return cx1 - 92; }
+    private int glassW() { return 88; }
+
+    /** Regler "Glas": wie durchsichtig die Menues sind. */
+    private void drawGlass(GuiGraphicsExtractor ctx, int mx, int my) {
+        int x = glassX(), w = glassW(), ty = py + 25;
+        txt(ctx, "Glas " + MenuStyle.percent() + " %", x, py + 11, Theme.CREAM);
+        ctx.fill(x, ty, x + w, ty + 4, 0x80305A86);
+        float f = (MenuStyle.percent() - MenuStyle.MIN) / (float) (MenuStyle.MAX - MenuStyle.MIN);
+        int kx = x + Math.round(f * w);
+        ctx.fill(x, ty, kx, ty + 4, Theme.accent);
+        boolean hov = glass || inRect(mx, my, x - 4, ty - 5, w + 8, 14);
+        ctx.fill(kx - 3, ty - 3, kx + 3, ty + 7, hov ? Theme.CREAM : Theme.GOLD);
+    }
+
+    private void setGlass(double mx) {
+        double f = Mth.clamp((mx - glassX()) / glassW(), 0, 1);
+        MenuStyle.set((int) Math.round(MenuStyle.MIN + f * (MenuStyle.MAX - MenuStyle.MIN)));
+    }
+
     private void drawCategory(GuiGraphicsExtractor ctx, String label, Category cat, int index, int mx, int my, float speed) {
-        int y = py + 36 + index * 19;
+        int y = py + 38 + index * 21;
         boolean sel = cat == selected && open == null;
         boolean hov = inRect(mx, my, px + 6, y, SIDEBAR - 12, 17);
         float a = anim("cat" + index, sel ? 1f : hov ? 0.5f : 0f, speed);
@@ -241,7 +266,7 @@ public class ModMenuScreen extends Screen {
     private void button(GuiGraphicsExtractor ctx, String label, int x, int y, int w, int h, int mx, int my, float speed) {
         boolean hov = inRect(mx, my, x, y, w, h);
         float a = anim("btn" + label, hov ? 1f : 0f, speed);
-        ctx.fill(x, y, x + w, y + h, Theme.lerp(0xA0112A44, Theme.withAlpha(Theme.accent, 0.45f), a));
+        ctx.fill(x, y, x + w, y + h, MenuStyle.f(Theme.lerp(0xA0112A44, Theme.withAlpha(Theme.accent, 0.45f), a)));
         Theme.outline(ctx, x, y, w, h, Theme.withAlpha(Theme.accent, 0.4f + 0.5f * a));
         ctx.centeredText(this.font, label, x + w / 2, y + (h - 8) / 2, Theme.CREAM);
     }
@@ -260,27 +285,27 @@ public class ModMenuScreen extends Screen {
             if (list.get(i) instanceof Category cat) {
                 int n = 0;
                 for (Module mm : LegendenInselClient.getModuleManager().getModules()) if (mm.getCategory() == cat) n++;
-                txt(ctx, cat.displayName.toUpperCase(Locale.ROOT) + "  (" + n + ")", cx0 + 4, y + 14, Theme.GOLD);
-                ctx.fill(cx0 + 4, y + 25, cx1, y + 26, Theme.withAlpha(Theme.accent, 0.35f));
+                txt(ctx, cat.displayName.toUpperCase(Locale.ROOT) + "  (" + n + ")", cx0 + 4, y + 18, Theme.GOLD);
+                ctx.fill(cx0 + 4, y + 29, cx1, y + 30, Theme.withAlpha(Theme.accent, 0.35f));
                 continue;
             }
             Module m = (Module) list.get(i);
-            boolean hov = inRect(mx, my, cx0, y, cx1 - cx0, ROW_H - 4) && my >= cy0 && my < cy1;
+            boolean hov = inRect(mx, my, cx0, y, cx1 - cx0, ROW_H - 6) && my >= cy0 && my < cy1;
             float h = anim("row" + m.getId(), hov ? 1f : 0f, speed);
             float on = anim("on" + m.getId(), m.isEnabled() ? 1f : 0f, speed);
-            ctx.fill(cx0, y, cx1, y + ROW_H - 4, Theme.lerp(0x80102640, 0xB01C3A5C, h));
-            ctx.fill(cx0, y, cx0 + 2, y + ROW_H - 4, Theme.withAlpha(Theme.accent, on));
-            txt(ctx, m.getName() + (m.isLocked() ? "  [vom Server gesperrt]" : ""), cx0 + 10, y + 5,
+            ctx.fill(cx0, y, cx1, y + ROW_H - 6, MenuStyle.f(Theme.lerp(0x80102640, 0xB01C3A5C, h)));
+            ctx.fill(cx0, y, cx0 + 2, y + ROW_H - 6, Theme.withAlpha(Theme.accent, on));
+            txt(ctx, m.getName() + (m.isLocked() ? "  [vom Server gesperrt]" : ""), cx0 + 10, y + 6,
                     m.isLocked() ? Theme.CORAL : Theme.CREAM);
             String desc = trim(m.getDescription(), cx1 - cx0 - 110);
-            txt(ctx, desc, cx0 + 10, y + 15, Theme.MUTED);
+            txt(ctx, desc, cx0 + 10, y + 17, Theme.MUTED);
             int sx = cx1 - 36;
-            if (m.isToggleable()) drawSwitch(ctx, sx, y + 7, on);
+            if (m.isToggleable()) drawSwitch(ctx, sx, y + 8, on);
             if (!m.getSettings().isEmpty()) {
                 int gx = sx - 22;
-                boolean gh = inRect(mx, my, gx, y + 4, 18, 18);
-                ctx.fill(gx, y + 4, gx + 18, y + 22, gh ? 0xB0305A86 : 0x60305A86);
-                ctx.centeredText(this.font, "*", gx + 9, y + 9, gh ? Theme.GOLD : Theme.CREAM);
+                boolean gh = inRect(mx, my, gx, y + 5, 18, 18);
+                ctx.fill(gx, y + 5, gx + 18, y + 23, gh ? 0xB0305A86 : 0x60305A86);
+                ctx.centeredText(this.font, "*", gx + 9, y + 10, gh ? Theme.GOLD : Theme.CREAM);
             }
         }
     }
@@ -328,7 +353,7 @@ public class ModMenuScreen extends Screen {
     }
 
     private void rowBg(GuiGraphicsExtractor ctx, int y, int mx, int my) {
-        ctx.fill(cx0, y, cx1, y + SET_H - 3, 0x80102640);
+        ctx.fill(cx0, y, cx1, y + SET_H - 4, MenuStyle.f(0x80102640));
     }
 
     private static boolean inRect(double mx, double my, int x, int y, int w, int h) {
@@ -341,7 +366,7 @@ public class ModMenuScreen extends Screen {
         lastClickMs = Util.getMillis();
         double mx = lastMx, my = lastMy;
         int button = ev.button();
-        if (open == null && inRect(mx, my, cx0, py + 10, cx1 - cx0, 20)) {
+        if (open == null && inRect(mx, my, cx0, py + 10, cx1 - cx0 - 100, 20)) {
             return super.mouseClicked(ev, dbl);
         }
         search.setFocused(false);
@@ -356,7 +381,7 @@ public class ModMenuScreen extends Screen {
     private void pollClick(double mx, double my) {
         boolean down = this.minecraft.mouseHandler.isLeftPressed();
         if (down && !wasDown && Util.getMillis() - lastClickMs > 150) {
-            if (open == null && inRect(mx, my, cx0, py + 10, cx1 - cx0, 20)) {
+            if (open == null && inRect(mx, my, cx0, py + 10, cx1 - cx0 - 100, 20)) {
                 search.setFocused(true);
                 this.setFocused(search);
             } else {
@@ -368,11 +393,16 @@ public class ModMenuScreen extends Screen {
     }
 
     private boolean handleClick(double mx, double my, int button) {
+        if (inRect(mx, my, glassX() - 4, py + 20, glassW() + 8, 14)) {
+            glass = true;
+            setGlass(mx);
+            return true;
+        }
 
         // Seitenleiste
         Category[] cats = Category.values();
         for (int i = 0; i <= cats.length; i++) {
-            if (inRect(mx, my, px + 6, py + 36 + i * 19, SIDEBAR - 12, 17)) {
+            if (inRect(mx, my, px + 6, py + 38 + i * 21, SIDEBAR - 12, 17)) {
                 selected = i == 0 ? null : cats[i - 1];
                 open = null;
                 scroll = 0;
@@ -418,7 +448,7 @@ public class ModMenuScreen extends Screen {
         if (idx < 0 || idx >= list.size() || !(list.get(idx) instanceof Module)) return true;
         Module m = (Module) list.get(idx);
         int sx = cx1 - 36;
-        if (!m.getSettings().isEmpty() && (inRect(mx, my, sx - 22, cy0 + idx * ROW_H - (int) scroll + 4, 18, 18)
+        if (!m.getSettings().isEmpty() && (inRect(mx, my, sx - 22, cy0 + idx * ROW_H - (int) scroll + 5, 18, 18)
                 || button == 1 || !m.isToggleable())) {
             open = m;
             scroll = 0;
@@ -472,6 +502,10 @@ public class ModMenuScreen extends Screen {
 
     @Override
     public boolean mouseDragged(MouseButtonEvent ev, double dx, double dy) {
+        if (glass) {
+            setGlass(lastMx);
+            return true;
+        }
         if (dragging != null) {
             applyDrag(lastMx);
             return true;
@@ -481,6 +515,8 @@ public class ModMenuScreen extends Screen {
 
     @Override
     public boolean mouseReleased(MouseButtonEvent ev) {
+        if (glass) MenuStyle.save();
+        glass = false;
         dragging = null;
         return super.mouseReleased(ev);
     }
