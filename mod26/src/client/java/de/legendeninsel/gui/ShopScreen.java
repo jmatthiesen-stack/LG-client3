@@ -51,7 +51,7 @@ public class ShopScreen extends Screen {
         gx0 = px + 12;
         gx1 = px + pw - 12;
         gy0 = py + 52;
-        gy1 = py + ph - 30;
+        gy1 = py + ph - 56;
     }
 
     private CosmeticsModule shop() {
@@ -136,6 +136,11 @@ public class ShopScreen extends Screen {
             ctx.disableScissor();
         }
 
+        if (s != null) {
+            drawSlider(ctx, s.heightSetting(), "Hoehe", 0, mx, my);
+            drawSlider(ctx, s.scaleSetting(), "Groesse (3D)", 1, mx, my);
+        }
+
         long age = Util.getMillis() - messageAt;
         String foot;
         int footCol;
@@ -153,6 +158,46 @@ public class ShopScreen extends Screen {
         ctx.fill(px + pw - 74, py + ph - 24, px + pw - 12, py + ph - 8, back ? 0xB0305A86 : 0x80305A86);
         ctx.centeredText(this.font, "Zurueck", px + pw - 43, py + ph - 20, Theme.CREAM);
         super.extractRenderState(ctx, mx, my, delta);
+    }
+
+    private int sliderX(int idx) { int w = (pw - 28 - 16) / 2; return px + 14 + idx * (w + 16); }
+    private int sliderW() { return (pw - 28 - 16) / 2; }
+    private int sliderY() { return py + ph - 50; }
+
+    private void drawSlider(GuiGraphicsExtractor ctx, de.legendeninsel.core.Setting st, String label, int idx, int mx, int my) {
+        int x = sliderX(idx), w = sliderW(), y = sliderY();
+        int v = st.asInt();
+        String val = (st.min() < 0 && v > 0 ? "+" : "") + v + (idx == 0 ? " cm" : " %");
+        txt(ctx, label + ": " + val, x, y, Theme.CREAM);
+        int ty = y + 13;
+        ctx.fill(x, ty, x + w, ty + 4, 0x80305A86);
+        float f = (v - st.min()) / (float) (st.max() - st.min());
+        int kx = x + Math.round(f * w);
+        ctx.fill(x, ty, kx, ty + 4, Theme.GOLD);
+        boolean hov = in(mx, my, x - 4, ty - 5, w + 8, 14) || slider == idx;
+        ctx.fill(kx - 3, ty - 3, kx + 3, ty + 7, hov ? Theme.CREAM : Theme.GOLD);
+    }
+
+    private void setSlider(int idx, double mx) {
+        var s = shop();
+        if (s == null) return;
+        var st = idx == 0 ? s.heightSetting() : s.scaleSetting();
+        double f = Mth.clamp((mx - sliderX(idx)) / sliderW(), 0, 1);
+        st.set((int) Math.round(st.min() + f * (st.max() - st.min())));
+    }
+
+    private int slider = -1;
+
+    @Override
+    public boolean mouseDragged(MouseButtonEvent ev, double dx, double dy) {
+        if (slider >= 0) { setSlider(slider, lastMx); return true; }
+        return super.mouseDragged(ev, dx, dy);
+    }
+
+    @Override
+    public boolean mouseReleased(MouseButtonEvent ev) {
+        if (slider >= 0) { slider = -1; var s = shop(); if (s != null) de.legendeninsel.core.ModConfig.save(de.legendeninsel.LegendenInselClient.getModuleManager()); return true; }
+        return super.mouseReleased(ev);
     }
 
     private void tabButton(GuiGraphicsExtractor ctx, String label, Type t, int x, int mx, int my) {
@@ -248,6 +293,9 @@ public class ShopScreen extends Screen {
         if (in(mx, my, px + 84, py + 30, 64, 16)) { tab = Type.EMOTE; bundles = false; scroll = 0; return true; }
         if (in(mx, my, px + 154, py + 30, 64, 16)) { tab = Type.MODEL; bundles = false; scroll = 0; return true; }
         if (in(mx, my, px + 224, py + 30, 64, 16)) { bundles = true; scroll = 0; return true; }
+        for (int i = 0; i < 2; i++) {
+            if (in(mx, my, sliderX(i) - 4, sliderY() + 8, sliderW() + 8, 14)) { slider = i; setSlider(i, mx); return true; }
+        }
         CosmeticsModule s = shop();
         if (s == null || my < gy0 || my >= gy1) return super.mouseClicked(ev, dbl);
         if (bundles) {

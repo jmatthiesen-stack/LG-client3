@@ -46,6 +46,12 @@ public class CosmeticLayer extends RenderLayer<AvatarRenderState, PlayerModel> {
             poses.pushPose();
             if (m.onHead) this.getParentModel().head.translateAndRotate(poses);
             else this.getParentModel().body.translateAndRotate(poses);
+            var shop = de.legendeninsel.modules.CosmeticsModule.get();
+            if (shop != null && player == mc.player) {
+                poses.translate(0f, (float) -shop.heightBlocks(), 0f);
+                float sc = shop.scaleFactor();
+                poses.scale(sc, sc, sc);
+            }
             if (m.animator != null) m.animator.apply(m.part, state.ageInTicks, state.walkAnimationSpeed, state.isCrouching);
             collector.submitModelPart(m.part, poses, RenderTypes.entityCutout(m.textureAt(state.ageInTicks)), light,
                     OverlayTexture.NO_OVERLAY, null);

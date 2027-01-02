@@ -173,6 +173,8 @@ public class CosmeticsModule extends LogicModule {
     private final KeyMapping shopKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
             "key.legendeninsel.shop", InputConstants.Type.KEYBOARD, InputConstants.KEY_J, LegendenInselClient.CATEGORY));
     private final Setting intensity = add(Setting.integer("intensity", "Effekt-Staerke", 2, 1, 3, 1, ""));
+    private final Setting height = add(Setting.integer("height", "Hoehe deiner Kosmetik", 0, -50, 100, 5, " cm"));
+    private final Setting scale = add(Setting.integer("scale", "Groesse deiner 3D-Teile", 100, 50, 150, 5, "%"));
     private final Setting firstPerson = add(Setting.bool("firstperson", "Effekte in Ego-Sicht", true));
     private final Setting doubles = add(Setting.bool("doubles", "Doppel-Emotes annehmen", true));
 
@@ -199,6 +201,12 @@ public class CosmeticsModule extends LogicModule {
     }
 
     public static CosmeticsModule get() { return instance; }
+
+    public Setting heightSetting() { return height; }
+    public Setting scaleSetting() { return scale; }
+    /** Hoehen-Versatz in Bloecken (nur fuer dich selbst). */
+    public double heightBlocks() { return height.asInt() / 100.0; }
+    public float scaleFactor() { return scale.asInt() / 100f; }
 
     // ----------------------------------------------------------------- Shop-Zugriff
     public boolean isEquipped(String id) { return equipped.contains(id) && !de.legendeninsel.net.PlusSync.locked(id); }
@@ -369,7 +377,7 @@ public class CosmeticsModule extends LogicModule {
 
     private void effect(Player p, String id) {
         int n = intensity.asInt();
-        double x = p.getX(), y = p.getY(), z = p.getZ(), h = p.getBbHeight();
+        double x = p.getX(), y = p.getY() + (p == mc().player ? heightBlocks() : 0), z = p.getZ(), h = p.getBbHeight();
         switch (id) {
             case "flame_ring":
                 for (int k = 0; k < n * 2; k++) {
